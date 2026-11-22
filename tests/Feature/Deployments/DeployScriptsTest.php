@@ -1,0 +1,159 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domains\Deployments\Scripts\NginxSite;
+use App\Domains\Provisioning\ScriptRenderer;
+use Illuminate\Support\Facades\Process;
+
+const DEPLOY_HOSTILE = "x'; rm -rf / # \$(id) `whoami`\nUPENTRA\nnext";
+
+function deployScript(string $name, array $data = []): string
+{
+    return app(ScriptRenderer::class)->render("deploy.{$name}", $data);
+}
+
+function bashAccepts(string $script): void
+{
+    $path = storage_path('framework/testing-'.uniqid().'.sh');
+    file_put_contents($path, $script);
+
+    try {
+        $result = Process::run(['bash', '-n', $path]);
+        expect($result->successful())->toBeTrue($result->errorOutput());
+    } finally {
+        @unlink($path);
+    }
+}
+
+function deployData(): array
+{
+    return [
+        'appPath' => '/home/upentra/apps/shop',
+        'release' => '/home/upentra/apps/shop/releases/01JDEPLOY',
+        'repositoryUrl' => 'git@github.com:acme/shop.git',
+        'branch' => 'main',
+        'commitSha' => null,
+        'keyFile' => '/home/upentra/apps/shop/.deploy_key',
+        'packageManager' => 'pnpm',
+        'slug' => 'shop',
+        'color' => 'green',
+        'port' => 3001,
+        'webDirectory' => 'dist',
+        'url' => 'http://127.0.0.1:3001/',
+        'hostHeader' => null,
+        'reloadFpm' => true,
+        'stopMode' => 'node',
+        'keepReleases' => ['01JA', '01JB'],
+        'envUpload' => '/root/.upentra/uploads/01JDEPLOY.env',
+        'keyUpload' => '/root/.upentra/uploads/01JDEPLOY.key',
+        'upstreamPort' => 3001,
+    ];
+}
+
+it('renders every deploy script as valid strict bash', function (string $name) {
+    $script = deployScript($name, deployData());
+
+    expect($script)->toStartWith("#!/usr/bin/env bash\nset -euo pipefail\n");
+    bashAccepts($script);
+})->with(['prepare', 'clone', 'detect', 'install-laravel', 'install-node', 'build-node', 'activate-laravel',
+    'activate-static', 'activate-node', 'activate-docker', 'switch-upstream', 'health-check', 'cleanup', 'rollback', 'stop-color', 'install-site']);
+
+it('keeps hostile repository urls and branches as single arguments', function () {
+    $script = deployScript('clone', [...deployData(), 'repositoryUrl' => DEPLOY_HOSTILE, 'branch' => DEPLOY_HOSTILE, 'commitSha' => DEPLOY_HOSTILE]);
+
+    expect($script)->toContain(escapeshellarg(DEPLOY_HOSTILE))
+        ->toContain('git clone --depth 50 --branch '.escapeshellarg(DEPLOY_HOSTILE).' -- '.escapeshellarg(DEPLOY_HOSTILE))
+        ->toContain('echo "::sha:: ')
+        ->toContain('echo "::message:: ')
+        ->toContain('StrictHostKeyChecking=accept-new');
+    bashAccepts($script);
+});
+
+it('runs the laravel commands exactly', function () {
+    $install = deployScript('install-laravel', deployData());
+    $activate = deployScript('activate-laravel', deployData());
+
+    expect($install)->toContain('composer install --no-dev --optimize-autoloader --no-interaction');
+    foreach (['php artisan optimize', 'php artisan migrate --force', 'php artisan storage:link', 'php artisan queue:restart', 'sudo systemctl reload php8.4-fpm'] as $command) {
+        expect($activate)->toContain($command);
+    }
+    expect(strpos($activate, 'php artisan migrate --force'))->toBeLessThan(strpos($activate, 'mv -Tf'));
+});
+
+it('picks the install command from the package manager', function (string $pm, string $command) {
+    expect(deployScript('install-node', [...deployData(), 'packageManager' => $pm]))->toContain($command);
+})->with([
+    ['pnpm', 'pnpm install --frozen-lockfile'],
+    ['yarn', 'yarn install --frozen-lockfile'],
+    ['bun', 'bun install --frozen-lockfile'],
+    ['npm', 'npm ci'],
+]);
+
+it('never prints the env file or the deploy key', function (string $name) {
+    $script = deployScript($name, deployData());
+
+    expect($script)->not->toMatch('/\b(cat|head|tail|less|more)\b[^\n]*(\.env|deploy_key|envUpload|keyUpload|\.key)/')
+        ->not->toContain('set -x');
+})->with(['prepare', 'clone', 'install-laravel', 'install-node', 'build-node', 'activate-laravel', 'activate-node', 'activate-docker']);
+
+it('installs uploaded secrets with owner-only permissions and removes the upload', function () {
+    $script = deployScript('prepare', deployData());
+
+    expect($script)->toContain('install -o upentra -g upentra -m 600 \'/root/.upentra/uploads/01JDEPLOY.env\' \'/home/upentra/apps/shop/shared/.env\'')
+        ->toContain('install -o upentra -g upentra -m 600 \'/root/.upentra/uploads/01JDEPLOY.key\' \'/home/upentra/apps/shop/.deploy_key\'')
+        ->toContain('rm -f \'/root/.upentra/uploads/01JDEPLOY.env\'');
+});
+
+it('swaps releases atomically and reports the previous one', function (string $name) {
+    $script = deployScript($name, deployData());
+
+    expect($script)->toContain('ln -sfn')->toContain('mv -Tf')->toContain('::previous::');
+})->with(['activate-laravel', 'activate-static']);
+
+it('starts node apps under pm2 on the color port', function () {
+    $script = deployScript('activate-node', deployData());
+
+    expect($script)->toContain("pm2 start 'pnpm' --name 'shop-green'")->toContain("PORT='3001'");
+});
+
+it('checks nginx before reloading a new upstream and restores the old one on failure', function () {
+    $script = deployScript('switch-upstream', deployData());
+
+    expect($script)->toContain('server 127.0.0.1:3001;')->toContain('sudo nginx -t')->toContain('sudo systemctl reload nginx');
+});
+
+it('runs a wrapped script as the upentra user without using stdin', function () {
+    $inner = deployScript('detect', deployData());
+    $wrapped = app(ScriptRenderer::class)->renderAsUser('deploy.detect', deployData());
+
+    expect($wrapped)->toContain('sudo -u upentra -H bash "$script" </dev/null')
+        ->toContain(base64_encode($inner))
+        ->not->toContain('UPENTRA_EOF');
+    bashAccepts($wrapped);
+});
+
+it('renders nginx sites for php, static and proxied apps', function () {
+    $php = NginxSite::render(['slug' => 'shop', 'mode' => 'php', 'serverNames' => ['shop-abc123.upentra.app', 'shop.com'], 'webDirectory' => 'public']);
+    $static = NginxSite::render(['slug' => 'web', 'mode' => 'static', 'serverNames' => ['web.com'], 'webDirectory' => 'dist', 'spa' => true]);
+    $proxy = NginxSite::render(['slug' => 'api', 'mode' => 'proxy', 'serverNames' => ['api.com']]);
+
+    expect($php)->toContain('server_name shop-abc123.upentra.app shop.com;')
+        ->toContain('root /home/upentra/apps/shop/current/public;')
+        ->toContain('fastcgi_pass unix:/run/php/php8.4-fpm.sock;')
+        ->toContain('location ^~ /.well-known/acme-challenge/');
+    expect($static)->toContain('root /home/upentra/apps/web/current/dist;')->toContain('try_files $uri $uri/ /index.html;');
+    expect($proxy)->toContain('proxy_pass http://upentra_api;')
+        ->toContain('proxy_set_header Upgrade $http_upgrade;')
+        ->toContain('include /etc/nginx/upentra/api.upstream;');
+});
+
+it('refuses values that could break out of an nginx directive', function (array $site) {
+    NginxSite::render(['slug' => 'shop', 'mode' => 'php', 'serverNames' => ['shop.com'], 'webDirectory' => 'public', ...$site]);
+})->throws(InvalidArgumentException::class)->with([
+    'hostname with semicolon' => [['serverNames' => ['shop.com; include /etc/passwd']]],
+    'hostname with space' => [['serverNames' => ['a.com b.com']]],
+    'web directory traversal' => [['webDirectory' => '../../etc']],
+    'web directory with brace' => [['webDirectory' => 'dist}']],
+    'slug with slash' => [['slug' => 'a/b']],
+]);

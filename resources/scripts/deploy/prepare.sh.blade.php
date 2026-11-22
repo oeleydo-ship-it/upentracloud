@@ -1,0 +1,8 @@
+set -euo pipefail
+# Runs as root. Creates the app layout and moves the uploaded .env and deploy key into
+# place, readable only by upentra. Their contents are never printed.
+install -d -o upentra -g upentra -m 755 @sh($appPath) @sh($appPath.'/releases') @sh($appPath.'/shared')
+install -o upentra -g upentra -m 600 @sh($envUpload) @sh($appPath.'/shared/.env')
+rm -f @sh($envUpload)
+install -o upentra -g upentra -m 600 @sh($keyUpload) @sh($appPath.'/.deploy_key')
+rm -f @sh($keyUpload)

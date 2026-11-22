@@ -33,6 +33,30 @@ final class ScriptRenderer
     }
 
     /**
+     * Renders a script that, run as root, runs $script as another user. The body travels
+     * base64-encoded (no heredoc delimiter a value could close) into a temp file, and
+     * stdin is /dev/null so nothing in the script can swallow it.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function renderAsUser(string $script, array $data = [], string $user = 'upentra'): string
+    {
+        if (preg_match('/^[a-z_][a-z0-9_-]{0,31}$/', $user) !== 1) {
+            throw new \InvalidArgumentException('Invalid system user name.');
+        }
+
+        $body = base64_encode($this->render($script, $data));
+
+        return self::SHEBANG."set -euo pipefail\n"
+            ."script=\$(mktemp)\n"
+            ."trap 'rm -f \"\$script\"' EXIT\n"
+            ."printf '%s' '{$body}' | base64 -d > \"\$script\"\n"
+            ."chmod 644 \"\$script\"\n"
+            ."cd /home/{$user}\n"
+            ."sudo -u {$user} -H bash \"\$script\" </dev/null\n";
+    }
+
+    /**
      * cloud-init user data that authorises the server key for root on first boot.
      * Values are JSON-encoded, which is valid YAML and escapes everything.
      */
