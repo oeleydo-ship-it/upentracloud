@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Domains\SourceControl\Http;
+namespace App\Http\Controllers\SourceControl;
 
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Audit\Services\SecurityEventRecorder;

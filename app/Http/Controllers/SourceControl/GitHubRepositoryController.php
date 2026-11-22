@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Domains\SourceControl\Http;
+namespace App\Http\Controllers\SourceControl;
 
 use App\Domains\SourceControl\Exceptions\SourceControlException;
 use App\Domains\SourceControl\Services\GitHubAccounts;

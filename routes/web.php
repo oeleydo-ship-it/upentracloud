@@ -1,12 +1,12 @@
 <?php
 
-use App\Domains\SourceControl\Http\GitHubOAuthController;
-use App\Domains\SourceControl\Http\GitHubRepositoryController;
 use App\Http\Controllers\Apps\AppController;
 use App\Http\Controllers\Apps\EnvironmentController;
 use App\Http\Controllers\ByoController;
 use App\Http\Controllers\Servers\ServerActionController;
 use App\Http\Controllers\Servers\ServerController;
+use App\Http\Controllers\SourceControl\GitHubOAuthController;
+use App\Http\Controllers\SourceControl\GitHubRepositoryController;
 use App\Http\Controllers\Teams\AcceptInvitationController;
 use App\Http\Controllers\Teams\CurrentTeamController;
 use App\Http\Controllers\Teams\ProviderAccountController;
