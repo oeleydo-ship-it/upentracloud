@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Teams\Actions;
+
+use App\Domains\Teams\Enums\TeamRole;
+use App\Domains\Teams\Models\Team;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+final class CreateTeam
+{
+    public function handle(User $owner, string $name, bool $personal = false): Team
+    {
+        return DB::transaction(function () use ($owner, $name, $personal): Team {
+            $team = Team::create([
+                'name' => $name,
+                'owner_id' => $owner->id,
+                'personal_team' => $personal,
+            ]);
+
+            $team->members()->attach($owner->id, ['role' => TeamRole::Owner->value]);
+
+            $owner->forceFill(['current_team_id' => $team->id])->save();
+
+            return $team;
+        });
+    }
+}

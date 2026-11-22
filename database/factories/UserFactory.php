@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Domains\Teams\Actions\CreatePersonalTeam;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -43,6 +44,26 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    /**
+     * Give the user a personal team (owner) and make it their current team.
+     */
+    public function withPersonalTeam(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            app(CreatePersonalTeam::class)->handle($user);
+        });
+    }
+
+    /**
+     * Indicate that the user is a platform super admin.
+     */
+    public function superAdmin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_super_admin' => true,
         ]);
     }
 
