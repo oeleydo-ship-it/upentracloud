@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Domains\Models;
+
+use App\Domains\Applications\Models\Application;
+use App\Domains\Shared\Concerns\HasPublicUlid;
+use App\Domains\Teams\Tenancy\BelongsToTeam;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property int $id
+ * @property string $ulid
+ * @property int $team_id
+ * @property int $application_id
+ * @property string $hostname
+ * @property string $kind platform|custom
+ * @property Carbon|null $verified_at
+ * @property string $certificate_status none|pending|issued|failed
+ * @property Carbon|null $certificate_expires_at
+ * @property string|null $failure_reason
+ */
+class Domain extends Model
+{
+    use BelongsToTeam, HasPublicUlid;
+
+    protected $fillable = ['team_id', 'application_id', 'hostname', 'kind', 'verified_at', 'certificate_status', 'certificate_expires_at', 'failure_reason'];
+
+    protected function casts(): array
+    {
+        return [
+            'verified_at' => 'datetime',
+            'certificate_expires_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Application, $this>
+     */
+    public function application(): BelongsTo
+    {
+        return $this->belongsTo(Application::class)->withoutGlobalScopes();
+    }
+}
