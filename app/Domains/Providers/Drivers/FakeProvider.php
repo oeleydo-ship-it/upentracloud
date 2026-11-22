@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Providers\Drivers;
+
+use App\Domains\Providers\Contracts\CloudProvider;
+use App\Domains\Providers\Data\CreateServerData;
+use App\Domains\Providers\Data\ProviderMetrics;
+use App\Domains\Providers\Data\ProviderRegion;
+use App\Domains\Providers\Data\ProviderServer;
+use App\Domains\Providers\Data\ProviderSize;
+use App\Domains\Providers\Enums\ProviderServerStatus;
+use App\Domains\Providers\Exceptions\ProviderException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+
+/**
+ * In-memory provider for local development and tests. Bound as a container
+ * singleton so jobs and requests in one process share its state.
+ * A new server reports Provisioning until it is polled once, then Active.
+ */
+final class FakeProvider implements CloudProvider
+{
+    public const IPV4 = '203.0.113.10';
+
+    /** @var array<string, array{status: ProviderServerStatus, polls: int, data: CreateServerData}> */
+    private array $servers = [];
+
+    private ?ProviderException $nextCreateFailure = null;
+
+    private int $createCalls = 0;
+
+    public function failNextCreate(ProviderException $exception): void
+    {
+        $this->nextCreateFailure = $exception;
+    }
+
+    public function createCalls(): int
+    {
+        return $this->createCalls;
+    }
+
+    public function createServer(CreateServerData $data): ProviderServer
+    {
+        $this->createCalls++;
+
+        if ($this->nextCreateFailure !== null) {
+            $failure = $this->nextCreateFailure;
+            $this->nextCreateFailure = null;
+
+            throw $failure;
+        }
+
+        $id = (string) Str::uuid();
+        $this->servers[$id] = ['status' => ProviderServerStatus::Provisioning, 'polls' => 0, 'data' => $data];
+
+        return new ProviderServer($id, ProviderServerStatus::Provisioning);
+    }
+
+    public function getServer(string $providerId): ProviderServer
+    {
+        $server = $this->find($providerId);
+
+        if ($server['status'] === ProviderServerStatus::Provisioning) {
+            $server['status'] = ProviderServerStatus::Active;
+        }
+
+        $server['polls']++;
+        $this->servers[$providerId] = $server;
+
+        // After its first poll a fake server always has its addresses.
+        return new ProviderServer($providerId, $server['status'], self::IPV4, '2001:db8::10');
+    }
+
+    public function deleteServer(string $providerId): void
+    {
+        $this->find($providerId);
+        unset($this->servers[$providerId]);
+    }
+
+    public function powerOn(string $providerId): void
+    {
+        $this->setStatus($providerId, ProviderServerStatus::Active);
+    }
+
+    public function powerOff(string $providerId): void
+    {
+        $this->setStatus($providerId, ProviderServerStatus::Off);
+    }
+
+    public function reboot(string $providerId): void
+    {
+        $this->setStatus($providerId, ProviderServerStatus::Active);
+    }
+
+    public function resize(string $providerId, string $size): void
+    {
+        $this->find($providerId);
+    }
+
+    public function getMetrics(string $providerId): ProviderMetrics
+    {
+        $this->find($providerId);
+
+        return new ProviderMetrics(12.5, 512);
+    }
+
+    public function listRegions(): Collection
+    {
+        return collect([
+            new ProviderRegion('fake-1', 'Fake region one', true),
+            new ProviderRegion('fake-2', 'Fake region two', true),
+        ]);
+    }
+
+    public function listSizes(): Collection
+    {
+        return collect([
+            new ProviderSize('small', '1 vCPU · 1 GB', 1, 1024, 25, '0.00744', '5.00', 'USD', ['fake-1', 'fake-2']),
+            new ProviderSize('medium', '2 vCPU · 4 GB', 2, 4096, 80, '0.03571', '24.00', 'USD', ['fake-1', 'fake-2']),
+        ]);
+    }
+
+    public function uploadSshKey(string $name, string $publicKey): string
+    {
+        return 'fake-key-'.substr(hash('sha256', $publicKey), 0, 8);
+    }
+
+    public function validateCredentials(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array{status: ProviderServerStatus, polls: int, data: CreateServerData}
+     */
+    private function find(string $providerId): array
+    {
+        return $this->servers[$providerId] ?? throw new ProviderException('That server no longer exists at the provider.');
+    }
+
+    private function setStatus(string $providerId, ProviderServerStatus $status): void
+    {
+        $server = $this->find($providerId);
+        $server['status'] = $status;
+        $this->servers[$providerId] = $server;
+    }
+}

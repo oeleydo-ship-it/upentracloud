@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Providers;
+
+use App\Domains\Providers\Contracts\CloudProvider;
+use App\Domains\Providers\Drivers\FakeProvider;
+use App\Domains\Providers\Enums\ProviderType;
+use App\Domains\Providers\Exceptions\ProviderException;
+use App\Domains\Providers\Models\ProviderAccount;
+use Illuminate\Contracts\Container\Container;
+
+/** Resolves the driver for a provider account or type. */
+final class ProviderManager
+{
+    public function __construct(private readonly Container $container) {}
+
+    public function for(ProviderAccount $account): CloudProvider
+    {
+        return $this->forType($account->type, $account->credentials);
+    }
+
+    /**
+     * @param  array<string, string>  $credentials
+     *
+     * @throws ProviderException when the type is not available in this environment
+     */
+    public function forType(ProviderType $type, array $credentials): CloudProvider
+    {
+        if (! in_array($type, ProviderType::available(), true)) {
+            throw new ProviderException("The {$type->label()} provider is not available here.");
+        }
+
+        return match ($type) {
+            ProviderType::DigitalOcean, ProviderType::Hetzner => throw new ProviderException("The {$type->label()} driver is not installed yet."),
+            ProviderType::Fake => $this->container->make(FakeProvider::class),
+        };
+    }
+}

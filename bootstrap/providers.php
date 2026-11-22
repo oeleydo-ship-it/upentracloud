@@ -2,6 +2,7 @@
 
 use App\Domains\Audit\AuditServiceProvider;
 use App\Domains\Platform\PlatformServiceProvider;
+use App\Domains\Providers\ProvidersServiceProvider;
 use App\Domains\Teams\TeamsServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\FortifyServiceProvider;
@@ -13,5 +14,6 @@ return [
     HorizonServiceProvider::class,
     AuditServiceProvider::class,
     PlatformServiceProvider::class,
+    ProvidersServiceProvider::class,
     TeamsServiceProvider::class,
 ];
