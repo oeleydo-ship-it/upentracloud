@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\Monitoring\Jobs\FlushMetrics;
+use App\Domains\Monitoring\Jobs\PruneMetrics;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Jobs\SyncProviderCatalog;
 use Illuminate\Foundation\Inspiring;
@@ -16,3 +18,14 @@ foreach ([ProviderType::DigitalOcean, ProviderType::Hetzner] as $type) {
         ->name("Sync provider catalog: {$type->label()}")
         ->onOneServer();
 }
+
+Schedule::call(fn () => app()->call([new FlushMetrics, 'handle']))
+    ->everyThirtySeconds()
+    ->name('Flush buffered metrics')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::call(fn () => (new PruneMetrics)->handle())
+    ->dailyAt('04:00')
+    ->name('Prune old metrics')
+    ->onOneServer();

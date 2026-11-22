@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Monitoring\Http;
+
+use App\Domains\Monitoring\Buffers\MetricsBuffer;
+use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Models\Server;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Throwable;
+
+/**
+ * POST /api/agent/metrics, called every 30 s by the agent on each server.
+ * Authenticated by "Bearer {server ulid}.{secret}"; only the secret's hash is stored.
+ */
+final class AgentMetricsController
+{
+    private const CLOCK_SKEW_MINUTES = 5;
+
+    public function __invoke(Request $request, MetricsBuffer $buffer): JsonResponse
+    {
+        $server = self::authenticate($request) ?? abort(401, 'Unknown agent token.');
+
+        $data = $request->validate([
+            'recorded_at' => ['nullable', 'string', 'max:40'],
+            'cpu_percent' => ['required', 'numeric', 'between:0,100'],
+            'load1' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'memory_used_mb' => ['required', 'integer', 'min:0'],
+            'memory_total_mb' => ['required', 'integer', 'min:1'],
+            'disk_used_gb' => ['required', 'numeric', 'min:0'],
+            'disk_total_gb' => ['required', 'numeric', 'min:0'],
+            'net_rx_bytes' => ['required', 'integer', 'min:0'],
+            'net_tx_bytes' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $buffer->push([
+            'server_id' => $server->id,
+            'recorded_at' => self::recordedAt($data['recorded_at'] ?? null)->toDateTimeString(),
+            'cpu_percent' => (float) $data['cpu_percent'],
+            'load1' => (float) $data['load1'],
+            'memory_used_mb' => (int) $data['memory_used_mb'],
+            'memory_total_mb' => (int) $data['memory_total_mb'],
+            'disk_used_gb' => (float) $data['disk_used_gb'],
+            'disk_total_gb' => (float) $data['disk_total_gb'],
+            'net_rx_bytes' => (int) $data['net_rx_bytes'],
+            'net_tx_bytes' => (int) $data['net_tx_bytes'],
+        ]);
+
+        if ($server->last_seen_at === null || $server->last_seen_at->lt(now()->subSeconds(30))) {
+            $server->forceFill(['last_seen_at' => now()])->saveQuietly();
+        }
+
+        return response()->json(['ok' => true], 202);
+    }
+
+    /** The server owning this bearer token, or null. Team scope is bypassed: agents have no user. */
+    public static function authenticate(Request $request): ?Server
+    {
+        $token = (string) $request->bearerToken();
+
+        if (preg_match('/^([0-9A-Za-z]{26})\.([A-Za-z0-9]{40})$/', $token, $parts) !== 1) {
+            return null;
+        }
+
+        $server = Server::withoutTeamScope()->where('ulid', $parts[1])->first();
+
+        if ($server === null || $server->agent_token_hash === null || $server->status === ServerStatus::Deleted) {
+            return null;
+        }
+
+        return hash_equals($server->agent_token_hash, hash('sha256', $parts[2])) ? $server : null;
+    }
+
+    private static function recordedAt(?string $value): CarbonImmutable
+    {
+        try {
+            $at = $value !== null ? CarbonImmutable::parse($value)->utc() : null;
+        } catch (Throwable) {
+            $at = null;
+        }
+
+        $now = CarbonImmutable::now();
+
+        return $at !== null && abs($at->diffInMinutes($now)) <= self::CLOCK_SKEW_MINUTES ? $at : $now;
+    }
+}

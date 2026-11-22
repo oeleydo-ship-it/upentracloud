@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Audit\AuditServiceProvider;
+use App\Domains\Monitoring\MonitoringServiceProvider;
 use App\Domains\Platform\PlatformServiceProvider;
 use App\Domains\Providers\ProvidersServiceProvider;
 use App\Domains\Provisioning\ProvisioningServiceProvider;
@@ -16,6 +17,7 @@ return [
     FortifyServiceProvider::class,
     HorizonServiceProvider::class,
     AuditServiceProvider::class,
+    MonitoringServiceProvider::class,
     PlatformServiceProvider::class,
     ProvidersServiceProvider::class,
     ProvisioningServiceProvider::class,
