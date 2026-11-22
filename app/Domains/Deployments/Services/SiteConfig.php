@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Deployments\Services;
+
+use App\Domains\Applications\Enums\AppType;
+use App\Domains\Applications\Models\Application;
+use App\Domains\Applications\Services\ProjectDetector;
+use App\Domains\Deployments\Scripts\NginxSite;
+
+/** Builds the nginx site for an app from its type and domains. */
+final class SiteConfig
+{
+    public function __construct(private readonly ProjectDetector $detector) {}
+
+    public static function internalHostname(Application $app): string
+    {
+        return $app->slug.'.'.config('deployments.internal_domain');
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $package  package.json of the release (React build folder)
+     */
+    public function render(Application $app, AppType $type, ?array $package = null): string
+    {
+        /** @var list<string> $domains */
+        $domains = array_values($app->domains()->orderBy('id')->pluck('hostname')->all());
+        $names = [self::internalHostname($app), ...$domains];
+
+        return NginxSite::render(match (true) {
+            $type->isProxied() => ['slug' => $app->slug, 'mode' => 'proxy', 'serverNames' => $names],
+            $type === AppType::Laravel => ['slug' => $app->slug, 'mode' => 'php', 'serverNames' => $names, 'webDirectory' => $app->web_directory ?? 'public'],
+            default => ['slug' => $app->slug, 'mode' => 'static', 'serverNames' => $names, 'webDirectory' => $this->webDirectory($app, $type, $package), 'spa' => $type === AppType::React],
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $package
+     */
+    public function webDirectory(Application $app, AppType $type, ?array $package): string
+    {
+        return $app->web_directory ?? match ($type) {
+            AppType::Laravel => 'public',
+            AppType::React => $this->detector->buildDirectory($package ?? []),
+            default => '.',
+        };
+    }
+}

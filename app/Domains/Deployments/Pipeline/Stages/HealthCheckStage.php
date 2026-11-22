@@ -9,10 +9,19 @@ use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
+use App\Domains\Deployments\Services\SiteConfig;
+use Throwable;
 
-/** Checks the new release answers before the deploy counts as done. Completed in Task 10. */
+/**
+ * Checks the new release answers (3 tries, 2xx/3xx). Proxied: on the idle color's port,
+ * then nginx is pointed at it and the old color stopped. PHP/static: through nginx with
+ * the internal hostname; a failure re-points `current` at the previous release.
+ * A failed check never leaves traffic on the broken release.
+ */
 final class HealthCheckStage implements PipelineStage
 {
+    public function __construct(private readonly SiteConfig $site) {}
+
     public function name(): DeploymentStatus
     {
         return DeploymentStatus::Testing;
@@ -25,6 +34,80 @@ final class HealthCheckStage implements PipelineStage
 
     public function run(DeploymentContext $context): void
     {
-        throw new DeploymentFailed('Health checks are not available yet.');
+        $app = $context->app;
+        $path = str_starts_with($app->health_check_path, '/') ? $app->health_check_path : '/'.$app->health_check_path;
+
+        if ($context->type->isProxied()) {
+            $port = $context->color === 'blue' ? $app->port_blue : $app->port_green;
+            $code = $this->check($context, "http://127.0.0.1:{$port}{$path}", null);
+
+            if ($code !== null) {
+                $this->stopColor($context, (string) $context->color);
+
+                throw new DeploymentFailed($this->failure($code, $app->active_color !== null));
+            }
+
+            $context->run('deploy.install-site', [
+                'slug' => $app->slug,
+                'config' => $this->site->render($app, $context->type, $context->package),
+                'upstreamPort' => $port,
+            ], failure: 'nginx rejected the site configuration.', asRoot: true, timeout: 120);
+            $context->run('deploy.switch-upstream', ['slug' => $app->slug, 'upstreamPort' => $port], failure: "nginx didn't accept the switch to the new release.", timeout: 120);
+
+            if ($app->active_color !== null && $app->active_color !== $context->color) {
+                $this->stopColor($context, $app->active_color);
+            }
+
+            return;
+        }
+
+        $code = $this->check($context, "http://127.0.0.1{$path}", SiteConfig::internalHostname($app));
+
+        if ($code === null) {
+            return;
+        }
+
+        if ($context->previousRelease !== null) {
+            $context->run('deploy.rollback', [
+                'appPath' => $app->path(),
+                'release' => $context->previousRelease,
+                'reloadFpm' => $context->type === AppType::Laravel,
+            ], failure: "The new release didn't pass its health check and switching back failed. Roll back from the deployments list.", timeout: 120);
+        }
+
+        throw new DeploymentFailed($this->failure($code, $context->previousRelease !== null));
+    }
+
+    /** @return string|null the failing HTTP code ('000' for no response), or null when healthy */
+    private function check(DeploymentContext $context, string $url, ?string $host): ?string
+    {
+        $result = $context->attempt('deploy.health-check', ['url' => $url, 'hostHeader' => $host], timeout: 120);
+
+        if ($result->successful() && ! $result->timedOut) {
+            return null;
+        }
+
+        preg_match_all('/^::http::[ 	]*(\d{3})/m', $result->output, $matches);
+        $codes = $matches[1];
+
+        return $codes === [] ? '000' : $codes[array_key_last($codes)];
+    }
+
+    private function stopColor(DeploymentContext $context, string $color): void
+    {
+        $mode = $context->type === AppType::Docker ? 'docker' : 'node';
+
+        try {
+            $context->run('deploy.stop-color', ['slug' => $context->app->slug, 'color' => $color, 'stopMode' => $mode], failure: 'stop failed', timeout: 120);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    private function failure(string $code, bool $previousServing): string
+    {
+        $what = $code === '000' ? 'no response' : "HTTP {$code}";
+
+        return "The new release didn't pass its health check ({$what}).".($previousServing ? ' The previous release is still serving.' : '');
     }
 }

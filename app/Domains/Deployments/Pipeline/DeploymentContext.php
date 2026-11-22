@@ -71,9 +71,7 @@ final class DeploymentContext
      */
     public function run(string $script, array $data, string $failure, bool $asRoot = false, int $timeout = 1800): CommandResult
     {
-        $renderer = app(ScriptRenderer::class);
-        $rendered = $asRoot ? $renderer->render($script, $data) : $renderer->renderAsUser($script, $data);
-        $result = app(SshService::class)->runScript($this->server, $rendered, $this->output(...), $timeout);
+        $result = $this->attempt($script, $data, $asRoot, $timeout);
 
         if ($result->timedOut) {
             throw new DeploymentFailed("{$failure} It ran for longer than ".intdiv($timeout, 60).' minutes.');
@@ -84,6 +82,19 @@ final class DeploymentContext
         }
 
         return $result;
+    }
+
+    /**
+     * Like run(), but returns the result whatever the exit code.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function attempt(string $script, array $data, bool $asRoot = false, int $timeout = 1800): CommandResult
+    {
+        $renderer = app(ScriptRenderer::class);
+        $rendered = $asRoot ? $renderer->render($script, $data) : $renderer->renderAsUser($script, $data);
+
+        return app(SshService::class)->runScript($this->server, $rendered, $this->output(...), $timeout);
     }
 
     /** The value printed by a script as `::{name}:: value`. */

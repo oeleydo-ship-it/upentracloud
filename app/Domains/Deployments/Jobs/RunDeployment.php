@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Deployments\Jobs;
+
+use App\Domains\Applications\Services\EnvRenderer;
+use App\Domains\Deployments\Enums\DeploymentStatus;
+use App\Domains\Deployments\Enums\StageStatus;
+use App\Domains\Deployments\Events\DeploymentStatusChanged;
+use App\Domains\Deployments\Exceptions\DeploymentFailed;
+use App\Domains\Deployments\Exceptions\StaleDeploymentState;
+use App\Domains\Deployments\Models\Deployment;
+use App\Domains\Deployments\Pipeline\DeploymentContext;
+use App\Domains\Deployments\Pipeline\PipelineFactory;
+use App\Domains\Deployments\Pipeline\StageRunner;
+use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Events\LiveUpdate;
+use App\Domains\Ssh\Contracts\SshService;
+use App\Domains\Ssh\Exceptions\SshException;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
+
+/**
+ * Runs one deployment. Deploys of the same app take a cache lock so they never
+ * overlap; one cancelled while it waited exits without touching the server. The
+ * production .env and deploy key go up over SFTP and are installed 0600, never echoed.
+ */
+final class RunDeployment implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable;
+
+    public int $tries = 1;
+
+    public int $timeout = 3600;
+
+    public bool $failOnTimeout = true;
+
+    public function __construct(public readonly int $deploymentId)
+    {
+        $this->onConnection((string) config('queue.long_connection'));
+        $this->onQueue('deployments');
+    }
+
+    public function handle(StageRunner $runner, PipelineFactory $pipeline, SshService $ssh, EnvRenderer $env): void
+    {
+        $deployment = $this->deployment();
+
+        if ($deployment === null || $deployment->status !== DeploymentStatus::Queued) {
+            return;
+        }
+
+        try {
+            Cache::lock("deploy:app:{$deployment->application_id}", $this->timeout + 60)
+                ->block((int) config('deployments.lock_wait'), fn () => $this->deploy($runner, $pipeline, $ssh, $env));
+        } catch (LockTimeoutException) {
+            $this->fail_($deployment, 'Another deploy of this app is still running. Deploy again when it finishes.');
+        }
+    }
+
+    private function deploy(StageRunner $runner, PipelineFactory $pipeline, SshService $ssh, EnvRenderer $env): void
+    {
+        $deployment = $this->deployment();
+
+        if ($deployment === null || $deployment->status !== DeploymentStatus::Queued) {
+            return; // superseded or cancelled while waiting for the lock
+        }
+
+        $app = $deployment->application;
+
+        if ($app->server->status !== ServerStatus::Ready) {
+            $this->fail_($deployment, "The server isn't ready, so nothing was deployed. Check the server, then deploy again.");
+
+            return;
+        }
+
+        $context = DeploymentContext::for($deployment);
+
+        try {
+            $this->prepare($context, $ssh, $env);
+
+            foreach ($pipeline->stages() as $stage) {
+                $runner->run($context, $stage);
+            }
+
+            $deployment->forceFill(['release_path' => $context->releasePath, 'color' => $context->color])->save();
+            $deployment->transitionTo(DeploymentStatus::Completed);
+            $app->forceFill(['active_color' => $context->color ?? $app->active_color])->save();
+        } catch (DeploymentFailed $e) {
+            $this->fail_($deployment, $e->getMessage());
+
+            return;
+        } catch (SshException $e) {
+            $this->fail_($deployment, "Lost the connection to the server: {$e->getMessage()}");
+
+            return;
+        } catch (StaleDeploymentState) {
+            return; // finished elsewhere (interrupted and marked failed)
+        }
+
+        LiveUpdate::send(new DeploymentStatusChanged($app->ulid, $deployment->ulid, DeploymentStatus::Completed->value));
+        $this->cleanup($context);
+    }
+
+    /** Upload the .env and deploy key as root-only files, then install them for upentra. */
+    private function prepare(DeploymentContext $context, SshService $ssh, EnvRenderer $env): void
+    {
+        $uploads = '/root/.upentra/uploads/'.$context->deployment->ulid;
+        $ssh->execute($context->server, 'install -d -m 700 /root/.upentra/uploads');
+        $ssh->upload($context->server, $env->render($context->app), "{$uploads}.env");
+        $ssh->upload($context->server, $context->app->deploy_key_private, "{$uploads}.key");
+
+        $context->run('deploy.prepare', [
+            'appPath' => $context->app->path(),
+            'envUpload' => "{$uploads}.env",
+            'keyUpload' => "{$uploads}.key",
+        ], failure: "Couldn't prepare the app folder on the server.", asRoot: true, timeout: 120);
+    }
+
+    /** Remove releases beyond the last few successful ones. A failure here doesn't fail the deploy. */
+    private function cleanup(DeploymentContext $context): void
+    {
+        $keep = Deployment::withoutTeamScope()
+            ->where('application_id', $context->app->id)
+            ->where('status', DeploymentStatus::Completed)
+            ->latest('id')
+            ->limit((int) config('deployments.keep_releases'))
+            ->pluck('ulid')
+            ->all();
+
+        try {
+            $context->run('deploy.cleanup', ['appPath' => $context->app->path(), 'keepReleases' => $keep], failure: 'Cleanup failed.', timeout: 300);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** The worker died or the job timed out mid-deploy. */
+    public function failed(?Throwable $exception): void
+    {
+        $deployment = $this->deployment();
+
+        if ($deployment === null || $deployment->status->isFinished()) {
+            return;
+        }
+
+        $deployment->stages()->where('status', StageStatus::Running)->update(['status' => StageStatus::Failed, 'finished_at' => now()]);
+        $this->fail_($deployment, 'The deploy was interrupted. Deploy again.');
+    }
+
+    private function fail_(Deployment $deployment, string $reason): void
+    {
+        try {
+            $deployment->forceFill(['failure_reason' => $reason])->save();
+            $deployment->transitionTo(DeploymentStatus::Failed);
+        } catch (StaleDeploymentState) {
+            return;
+        }
+
+        LiveUpdate::send(new DeploymentStatusChanged($deployment->application->ulid, $deployment->ulid, DeploymentStatus::Failed->value));
+    }
+
+    private function deployment(): ?Deployment
+    {
+        return Deployment::withoutTeamScope()->with('application')->find($this->deploymentId);
+    }
+}

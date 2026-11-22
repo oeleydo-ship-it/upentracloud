@@ -9,10 +9,17 @@ use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
+use App\Domains\Deployments\Services\SiteConfig;
 
-/** Puts the new release in front of traffic. Zero-downtime activation is completed in Task 10. */
+/**
+ * Proxied types (Next.js, Node, Docker) start the release on the idle color's port;
+ * traffic moves only after the health check passes. PHP and static apps get their
+ * nginx site refreshed and the `current` symlink swapped atomically.
+ */
 final class ActivateStage implements PipelineStage
 {
+    public function __construct(private readonly SiteConfig $site) {}
+
     public function name(): DeploymentStatus
     {
         return DeploymentStatus::Deploying;
@@ -25,6 +32,50 @@ final class ActivateStage implements PipelineStage
 
     public function run(DeploymentContext $context): void
     {
-        throw new DeploymentFailed('Activation is not available yet.');
+        $app = $context->app;
+
+        if ($context->type->isProxied()) {
+            $context->color = $app->active_color === 'blue' ? 'green' : 'blue';
+            $port = $context->color === 'blue' ? $app->port_blue : $app->port_green;
+
+            if ($port === null) {
+                throw new DeploymentFailed('This app has no ports. Delete it and create it again as a Node, Next.js or Docker app.');
+            }
+
+            $context->run($context->type === AppType::Docker ? 'deploy.activate-docker' : 'deploy.activate-node', [
+                'appPath' => $app->path(),
+                'release' => $context->releasePath,
+                'slug' => $app->slug,
+                'color' => $context->color,
+                'port' => $port,
+                'packageManager' => $context->packageManager,
+            ], failure: "The new release didn't start. Check the output above.", timeout: 1800);
+
+            return;
+        }
+
+        $this->installSite($context);
+
+        $data = [
+            'appPath' => $app->path(),
+            'release' => $context->releasePath,
+            'reloadFpm' => true,
+            'webDirectory' => $this->site->webDirectory($app, $context->type, $context->package),
+        ];
+        $result = $context->type === AppType::Laravel
+            ? $context->run('deploy.activate-laravel', $data, failure: "Couldn't switch to the new release. Check the output above.")
+            : $context->run('deploy.activate-static', $data, failure: "Couldn't switch to the new release. Check the output above.");
+
+        $previous = DeploymentContext::marker($result->output, 'previous');
+        $context->previousRelease = $previous !== null && $previous !== '' && $previous !== $context->releasePath ? $previous : null;
+    }
+
+    private function installSite(DeploymentContext $context): void
+    {
+        $context->run('deploy.install-site', [
+            'slug' => $context->app->slug,
+            'config' => $this->site->render($context->app, $context->type, $context->package),
+            'upstreamPort' => null,
+        ], failure: 'nginx rejected the site configuration.', asRoot: true, timeout: 120);
     }
 }
