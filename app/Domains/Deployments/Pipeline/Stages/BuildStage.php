@@ -33,9 +33,9 @@ final class BuildStage implements PipelineStage
                 return;
             }
 
-            $context->run('deploy.install-node', $data, failure: "{$context->packageManager} install failed. Check the output above.");
+            $context->run('deploy.install-node', $data, failure: "{$context->packageManager} install failed. See the Building output.");
         }
 
-        $context->run('deploy.build-node', $data, failure: 'The build failed. Check the output above.');
+        $context->run('deploy.build-node', $data, failure: 'The build failed. See the Building output.');
     }
 }

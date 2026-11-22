@@ -38,7 +38,7 @@ type Item = {
 const workItems: Item[] = [
     { title: 'Dashboard', href: dashboard().url, icon: LayoutGrid },
     { title: 'Servers', href: '/servers', icon: Server },
-    { title: 'Apps', href: '#', icon: AppWindow, comingSoon: true },
+    { title: 'Apps', href: '/apps', icon: AppWindow },
     { title: 'Databases', href: '#', icon: Database, comingSoon: true },
     { title: 'Domains', href: '#', icon: Globe, comingSoon: true },
     { title: 'Marketplace', href: '#', icon: Store, comingSoon: true },

@@ -49,7 +49,7 @@ final class ActivateStage implements PipelineStage
                 'color' => $context->color,
                 'port' => $port,
                 'packageManager' => $context->packageManager,
-            ], failure: "The new release didn't start. Check the output above.", timeout: 1800);
+            ], failure: "The new release didn't start. See the Deploying output.", timeout: 1800);
 
             return;
         }
@@ -63,8 +63,8 @@ final class ActivateStage implements PipelineStage
             'webDirectory' => $this->site->webDirectory($app, $context->type, $context->package),
         ];
         $result = $context->type === AppType::Laravel
-            ? $context->run('deploy.activate-laravel', $data, failure: "Couldn't switch to the new release. Check the output above.")
-            : $context->run('deploy.activate-static', $data, failure: "Couldn't switch to the new release. Check the output above.");
+            ? $context->run('deploy.activate-laravel', $data, failure: "Couldn't switch to the new release. See the Deploying output.")
+            : $context->run('deploy.activate-static', $data, failure: "Couldn't switch to the new release. See the Deploying output.");
 
         $previous = DeploymentContext::marker($result->output, 'previous');
         $context->previousRelease = $previous !== null && $previous !== '' && $previous !== $context->releasePath ? $previous : null;

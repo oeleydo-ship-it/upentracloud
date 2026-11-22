@@ -124,7 +124,7 @@ it('fails at the stage that failed and keeps the reason', function () {
 
     $deployment->refresh();
     expect($deployment->status)->toBe(DeploymentStatus::Failed)
-        ->and($deployment->failure_reason)->toBe('composer install failed. Check the output above.')
+        ->and($deployment->failure_reason)->toBe('composer install failed. See the Installing output.')
         ->and($deployment->stages()->pluck('status', 'stage')->map->value->all())
         ->toBe(['cloning' => 'done', 'installing' => 'failed', 'building' => 'pending', 'deploying' => 'pending', 'testing' => 'pending']);
 });

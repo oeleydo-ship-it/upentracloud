@@ -45,6 +45,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('apps/create', [AppController::class, 'create'])->name('apps.create');
     Route::post('apps', [AppController::class, 'store'])->middleware('throttle:20,1')->name('apps.store');
     Route::get('apps/{app}', [AppController::class, 'show'])->name('apps.show');
+    Route::patch('apps/{app}', [AppController::class, 'update'])->name('apps.update');
+    Route::delete('apps/{app}', [AppController::class, 'destroy'])->name('apps.destroy');
     Route::put('apps/{app}/environment', [EnvironmentController::class, 'update'])->name('apps.environment.update');
     Route::post('apps/{app}/domains', [DomainController::class, 'store'])->middleware('throttle:30,1')->name('apps.domains.store');
     Route::post('apps/{app}/domains/{domain}/verify', [DomainController::class, 'verify'])->scopeBindings()->middleware('throttle:30,1')->name('apps.domains.verify');

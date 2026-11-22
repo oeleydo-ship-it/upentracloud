@@ -63,4 +63,23 @@ describe('DeploymentTrack', () => {
         expect(screen.getByText('Queued: done')).toBeInTheDocument();
         expect(screen.getByText('Building: failed')).toBeInTheDocument();
     });
+
+    it('keeps the line lit through a skipped stage', () => {
+        render(
+            <DeploymentTrack
+                stages={[
+                    { key: 'cloning', label: 'Cloning', status: 'done' },
+                    { key: 'building', label: 'Building', status: 'skipped' },
+                    { key: 'deploying', label: 'Deploying', status: 'running' },
+                ]}
+            />,
+        );
+
+        const skipped = screen.getByText('Building').closest('[data-status]');
+        expect(skipped).toHaveAttribute('data-status', 'skipped');
+        expect(skipped).toHaveTextContent('Building: skipped');
+        expect(
+            screen.getByText('Deploying').closest('[data-status]'),
+        ).toHaveAttribute('data-line', 'lit');
+    });
 });

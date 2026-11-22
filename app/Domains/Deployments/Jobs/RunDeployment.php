@@ -75,6 +75,12 @@ final class RunDeployment implements ShouldQueue
 
         $app = $deployment->application;
 
+        if ($app->trashed()) {
+            $this->fail_($deployment, 'The app was deleted.');
+
+            return;
+        }
+
         if ($app->server->status !== ServerStatus::Ready) {
             $this->fail_($deployment, "The server isn't ready, so nothing was deployed. Check the server, then deploy again.");
 

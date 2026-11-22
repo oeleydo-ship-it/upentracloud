@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-export type StageStatus = 'pending' | 'running' | 'done' | 'failed';
+export type StageStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped';
 
 export type Stage = {
     key: string;
@@ -16,6 +16,8 @@ const stationClass: Record<StageStatus, string> = {
     running: 'border-caution bg-card motion-safe:animate-track-pulse',
     pending: 'border-border bg-card',
     failed: 'border-halt bg-halt',
+    // Nothing to do for this app type: hollow, but the line runs through it.
+    skipped: 'border-live border-dashed bg-card',
 };
 
 const lineClass: Record<LineState, string> = {
@@ -46,7 +48,9 @@ export function DeploymentTrack({
 
         const previous = stages[index - 1];
 
-        return previous && previous.status === 'done' ? 'lit' : 'unlit';
+        return previous && ['done', 'skipped'].includes(previous.status)
+            ? 'lit'
+            : 'unlit';
     };
 
     return (
@@ -89,7 +93,7 @@ export function DeploymentTrack({
                         <span
                             className={cn(
                                 'text-[13px] sm:max-w-full sm:truncate',
-                                stage.status === 'pending'
+                                ['pending', 'skipped'].includes(stage.status)
                                     ? 'text-muted-foreground'
                                     : 'text-foreground',
                                 stage.status === 'failed' &&

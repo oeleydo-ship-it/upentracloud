@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEcho } from '@laravel/echo-react';
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -33,12 +33,14 @@ export default function ShowServer({
     steps,
     tasks,
     latestMetric,
+    apps,
     can,
 }: {
     server: ServerDetail;
     steps: ServerStep[];
     tasks: ServerTask[];
     latestMetric: ServerMetric | null;
+    apps: { ulid: string; name: string; typeLabel: string }[];
     can: { manage: boolean };
 }) {
     const page = usePage();
@@ -338,6 +340,43 @@ export default function ShowServer({
                                     </dd>
                                 </div>
                             </dl>
+                        ) : null}
+                        {server.status === 'ready' || apps.length > 0 ? (
+                            <div className="mt-4 flex flex-col gap-2">
+                                <h2 className="text-base font-semibold">
+                                    Apps
+                                </h2>
+                                {apps.length === 0 ? (
+                                    <p className="text-muted-foreground">
+                                        Nothing deployed here yet.{' '}
+                                        <Link
+                                            href="/apps/create"
+                                            className="underline"
+                                        >
+                                            New app
+                                        </Link>
+                                    </p>
+                                ) : (
+                                    <ul className="divide-y rounded-lg border bg-card">
+                                        {apps.map((a) => (
+                                            <li
+                                                key={a.ulid}
+                                                className="flex items-center justify-between gap-2 px-3 py-2"
+                                            >
+                                                <Link
+                                                    href={`/apps/${a.ulid}`}
+                                                    className="font-medium hover:underline"
+                                                >
+                                                    {a.name}
+                                                </Link>
+                                                <span className="text-xs text-muted-foreground">
+                                                    {a.typeLabel}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
                         ) : null}
                     </section>
                     <section

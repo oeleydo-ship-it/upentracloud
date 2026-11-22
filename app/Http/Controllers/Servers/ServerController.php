@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Servers;
 
+use App\Domains\Applications\Models\Application;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Models\ProviderAccount;
@@ -99,6 +100,8 @@ class ServerController extends Controller
             'steps' => $this->presenter->steps($server),
             'tasks' => $this->presenter->tasks($server),
             'latestMetric' => $this->presenter->latestMetric($server),
+            'apps' => Application::query()->where('server_id', $server->id)->orderBy('name')->get(['ulid', 'name', 'type', 'detected_type'])
+                ->map(fn (Application $a) => ['ulid' => $a->ulid, 'name' => $a->name, 'typeLabel' => ($a->detected_type ?? $a->type)->label()])->values()->all(),
             'can' => ['manage' => Gate::allows('manage', $server)],
         ]);
     }

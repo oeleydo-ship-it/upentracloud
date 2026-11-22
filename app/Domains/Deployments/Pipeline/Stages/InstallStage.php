@@ -27,11 +27,11 @@ final class InstallStage implements PipelineStage
         $data = ['appPath' => $context->app->path(), 'release' => $context->releasePath, 'packageManager' => $context->packageManager];
 
         if ($context->type === AppType::Laravel) {
-            $context->run('deploy.install-laravel', $data, failure: 'composer install failed. Check the output above.');
+            $context->run('deploy.install-laravel', $data, failure: 'composer install failed. See the Installing output.');
 
             return;
         }
 
-        $context->run('deploy.install-node', $data, failure: "{$context->packageManager} install failed. Check the output above.");
+        $context->run('deploy.install-node', $data, failure: "{$context->packageManager} install failed. See the Installing output.");
     }
 }
