@@ -4,7 +4,7 @@ Fresh whole-branch review of phase 2 (33db5e2..1df6723). The product owner defer
 
 ## Critical
 
-- **C1 — `http2 on;` breaks every app once it has a certificate.**
+- **C1 — FIXED (`listen 443 ssl http2;`, verified on nginx 1.24).** `http2 on;` broke every app once it had a certificate.
   - Ubuntu 24.04 ships nginx 1.24, and `http2 on` needs 1.25.1 or later.
   - The free platform address gets a certificate after the first deploy, so the next `install-site` fails `nginx -t` and every later deploy fails.
   - Fix: `listen 443 ssl http2;` in `NginxSite`, plus a real nginx 1.24 check.
