@@ -40,7 +40,7 @@ final class CreateApplication
     }
 
     /**
-     * @param  array{name: string, server: string, type: string, repository_url: string, repository_full_name?: string|null, branch: string}  $input
+     * @param  array{name: string, server: string, type: string, repository_url: string|null, repository_full_name?: string|null, branch: string, source?: 'git'|'template', health_check_path?: string}  $input
      *
      * @throws ValidationException
      */
@@ -64,11 +64,17 @@ final class CreateApplication
                 'name' => $input['name'],
                 'slug' => $this->uniqueSlug($server, $input['name']),
                 'type' => $type,
+                'source' => $input['source'] ?? 'git',
                 'repository_url' => $input['repository_url'],
-                'repository_provider' => ($input['repository_full_name'] ?? null) !== null ? 'github' : 'git',
+                'repository_provider' => match (true) {
+                    ($input['source'] ?? 'git') === 'template' => 'template',
+                    ($input['repository_full_name'] ?? null) !== null => 'github',
+                    default => 'git',
+                },
                 'repository_full_name' => $input['repository_full_name'] ?? null,
                 'branch' => $input['branch'],
-                'auto_deploy' => true,
+                'auto_deploy' => ($input['source'] ?? 'git') === 'git',
+                'health_check_path' => $input['health_check_path'] ?? '/',
                 'port_blue' => $blue,
                 'port_green' => $green,
             ]);

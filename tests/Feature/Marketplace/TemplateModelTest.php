@@ -33,7 +33,7 @@ it('keeps variables as a list and hides retired templates from the active scope'
 it('marks apps installed from a template and scopes installs to the team', function () {
     $app = Application::factory()->create();
     $app->forceFill(['source' => 'template', 'repository_url' => null])->save();
-    $install = TemplateInstall::query()->forceCreate(['team_id' => $app->team_id, 'application_id' => $app->id, 'template_id' => Template::factory()->create()->id, 'template_version' => '6.7']);
+    $install = TemplateInstall::query()->forceCreate(['team_id' => $app->team_id, 'application_id' => $app->id, 'template_id' => Template::factory()->create()->id, 'template_version' => '6.7', 'compose' => "services: {}\n"]);
     $stranger = User::factory()->withPersonalTeam()->create();
 
     expect($app->fresh()->isTemplate())->toBeTrue()

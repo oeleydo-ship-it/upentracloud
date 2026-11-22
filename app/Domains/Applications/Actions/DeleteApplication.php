@@ -58,6 +58,7 @@ final class DeleteApplication
                 'slug' => $app->slug,
                 'appPath' => $app->path(),
                 'certificates' => $certificates,
+                'template' => $app->isTemplate(),
             ]), timeout: 300);
         } catch (Throwable $e) {
             report($e);

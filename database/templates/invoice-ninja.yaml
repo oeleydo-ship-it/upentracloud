@@ -3,59 +3,83 @@ slug: invoice-ninja
 icon: receipt
 category: ecommerce
 description: Invoices, quotes, payments and expenses for freelancers and small businesses. Sign in with your email and ADMIN_PASSWORD from the Environment tab.
-version: "5.13.56"
+version: '5.13.56'
 web_port: 80
 min_ram_mb: 1024
 ready_path: /
 ready_timeout: 420
 environment_variables:
-  - { key: ADMIN_EMAIL, label: Admin email, default: null, required: true, generate: none }
-  - { key: ADMIN_PASSWORD, label: Admin password, default: null, required: true, generate: password }
-  - { key: APP_KEY, label: Application key, default: null, required: true, generate: secret }
-  - { key: DB_PASSWORD, label: Database password, default: null, required: true, generate: password }
+    - {
+          key: ADMIN_EMAIL,
+          label: Admin email,
+          default: null,
+          required: true,
+          generate: none,
+      }
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: APP_KEY,
+          label: Application key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
 compose: |
-  services:
-    app:
-      image: invoiceninja/invoiceninja-debian:5.13.56
-      restart: unless-stopped
-      depends_on:
-        db:
-          condition: service_healthy
-      ports:
-        - "127.0.0.1:{{UPENTRA_PORT}}:80"
-      environment:
-        APP_URL: "{{UPENTRA_URL}}"
-        APP_KEY: "{{APP_KEY}}"
-        APP_ENV: production
-        APP_DEBUG: "false"
-        REQUIRE_HTTPS: "false"
-        TRUSTED_PROXIES: "*"
-        PDF_GENERATOR: snappdf
-        DB_HOST: db
-        DB_PORT: "3306"
-        DB_DATABASE: ninja
-        DB_USERNAME: ninja
-        DB_PASSWORD: "{{DB_PASSWORD}}"
-        IN_USER_EMAIL: "{{ADMIN_EMAIL}}"
-        IN_PASSWORD: "{{ADMIN_PASSWORD}}"
-      volumes:
-        - storage:/var/www/html/storage
-        - public:/var/www/html/public
-    db:
-      image: mysql:8.0.40
-      restart: unless-stopped
-      environment:
-        MYSQL_DATABASE: ninja
-        MYSQL_USER: ninja
-        MYSQL_PASSWORD: "{{DB_PASSWORD}}"
-        MYSQL_RANDOM_ROOT_PASSWORD: "1"
-      healthcheck:
-        test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-        interval: 10s
-        retries: 12
-      volumes:
-        - db:/var/lib/mysql
-  volumes:
-    storage:
-    public:
-    db:
+    services:
+      app:
+        image: invoiceninja/invoiceninja-debian:5.13.56
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        environment:
+          APP_URL: "{{UPENTRA_URL}}"
+          APP_KEY: "{{APP_KEY}}"
+          APP_ENV: production
+          APP_DEBUG: "false"
+          REQUIRE_HTTPS: "false"
+          TRUSTED_PROXIES: "*"
+          PDF_GENERATOR: snappdf
+          DB_HOST: db
+          DB_PORT: "3306"
+          DB_DATABASE: ninja
+          DB_USERNAME: ninja
+          DB_PASSWORD: "{{DB_PASSWORD}}"
+          IN_USER_EMAIL: "{{ADMIN_EMAIL}}"
+          IN_PASSWORD: "{{ADMIN_PASSWORD}}"
+        volumes:
+          - storage:/var/www/html/storage
+          - public:/var/www/html/public
+      db:
+        image: mysql:8.0.40
+        restart: unless-stopped
+        environment:
+          MYSQL_DATABASE: ninja
+          MYSQL_USER: ninja
+          MYSQL_PASSWORD: "{{DB_PASSWORD}}"
+          MYSQL_RANDOM_ROOT_PASSWORD: "1"
+        healthcheck:
+          test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/mysql
+    volumes:
+      storage:
+      public:
+      db:

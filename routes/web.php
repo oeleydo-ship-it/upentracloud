@@ -5,6 +5,7 @@ use App\Http\Controllers\Apps\DeploymentController;
 use App\Http\Controllers\Apps\DomainController;
 use App\Http\Controllers\Apps\EnvironmentController;
 use App\Http\Controllers\ByoController;
+use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\Servers\ServerActionController;
 use App\Http\Controllers\Servers\ServerController;
 use App\Http\Controllers\SourceControl\GitHubOAuthController;
@@ -40,6 +41,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('github/repositories', [GitHubRepositoryController::class, 'index'])->middleware('throttle:30,1')->name('github.repositories');
     Route::get('github/repositories/{owner}/{repo}/branches', [GitHubRepositoryController::class, 'branches'])
         ->where(['owner' => '[A-Za-z0-9._-]+', 'repo' => '[A-Za-z0-9._-]+'])->middleware('throttle:60,1')->name('github.branches');
+
+    Route::get('marketplace', [MarketplaceController::class, 'index'])->name('marketplace.index');
+    Route::get('marketplace/{slug}', [MarketplaceController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('marketplace.show');
+    Route::post('marketplace/{slug}/install', [MarketplaceController::class, 'install'])->where('slug', '[a-z0-9-]+')
+        ->middleware('throttle:20,1')->name('marketplace.install');
 
     Route::get('apps', [AppController::class, 'index'])->name('apps.index');
     Route::get('apps/create', [AppController::class, 'create'])->name('apps.create');

@@ -57,7 +57,7 @@ class Application extends Model
     public const BASE_PATH = '/home/upentra/apps';
 
     protected $fillable = [
-        'team_id', 'server_id', 'name', 'slug', 'type', 'detected_type', 'repository_url', 'repository_provider',
+        'team_id', 'server_id', 'name', 'slug', 'type', 'source', 'detected_type', 'repository_url', 'repository_provider',
         'repository_full_name', 'branch', 'auto_deploy', 'port_blue', 'port_green', 'web_directory', 'health_check_path',
     ];
 

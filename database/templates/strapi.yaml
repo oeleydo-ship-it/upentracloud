@@ -3,58 +3,100 @@ slug: strapi
 icon: file-code
 category: cms
 description: An open-source headless CMS for building content APIs. Create your admin account on first visit. The first start installs packages and takes several minutes.
-version: "5.0.0"
+version: '5.0.0'
 web_port: 1337
 min_ram_mb: 2048
 ready_path: /_health
 ready_timeout: 1200
 environment_variables:
-  - { key: DB_PASSWORD, label: Database password, default: null, required: true, generate: password }
-  - { key: APP_KEY_A, label: App key 1, default: null, required: true, generate: secret }
-  - { key: APP_KEY_B, label: App key 2, default: null, required: true, generate: secret }
-  - { key: JWT_SECRET, label: JWT secret, default: null, required: true, generate: secret }
-  - { key: ADMIN_JWT_SECRET, label: Admin JWT secret, default: null, required: true, generate: secret }
-  - { key: API_TOKEN_SALT, label: API token salt, default: null, required: true, generate: secret }
-  - { key: TRANSFER_TOKEN_SALT, label: Transfer token salt, default: null, required: true, generate: secret }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: APP_KEY_A,
+          label: App key 1,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: APP_KEY_B,
+          label: App key 2,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: JWT_SECRET,
+          label: JWT secret,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: ADMIN_JWT_SECRET,
+          label: Admin JWT secret,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: API_TOKEN_SALT,
+          label: API token salt,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: TRANSFER_TOKEN_SALT,
+          label: Transfer token salt,
+          default: null,
+          required: true,
+          generate: secret,
+      }
 compose: |
-  services:
-    strapi:
-      image: naskio/strapi:5.0.0
-      restart: unless-stopped
-      depends_on:
-        db:
-          condition: service_healthy
-      ports:
-        - "127.0.0.1:{{UPENTRA_PORT}}:1337"
-      environment:
-        NODE_ENV: development
-        PUBLIC_URL: "{{UPENTRA_URL}}"
-        DATABASE_CLIENT: postgres
-        DATABASE_HOST: db
-        DATABASE_PORT: "5432"
-        DATABASE_NAME: strapi
-        DATABASE_USERNAME: strapi
-        DATABASE_PASSWORD: "{{DB_PASSWORD}}"
-        APP_KEYS: "{{APP_KEY_A}},{{APP_KEY_B}}"
-        JWT_SECRET: "{{JWT_SECRET}}"
-        ADMIN_JWT_SECRET: "{{ADMIN_JWT_SECRET}}"
-        API_TOKEN_SALT: "{{API_TOKEN_SALT}}"
-        TRANSFER_TOKEN_SALT: "{{TRANSFER_TOKEN_SALT}}"
-      volumes:
-        - app:/srv/app
-    db:
-      image: postgres:16.6-alpine
-      restart: unless-stopped
-      environment:
-        POSTGRES_DB: strapi
-        POSTGRES_USER: strapi
-        POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
-      healthcheck:
-        test: ["CMD-SHELL", "pg_isready -U strapi"]
-        interval: 10s
-        retries: 12
-      volumes:
-        - db:/var/lib/postgresql/data
-  volumes:
-    app:
-    db:
+    services:
+      strapi:
+        image: naskio/strapi:5.0.0
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:1337"
+        environment:
+          NODE_ENV: development
+          PUBLIC_URL: "{{UPENTRA_URL}}"
+          DATABASE_CLIENT: postgres
+          DATABASE_HOST: db
+          DATABASE_PORT: "5432"
+          DATABASE_NAME: strapi
+          DATABASE_USERNAME: strapi
+          DATABASE_PASSWORD: "{{DB_PASSWORD}}"
+          APP_KEYS: "{{APP_KEY_A}},{{APP_KEY_B}}"
+          JWT_SECRET: "{{JWT_SECRET}}"
+          ADMIN_JWT_SECRET: "{{ADMIN_JWT_SECRET}}"
+          API_TOKEN_SALT: "{{API_TOKEN_SALT}}"
+          TRANSFER_TOKEN_SALT: "{{TRANSFER_TOKEN_SALT}}"
+        volumes:
+          - app:/srv/app
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: strapi
+          POSTGRES_USER: strapi
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U strapi"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      app:
+      db:

@@ -3,28 +3,34 @@ slug: openproject
 icon: kanban
 category: dev_tools
 description: Project management with work packages, Gantt charts and boards. Sign in as admin with the password admin, then choose a new one. The first start takes several minutes.
-version: "15.1.0"
+version: '15.1.0'
 web_port: 80
 min_ram_mb: 4096
 ready_path: /health_checks/default
 ready_timeout: 900
 environment_variables:
-  - { key: SECRET_KEY_BASE, label: Session secret, default: null, required: true, generate: secret }
+    - {
+          key: SECRET_KEY_BASE,
+          label: Session secret,
+          default: null,
+          required: true,
+          generate: secret,
+      }
 compose: |
-  services:
-    openproject:
-      image: openproject/openproject:15.1.0
-      restart: unless-stopped
-      ports:
-        - "127.0.0.1:{{UPENTRA_PORT}}:80"
-      environment:
-        OPENPROJECT_HOST__NAME: "{{UPENTRA_DOMAIN}}"
-        OPENPROJECT_HTTPS: "true"
-        OPENPROJECT_SECRET_KEY_BASE: "{{SECRET_KEY_BASE}}"
-        OPENPROJECT_DEFAULT__LANGUAGE: en
-      volumes:
-        - pgdata:/var/openproject/pgdata
-        - assets:/var/openproject/assets
-  volumes:
-    pgdata:
-    assets:
+    services:
+      openproject:
+        image: openproject/openproject:15.1.0
+        restart: unless-stopped
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        environment:
+          OPENPROJECT_HOST__NAME: "{{UPENTRA_DOMAIN}}"
+          OPENPROJECT_HTTPS: "true"
+          OPENPROJECT_SECRET_KEY_BASE: "{{SECRET_KEY_BASE}}"
+          OPENPROJECT_DEFAULT__LANGUAGE: en
+        volumes:
+          - pgdata:/var/openproject/pgdata
+          - assets:/var/openproject/assets
+    volumes:
+      pgdata:
+      assets:

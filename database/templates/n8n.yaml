@@ -3,50 +3,62 @@ slug: n8n
 icon: workflow
 category: automation
 description: Workflow automation that connects your apps and APIs. Create your owner account on first visit.
-version: "1.70.0"
+version: '1.70.0'
 web_port: 5678
 min_ram_mb: 512
 ready_path: /healthz
 ready_timeout: 240
 environment_variables:
-  - { key: DB_PASSWORD, label: Database password, default: null, required: true, generate: password }
-  - { key: ENCRYPTION_KEY, label: Credentials encryption key, default: null, required: true, generate: secret }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: ENCRYPTION_KEY,
+          label: Credentials encryption key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
 compose: |
-  services:
-    n8n:
-      image: n8nio/n8n:1.70.0
-      restart: unless-stopped
-      depends_on:
-        db:
-          condition: service_healthy
-      ports:
-        - "127.0.0.1:{{UPENTRA_PORT}}:5678"
-      environment:
-        DB_TYPE: postgresdb
-        DB_POSTGRESDB_HOST: db
-        DB_POSTGRESDB_DATABASE: n8n
-        DB_POSTGRESDB_USER: n8n
-        DB_POSTGRESDB_PASSWORD: "{{DB_PASSWORD}}"
-        N8N_ENCRYPTION_KEY: "{{ENCRYPTION_KEY}}"
-        N8N_HOST: "{{UPENTRA_DOMAIN}}"
-        N8N_PROTOCOL: https
-        N8N_PROXY_HOPS: "1"
-        WEBHOOK_URL: "{{UPENTRA_URL}}/"
-      volumes:
-        - data:/home/node/.n8n
-    db:
-      image: postgres:16.6-alpine
-      restart: unless-stopped
-      environment:
-        POSTGRES_DB: n8n
-        POSTGRES_USER: n8n
-        POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
-      healthcheck:
-        test: ["CMD-SHELL", "pg_isready -U n8n"]
-        interval: 10s
-        retries: 12
-      volumes:
-        - db:/var/lib/postgresql/data
-  volumes:
-    data:
-    db:
+    services:
+      n8n:
+        image: n8nio/n8n:1.70.0
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:5678"
+        environment:
+          DB_TYPE: postgresdb
+          DB_POSTGRESDB_HOST: db
+          DB_POSTGRESDB_DATABASE: n8n
+          DB_POSTGRESDB_USER: n8n
+          DB_POSTGRESDB_PASSWORD: "{{DB_PASSWORD}}"
+          N8N_ENCRYPTION_KEY: "{{ENCRYPTION_KEY}}"
+          N8N_HOST: "{{UPENTRA_DOMAIN}}"
+          N8N_PROTOCOL: https
+          N8N_PROXY_HOPS: "1"
+          WEBHOOK_URL: "{{UPENTRA_URL}}/"
+        volumes:
+          - data:/home/node/.n8n
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: n8n
+          POSTGRES_USER: n8n
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U n8n"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      data:
+      db:

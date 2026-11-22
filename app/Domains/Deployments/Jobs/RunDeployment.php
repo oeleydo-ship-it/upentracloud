@@ -16,6 +16,7 @@ use App\Domains\Deployments\Pipeline\PipelineFactory;
 use App\Domains\Deployments\Pipeline\StageRunner;
 use App\Domains\Deployments\Services\ReleaseHistory;
 use App\Domains\Domains\Jobs\IssueCertificate;
+use App\Domains\Marketplace\Services\ComposeRenderer;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Events\LiveUpdate;
 use App\Domains\Ssh\Contracts\SshService;
@@ -131,7 +132,7 @@ final class RunDeployment implements ShouldQueue
     {
         $uploads = '/root/.upentra/uploads/'.$context->deployment->ulid;
         $ssh->execute($context->server, 'install -d -m 700 /root/.upentra/uploads');
-        $ssh->upload($context->server, $env->render($context->app), "{$uploads}.env");
+        $ssh->upload($context->server, $this->envFile($context, $env), "{$uploads}.env");
         $ssh->upload($context->server, $context->app->deploy_key_private, "{$uploads}.key");
 
         $context->run('deploy.prepare', [
@@ -139,6 +140,35 @@ final class RunDeployment implements ShouldQueue
             'envUpload' => "{$uploads}.env",
             'keyUpload' => "{$uploads}.key",
         ], failure: "Couldn't prepare the app folder on the server.", asRoot: true, timeout: 120);
+    }
+
+    /**
+     * Git apps get a dotenv file; marketplace apps get compose's literal format with the
+     * values Upentra fills in (port, address).
+     *
+     * @throws DeploymentFailed when a value can't be written for compose
+     */
+    private function envFile(DeploymentContext $context, EnvRenderer $env): string
+    {
+        $app = $context->app;
+
+        if (! $app->isTemplate()) {
+            return $env->render($app);
+        }
+
+        /** @var array<string, string> $values */
+        $values = $app->production()->variables()->pluck('value', 'key')->all();
+
+        foreach ($values as $key => $value) {
+            if (preg_match("/['
+]/", $value) === 1) {
+                throw new DeploymentFailed("{$key} can't contain quotes or line breaks. Change it in the Environment tab, then deploy again.");
+            }
+        }
+
+        $renderer = app(ComposeRenderer::class);
+
+        return $renderer->envFile([...$values, ...$renderer->reserved($app)]);
     }
 
     /** Remove releases beyond the last few successful ones. A failure here doesn't fail the deploy. */

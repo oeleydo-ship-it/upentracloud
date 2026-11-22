@@ -29,6 +29,7 @@ final class Rollback
     public function handle(Application $app, Deployment $target, User $by): Deployment
     {
         $error = match (true) {
+            $app->isTemplate() => "Marketplace apps can't be rolled back, because their data has moved on. Redeploy instead.",
             $target->status !== DeploymentStatus::Completed || $target->release_path === null => 'Only a successful deploy can be rolled back to.',
             $this->releases->live($app)?->release_path === $target->release_path => 'That release is already live.',
             ! in_array($target->release_path, $this->releases->kept($app), true) => 'That release is no longer on the server. Redeploy that commit instead.',

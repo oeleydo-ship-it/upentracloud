@@ -1,5 +1,9 @@
 set -euo pipefail
 # Runs as root. Stops the app's processes and removes its nginx site, certificates and files.
+@if ($template ?? false)
+# Marketplace app: its data lives in the project's named volumes; deleting the app deletes them.
+docker compose -p @sh($slug) down -v --remove-orphans >/dev/null 2>&1 || true
+@endif
 for color in blue green; do
     sudo -u upentra -H bash -c 'pm2 delete "$1" >/dev/null 2>&1; pm2 save --force >/dev/null 2>&1' _ @sh($slug)"-$color" </dev/null || true
     docker compose -p @sh($slug)"-$color" down --remove-orphans >/dev/null 2>&1 || true

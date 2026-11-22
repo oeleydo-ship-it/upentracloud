@@ -37,6 +37,12 @@ final class HealthCheckStage implements PipelineStage
         $app = $context->app;
         $path = str_starts_with($app->health_check_path, '/') ? $app->health_check_path : '/'.$app->health_check_path;
 
+        if ($app->isTemplate()) {
+            $this->waitForTemplate($context, $path);
+
+            return;
+        }
+
         if ($context->type->isProxied()) {
             $port = $context->color === 'blue' ? $app->port_blue : $app->port_green;
             $code = $this->check($context, "http://127.0.0.1:{$port}{$path}", null);
@@ -91,6 +97,25 @@ final class HealthCheckStage implements PipelineStage
         $codes = $matches[1];
 
         return $codes === [] ? '000' : $codes[array_key_last($codes)];
+    }
+
+    /** Marketplace apps can take minutes on first start (migrations, site setup); wait for them. */
+    private function waitForTemplate(DeploymentContext $context, string $path): void
+    {
+        $app = $context->app;
+        $template = $app->templateInstall?->template;
+        $timeout = $template->ready_timeout ?? 300;
+
+        $result = $context->attempt('deploy.wait-ready', [
+            'url' => "http://127.0.0.1:{$app->port_blue}{$path}",
+            'timeout' => $timeout,
+            'release' => $context->releasePath,
+            'slug' => $app->slug,
+        ], timeout: $timeout + 120);
+
+        if (! $result->successful() || $result->timedOut) {
+            throw new DeploymentFailed(($template->name ?? $app->name)." didn't start within {$timeout} seconds. See the Testing output.");
+        }
     }
 
     private function stopColor(DeploymentContext $context, string $color): void

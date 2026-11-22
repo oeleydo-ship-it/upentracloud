@@ -3,43 +3,55 @@ slug: nocodb
 icon: table
 category: dev_tools
 description: Turn a database into a smart spreadsheet with forms, views and an API. Create your account on first visit.
-version: "0.258.0"
+version: '0.258.0'
 web_port: 8080
 min_ram_mb: 512
 ready_path: /api/v1/health
 ready_timeout: 240
 environment_variables:
-  - { key: DB_PASSWORD, label: Database password, default: null, required: true, generate: password }
-  - { key: JWT_SECRET, label: Session signing secret, default: null, required: true, generate: secret }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: JWT_SECRET,
+          label: Session signing secret,
+          default: null,
+          required: true,
+          generate: secret,
+      }
 compose: |
-  services:
-    nocodb:
-      image: nocodb/nocodb:0.258.0
-      restart: unless-stopped
-      depends_on:
-        db:
-          condition: service_healthy
-      ports:
-        - "127.0.0.1:{{UPENTRA_PORT}}:8080"
-      environment:
-        NC_DB: "pg://db:5432?u=nocodb&p={{DB_PASSWORD}}&d=nocodb"
-        NC_AUTH_JWT_SECRET: "{{JWT_SECRET}}"
-        NC_PUBLIC_URL: "{{UPENTRA_URL}}"
-      volumes:
-        - data:/usr/app/data
-    db:
-      image: postgres:16.6-alpine
-      restart: unless-stopped
-      environment:
-        POSTGRES_DB: nocodb
-        POSTGRES_USER: nocodb
-        POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
-      healthcheck:
-        test: ["CMD-SHELL", "pg_isready -U nocodb"]
-        interval: 10s
-        retries: 12
-      volumes:
-        - db:/var/lib/postgresql/data
-  volumes:
-    data:
-    db:
+    services:
+      nocodb:
+        image: nocodb/nocodb:0.258.0
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:8080"
+        environment:
+          NC_DB: "pg://db:5432?u=nocodb&p={{DB_PASSWORD}}&d=nocodb"
+          NC_AUTH_JWT_SECRET: "{{JWT_SECRET}}"
+          NC_PUBLIC_URL: "{{UPENTRA_URL}}"
+        volumes:
+          - data:/usr/app/data
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: nocodb
+          POSTGRES_USER: nocodb
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U nocodb"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      data:
+      db:

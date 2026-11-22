@@ -171,3 +171,10 @@ it('lets nginx and php-fpm reach the apps folder', function () {
     expect(app(ScriptRenderer::class)->render('provision', ['serverName' => 'web-1', 'publicKey' => 'ssh-ed25519 AAAA x']))
         ->toContain('chmod 711 /home/upentra');
 });
+
+it('renders the marketplace scripts as valid strict bash', function (string $name) {
+    $script = deployScript($name, [...deployData(), 'compose' => "services:\n  web:\n    image: x:1\n", 'timeout' => 300, 'template' => true, 'certificates' => ['a.example.com']]);
+
+    expect($script)->toStartWith("#!/usr/bin/env bash\nset -euo pipefail\n");
+    bashAccepts($script);
+})->with(['write-compose', 'activate-template', 'wait-ready', 'remove-app']);

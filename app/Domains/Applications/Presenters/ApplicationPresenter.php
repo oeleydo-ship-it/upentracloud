@@ -81,7 +81,7 @@ final class ApplicationPresenter
         return array_values($app->deployments()->latest('id')->limit(20)->get()
             ->map(fn (Deployment $d) => [
                 ...$this->deployment($d),
-                'canRollback' => $d->status === DeploymentStatus::Completed
+                'canRollback' => ! $app->isTemplate() && $d->status === DeploymentStatus::Completed
                     && $d->release_path !== null && $d->release_path !== $live && in_array($d->release_path, $kept, true),
             ])->all());
     }

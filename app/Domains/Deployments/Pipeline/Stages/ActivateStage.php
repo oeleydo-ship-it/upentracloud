@@ -34,6 +34,12 @@ final class ActivateStage implements PipelineStage
     {
         $app = $context->app;
 
+        if ($app->isTemplate()) {
+            $this->activateTemplate($context);
+
+            return;
+        }
+
         if ($context->type->isProxied()) {
             $context->color = $app->active_color === 'blue' ? 'green' : 'blue';
             $port = $context->color === 'blue' ? $app->port_blue : $app->port_green;
@@ -68,6 +74,28 @@ final class ActivateStage implements PipelineStage
 
         $previous = DeploymentContext::marker($result->output, 'previous');
         $context->previousRelease = $previous !== null && $previous !== '' && $previous !== $context->releasePath ? $previous : null;
+    }
+
+    /**
+     * Marketplace apps hold data in named volumes, so they never run two copies:
+     * the compose project is updated in place on the blue port and nginx points there.
+     */
+    private function activateTemplate(DeploymentContext $context): void
+    {
+        $app = $context->app;
+        $port = $app->port_blue ?? throw new DeploymentFailed('This app has no port. Delete it and install it again.');
+        $context->color = 'blue';
+
+        $context->run('deploy.activate-template', [
+            'release' => $context->releasePath,
+            'slug' => $app->slug,
+        ], failure: "The app's containers didn't start. See the Deploying output.", timeout: 1800);
+        $context->run('deploy.install-site', [
+            'slug' => $app->slug,
+            'config' => $this->site->render($app, AppType::Docker),
+            'upstreamPort' => $port,
+        ], failure: 'nginx rejected the site configuration.', asRoot: true, timeout: 120);
+        $context->run('deploy.switch-upstream', ['slug' => $app->slug, 'upstreamPort' => $port], failure: "nginx didn't accept the app's port.", timeout: 120);
     }
 
     private function installSite(DeploymentContext $context): void

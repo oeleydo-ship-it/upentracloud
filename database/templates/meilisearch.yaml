@@ -3,25 +3,31 @@ slug: meilisearch
 icon: search
 category: dev_tools
 description: A fast, typo-tolerant search engine with a simple API. Use MASTER_KEY from the Environment tab to authenticate.
-version: "1.12.0"
+version: '1.12.0'
 web_port: 7700
 min_ram_mb: 256
 ready_path: /health
 ready_timeout: 120
 environment_variables:
-  - { key: MASTER_KEY, label: Master key, default: null, required: true, generate: secret }
+    - {
+          key: MASTER_KEY,
+          label: Master key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
 compose: |
-  services:
-    meilisearch:
-      image: getmeili/meilisearch:v1.12.0
-      restart: unless-stopped
-      ports:
-        - "127.0.0.1:{{UPENTRA_PORT}}:7700"
-      environment:
-        MEILI_MASTER_KEY: "{{MASTER_KEY}}"
-        MEILI_ENV: production
-        MEILI_NO_ANALYTICS: "true"
-      volumes:
-        - data:/meili_data
-  volumes:
-    data:
+    services:
+      meilisearch:
+        image: getmeili/meilisearch:v1.12.0
+        restart: unless-stopped
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:7700"
+        environment:
+          MEILI_MASTER_KEY: "{{MASTER_KEY}}"
+          MEILI_ENV: production
+          MEILI_NO_ANALYTICS: "true"
+        volumes:
+          - data:/meili_data
+    volumes:
+      data:
