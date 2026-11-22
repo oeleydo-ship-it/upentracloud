@@ -2,89 +2,89 @@
 # vendor/ and node_modules/ live in named volumes: Windows bind mounts are too slow for them.
 
 x-php: &php
-  build:
-    context: .
-    dockerfile: docker/php/Dockerfile
-    target: dev
-  image: upentra/php:dev
-  volumes:
-    - .:/var/www/html
-    - vendor:/var/www/html/vendor
-    - node_modules:/var/www/html/node_modules
-  depends_on:
-    mysql:
-      condition: service_healthy
-    redis:
-      condition: service_healthy
+    build:
+        context: .
+        dockerfile: docker/php/Dockerfile
+        target: dev
+    image: upentra/php:dev
+    volumes:
+        - .:/var/www/html
+        - vendor:/var/www/html/vendor
+        - node_modules:/var/www/html/node_modules
+    depends_on:
+        mysql:
+            condition: service_healthy
+        redis:
+            condition: service_healthy
 
 services:
-  app:
-    <<: *php
+    app:
+        <<: *php
 
-  horizon:
-    <<: *php
-    command: php artisan horizon
-    restart: unless-stopped
-    profiles: [workers]
+    horizon:
+        <<: *php
+        command: php artisan horizon
+        restart: unless-stopped
+        profiles: [workers]
 
-  reverb:
-    <<: *php
-    command: php artisan reverb:start --host=0.0.0.0 --port=8081
-    ports: ["8081:8081"]
-    restart: unless-stopped
-    profiles: [workers]
+    reverb:
+        <<: *php
+        command: php artisan reverb:start --host=0.0.0.0 --port=8081
+        ports: ['8081:8081']
+        restart: unless-stopped
+        profiles: [workers]
 
-  scheduler:
-    <<: *php
-    command: php artisan schedule:work
-    restart: unless-stopped
-    profiles: [workers]
+    scheduler:
+        <<: *php
+        command: php artisan schedule:work
+        restart: unless-stopped
+        profiles: [workers]
 
-  nginx:
-    image: nginx:1.27-alpine
-    ports: ["8080:80"]
-    volumes:
-      - .:/var/www/html:ro
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-    depends_on: [app]
+    nginx:
+        image: nginx:1.27-alpine
+        ports: ['8080:80']
+        volumes:
+            - .:/var/www/html:ro
+            - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+        depends_on: [app]
 
-  vite:
-    <<: *php
-    command: pnpm run dev --host 0.0.0.0
-    ports: ["5173:5173"]
-    profiles: [frontend]
+    vite:
+        <<: *php
+        command: pnpm run dev --host 0.0.0.0
+        ports: ['5173:5173']
+        profiles: [frontend]
 
-  mysql:
-    image: mysql:8.0
-    environment:
-      MYSQL_DATABASE: upentra
-      MYSQL_USER: upentra
-      MYSQL_PASSWORD: secret
-      MYSQL_ROOT_PASSWORD: secret
-    ports: ["3307:3306"]
-    volumes:
-      - mysql:/var/lib/mysql
-      - ./docker/mysql/create-test-db.sql:/docker-entrypoint-initdb.d/01-test-db.sql:ro
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-psecret"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
+    mysql:
+        image: mysql:8.0
+        environment:
+            MYSQL_DATABASE: upentra
+            MYSQL_USER: upentra
+            MYSQL_PASSWORD: secret
+            MYSQL_ROOT_PASSWORD: secret
+        ports: ['3307:3306']
+        volumes:
+            - mysql:/var/lib/mysql
+            - ./docker/mysql/create-test-db.sql:/docker-entrypoint-initdb.d/01-test-db.sql:ro
+        healthcheck:
+            test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-psecret']
+            interval: 5s
+            timeout: 5s
+            retries: 30
 
-  redis:
-    image: redis:7-alpine
-    ports: ["6380:6379"]
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 30
+    redis:
+        image: redis:7-alpine
+        ports: ['6380:6379']
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            timeout: 3s
+            retries: 30
 
-  mailpit:
-    image: axllent/mailpit:latest
-    ports: ["8025:8025"]
+    mailpit:
+        image: axllent/mailpit:latest
+        ports: ['8025:8025']
 
 volumes:
-  vendor:
-  node_modules:
-  mysql:
+    vendor:
+    node_modules:
+    mysql:
