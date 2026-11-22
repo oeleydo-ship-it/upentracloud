@@ -13,8 +13,3 @@ parameters:
 
     level: 8
 
-    ignoreErrors:
-        # BelongsToTeam is exercised by tests/Support/Widget; first production model arrives in phase 1 (servers). Remove then.
-        -
-            identifier: trait.unused
-            path: app/Domains/Teams/Tenancy/BelongsToTeam.php

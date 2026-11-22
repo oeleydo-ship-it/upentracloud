@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Servers\Models;
+
+use App\Domains\Providers\Enums\ProviderType;
+use App\Domains\Providers\Models\ProviderAccount;
+use App\Domains\Servers\Enums\ServerMode;
+use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Events\ServerStatusChanged;
+use App\Domains\Shared\Concerns\HasPublicUlid;
+use App\Domains\Teams\Tenancy\BelongsToTeam;
+use Database\Factories\ServerFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/**
+ * @property int $id
+ * @property string $ulid
+ * @property int $team_id
+ * @property int|null $provider_account_id
+ * @property ServerMode $mode
+ * @property ProviderType|null $provider_type
+ * @property string|null $provider_server_id
+ * @property string $name
+ * @property string|null $region
+ * @property string|null $size
+ * @property ServerStatus $status
+ * @property string|null $ipv4
+ * @property string|null $ipv6
+ * @property int $ssh_port
+ * @property string|null $host_key_fingerprint
+ * @property string|null $agent_token_hash
+ * @property string|null $byo_token_hash
+ * @property Carbon|null $byo_token_expires_at
+ * @property string|null $failed_step
+ * @property string|null $failure_reason
+ * @property string|null $hourly_cost
+ * @property string|null $monthly_cost
+ * @property Carbon|null $provisioned_at
+ * @property Carbon|null $last_seen_at
+ * @property Carbon|null $created_at
+ * @property-read SshKey|null $sshKey
+ * @property-read ProviderAccount|null $providerAccount
+ * @property-read ServerMetric|null $latestMetric
+ */
+class Server extends Model
+{
+    /** @use HasFactory<ServerFactory> */
+    use BelongsToTeam, HasFactory, HasPublicUlid, SoftDeletes;
+
+    protected $fillable = [
+        'team_id', 'provider_account_id', 'mode', 'provider_type', 'provider_server_id', 'name',
+        'region', 'size', 'status', 'ipv4', 'ipv6', 'ssh_port', 'hourly_cost', 'monthly_cost',
+    ];
+
+    protected $hidden = ['agent_token_hash', 'byo_token_hash', 'host_key_fingerprint'];
+
+    protected function casts(): array
+    {
+        return [
+            'mode' => ServerMode::class,
+            'provider_type' => ProviderType::class,
+            'status' => ServerStatus::class,
+            'byo_token_expires_at' => 'datetime',
+            'provisioned_at' => 'datetime',
+            'last_seen_at' => 'datetime',
+            'hourly_cost' => 'decimal:5',
+            'monthly_cost' => 'decimal:2',
+        ];
+    }
+
+    /**
+     * Move to a new status, recording the change and announcing it to the browser.
+     *
+     * @throws InvalidArgumentException when the lifecycle does not allow the move
+     */
+    public function transitionTo(ServerStatus $to, ?string $message = null): void
+    {
+        $from = $this->status;
+
+        if (! $from->canTransitionTo($to)) {
+            throw new InvalidArgumentException("A server can't go from {$from->value} to {$to->value}.");
+        }
+
+        DB::transaction(function () use ($from, $to, $message): void {
+            $this->forceFill(['status' => $to])->save();
+
+            ServerEvent::query()->create([
+                'server_id' => $this->id,
+                'from_status' => $from->value,
+                'to_status' => $to->value,
+                'message' => $message,
+            ]);
+        });
+
+        ServerStatusChanged::dispatch($this->ulid, $to->value, $this->failed_step);
+    }
+
+    /**
+     * @return HasOne<SshKey, $this>
+     */
+    public function sshKey(): HasOne
+    {
+        return $this->hasOne(SshKey::class);
+    }
+
+    /**
+     * @return HasMany<ServerEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(ServerEvent::class);
+    }
+
+    /**
+     * @return HasMany<ServerTask, $this>
+     */
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(ServerTask::class);
+    }
+
+    /**
+     * @return HasOne<ServerMetric, $this>
+     */
+    public function latestMetric(): HasOne
+    {
+        return $this->hasOne(ServerMetric::class)->latestOfMany('recorded_at');
+    }
+
+    /**
+     * @return BelongsTo<ProviderAccount, $this>
+     */
+    public function providerAccount(): BelongsTo
+    {
+        return $this->belongsTo(ProviderAccount::class);
+    }
+
+    protected static function newFactory(): ServerFactory
+    {
+        return ServerFactory::new();
+    }
+}
