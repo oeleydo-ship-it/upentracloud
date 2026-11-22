@@ -1,0 +1,98 @@
+set -euo pipefail
+# Upentra provisioning for Ubuntu 24.04. Idempotent: safe to run again after a failure.
+# Every value from Upentra is shell-escaped by the renderer.
+
+export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
+SERVER_NAME=@sh($serverName)
+UPENTRA_PUBLIC_KEY=@sh($publicKey)
+APT="apt-get -o DPkg::Lock::Timeout=300 -y"
+
+mkdir -p /root/.upentra
+
+echo '::step:: system'
+cloud-init status --wait >/dev/null 2>&1 || true
+hostnamectl set-hostname "$SERVER_NAME" || true
+$APT update
+$APT -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
+$APT install software-properties-common ca-certificates curl gnupg lsb-release unzip zip git acl jq
+
+echo '::step:: packages'
+$APT install nginx supervisor certbot python3-certbot-nginx fail2ban unattended-upgrades ufw
+systemctl enable --now nginx supervisor fail2ban
+printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
+
+echo '::step:: php'
+if ! grep -rqs ondrej/php /etc/apt/sources.list.d/; then
+    add-apt-repository -y ppa:ondrej/php
+    $APT update
+fi
+$APT install php8.4-fpm php8.4-cli php8.4-mysql php8.4-pgsql php8.4-sqlite3 php8.4-redis php8.4-curl \
+    php8.4-mbstring php8.4-xml php8.4-zip php8.4-bcmath php8.4-intl php8.4-gd php8.4-readline
+systemctl enable --now php8.4-fpm
+if ! command -v composer >/dev/null 2>&1; then
+    curl -fsSL https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+fi
+
+echo '::step:: mysql'
+$APT install mysql-server
+systemctl enable --now mysql
+
+echo '::step:: redis'
+$APT install redis-server
+sed -i 's/^supervised .*/supervised systemd/' /etc/redis/redis.conf
+systemctl enable redis-server
+systemctl restart redis-server
+
+echo '::step:: docker'
+if ! command -v docker >/dev/null 2>&1; then
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+    chmod a+r /etc/apt/keyrings/docker.asc
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+        > /etc/apt/sources.list.d/docker.list
+    $APT update
+fi
+$APT install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+systemctl enable --now docker
+
+echo '::step:: node'
+if ! command -v node >/dev/null 2>&1 || ! node -v | grep -q '^v22\.'; then
+    curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+    $APT install nodejs
+fi
+npm install -g pnpm pm2
+if ! command -v bun >/dev/null 2>&1; then
+    curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash
+fi
+
+echo '::step:: firewall'
+ufw allow 22/tcp
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw --force enable
+
+echo '::step:: user'
+if ! id -u upentra >/dev/null 2>&1; then
+    useradd --create-home --shell /bin/bash upentra
+fi
+usermod -aG www-data,docker upentra
+printf 'upentra ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/upentra
+chmod 440 /etc/sudoers.d/upentra
+install -d -m 700 -o upentra -g upentra /home/upentra/.ssh
+touch /home/upentra/.ssh/authorized_keys
+grep -qxF "$UPENTRA_PUBLIC_KEY" /home/upentra/.ssh/authorized_keys || printf '%s\n' "$UPENTRA_PUBLIC_KEY" >> /home/upentra/.ssh/authorized_keys
+chown upentra:upentra /home/upentra/.ssh/authorized_keys
+chmod 600 /home/upentra/.ssh/authorized_keys
+
+echo '::step:: ssh'
+cat > /etc/ssh/sshd_config.d/99-upentra.conf <<'CONF'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+CONF
+sshd -t
+systemctl reload ssh
+
+date -u +%Y-%m-%dT%H:%M:%SZ > /root/.upentra/provisioned
+echo '::step:: done'
