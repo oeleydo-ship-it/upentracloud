@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Deployments\Pipeline;
+
+use App\Domains\Deployments\Enums\StageStatus;
+use App\Domains\Deployments\Events\DeploymentOutput;
+use App\Domains\Deployments\Events\DeploymentStageChanged;
+use App\Domains\Deployments\Exceptions\DeploymentFailed;
+use App\Domains\Deployments\Exceptions\StaleDeploymentState;
+use App\Domains\Deployments\Models\DeploymentStage;
+use App\Domains\Servers\Events\LiveUpdate;
+use App\Domains\Shared\Support\LiveOutputBuffer;
+use App\Domains\Ssh\Exceptions\SshException;
+use Throwable;
+
+/**
+ * Runs one stage: moves the deployment to it, keeps its stage row's status and output
+ * current, and broadcasts both on `private-apps.{ulid}`.
+ */
+final class StageRunner
+{
+    /**
+     * @throws DeploymentFailed
+     * @throws StaleDeploymentState when the deployment was finished elsewhere
+     */
+    public function run(DeploymentContext $context, PipelineStage $stage): void
+    {
+        $row = DeploymentStage::query()->firstOrCreate(
+            ['deployment_id' => $context->deployment->id, 'stage' => $stage->name()],
+            ['status' => StageStatus::Pending, 'output' => ''],
+        );
+
+        if (! $stage->appliesTo($context->type)) {
+            $this->mark($context, $row, StageStatus::Skipped);
+
+            return;
+        }
+
+        $context->deployment->transitionTo($stage->name());
+        $row->forceFill(['started_at' => now()])->save();
+        $this->mark($context, $row, StageStatus::Running);
+
+        $output = new LiveOutputBuffer(
+            stored: fn (): string => $row->output,
+            persist: fn (string $text) => $row->forceFill(['output' => $text])->save(),
+            broadcast: fn (string $piece) => LiveUpdate::send(new DeploymentOutput($context->app->ulid, $context->deployment->ulid, $stage->name()->value, $piece)),
+        );
+        $context->useOutput($output);
+
+        try {
+            $stage->run($context);
+        } catch (SshException $e) {
+            $this->fail($context, $row, $output);
+
+            throw new DeploymentFailed("Lost the connection to the server: {$e->getMessage()}", previous: $e);
+        } catch (Throwable $e) {
+            $this->fail($context, $row, $output);
+
+            throw $e;
+        }
+
+        $output->close();
+        $context->useOutput(null);
+        $row->forceFill(['finished_at' => now()])->save();
+        $this->mark($context, $row, StageStatus::Done);
+    }
+
+    private function fail(DeploymentContext $context, DeploymentStage $row, LiveOutputBuffer $output): void
+    {
+        $output->close();
+        $context->useOutput(null);
+        $row->forceFill(['finished_at' => now()])->save();
+        $this->mark($context, $row, StageStatus::Failed);
+    }
+
+    private function mark(DeploymentContext $context, DeploymentStage $row, StageStatus $status): void
+    {
+        $row->forceFill(['status' => $status])->save();
+
+        LiveUpdate::send(new DeploymentStageChanged($context->app->ulid, $context->deployment->ulid, $row->stage->value, $status->value));
+    }
+}

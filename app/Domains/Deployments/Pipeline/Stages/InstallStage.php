@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Deployments\Pipeline\Stages;
+
+use App\Domains\Applications\Enums\AppType;
+use App\Domains\Deployments\Enums\DeploymentStatus;
+use App\Domains\Deployments\Pipeline\DeploymentContext;
+use App\Domains\Deployments\Pipeline\PipelineStage;
+
+/** Composer for Laravel; the lockfile's package manager for Node types. */
+final class InstallStage implements PipelineStage
+{
+    public function name(): DeploymentStatus
+    {
+        return DeploymentStatus::Installing;
+    }
+
+    public function appliesTo(AppType $type): bool
+    {
+        return $type === AppType::Laravel || $type->usesNode();
+    }
+
+    public function run(DeploymentContext $context): void
+    {
+        $data = ['appPath' => $context->app->path(), 'release' => $context->releasePath, 'packageManager' => $context->packageManager];
+
+        if ($context->type === AppType::Laravel) {
+            $context->run('deploy.install-laravel', $data, failure: 'composer install failed. Check the output above.');
+
+            return;
+        }
+
+        $context->run('deploy.install-node', $data, failure: "{$context->packageManager} install failed. Check the output above.");
+    }
+}

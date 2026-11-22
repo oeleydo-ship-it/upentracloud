@@ -63,9 +63,26 @@ final class FakeSshService implements SshService
     public function runScript(Server $server, string $script, ?callable $onOutput = null, int $timeout = 1800): CommandResult
     {
         $this->guard($server);
+        $script = self::expand($script);
         $this->scripts[] = ['server' => $server->id, 'script' => $script];
 
         return $this->respond($script, $onOutput);
+    }
+
+    /**
+     * Scripts wrapped by ScriptRenderer::renderAsUser carry their body base64-encoded;
+     * append the decoded body so patterns and assertions see the real commands.
+     */
+    private static function expand(string $script): string
+    {
+        if (preg_match_all("/printf '%s' '([A-Za-z0-9+\/=]+)' \| base64 -d/", $script, $matches) > 0) {
+            foreach ($matches[1] as $encoded) {
+                $script .= '
+'.base64_decode($encoded, true);
+            }
+        }
+
+        return $script;
     }
 
     public function upload(Server $server, string $contents, string $remotePath): void

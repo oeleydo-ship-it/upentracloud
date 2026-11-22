@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Deployments\Pipeline;
+
+use App\Domains\Applications\Enums\AppType;
+use App\Domains\Applications\Models\Application;
+use App\Domains\Deployments\Exceptions\DeploymentFailed;
+use App\Domains\Deployments\Models\Deployment;
+use App\Domains\Provisioning\ScriptRenderer;
+use App\Domains\Servers\Models\Server;
+use App\Domains\Shared\Support\LiveOutputBuffer;
+use App\Domains\Ssh\Contracts\SshService;
+use App\Domains\Ssh\Data\CommandResult;
+
+/**
+ * Everything a deployment's stages share: the deployment, app and server, the release
+ * being built, the resolved app type and what earlier stages learned.
+ */
+final class DeploymentContext
+{
+    public AppType $type;
+
+    public string $packageManager = 'npm';
+
+    /** @var array<string, mixed>|null decoded package.json, when there is one */
+    public ?array $package = null;
+
+    /** Color the new release starts on (proxied types). */
+    public ?string $color = null;
+
+    /** Release the app served before this deploy (PHP/static), from the activate script. */
+    public ?string $previousRelease = null;
+
+    private ?LiveOutputBuffer $output = null;
+
+    private function __construct(
+        public readonly Deployment $deployment,
+        public readonly Application $app,
+        public readonly Server $server,
+        public string $releasePath,
+    ) {
+        $this->type = $app->type;
+    }
+
+    public static function for(Deployment $deployment): self
+    {
+        $app = $deployment->application;
+
+        return new self($deployment, $app, $app->server, $app->path().'/releases/'.$deployment->ulid);
+    }
+
+    public function useOutput(?LiveOutputBuffer $output): void
+    {
+        $this->output = $output;
+    }
+
+    public function output(string $text): void
+    {
+        $this->output?->write($text);
+    }
+
+    /**
+     * Run a deploy script on the server as the upentra user (or as root), streaming its
+     * output into the current stage.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws DeploymentFailed when the script exits non-zero (with $failure as the reason)
+     */
+    public function run(string $script, array $data, string $failure, bool $asRoot = false, int $timeout = 1800): CommandResult
+    {
+        $renderer = app(ScriptRenderer::class);
+        $rendered = $asRoot ? $renderer->render($script, $data) : $renderer->renderAsUser($script, $data);
+        $result = app(SshService::class)->runScript($this->server, $rendered, $this->output(...), $timeout);
+
+        if ($result->timedOut) {
+            throw new DeploymentFailed("{$failure} It ran for longer than ".intdiv($timeout, 60).' minutes.');
+        }
+
+        if (! $result->successful()) {
+            throw new DeploymentFailed($failure);
+        }
+
+        return $result;
+    }
+
+    /** The value printed by a script as `::{name}:: value`. */
+    public static function marker(string $output, string $name): ?string
+    {
+        return preg_match('/^::'.preg_quote($name, '/').'::[ \t]*(.*)$/m', $output, $m) === 1 ? trim($m[1]) : null;
+    }
+}
