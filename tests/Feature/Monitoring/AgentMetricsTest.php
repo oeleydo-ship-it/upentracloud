@@ -112,3 +112,28 @@ it('flushes and prunes on a schedule', function () {
 
     expect($names)->toContain('Flush buffered metrics')->toContain('Prune old metrics');
 });
+
+it('rejects values the database cannot store', function () {
+    [, $token] = serverWithAgentToken();
+
+    $this->withToken($token)->postJson('/api/agent/metrics', sample(['memory_used_mb' => 99_999_999_999, 'disk_total_gb' => 1e12]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['memory_used_mb', 'disk_total_gb']);
+});
+
+it('keeps the good samples when one buffered sample cannot be stored', function () {
+    [$server] = serverWithAgentToken();
+    $buffer = app(MetricsBuffer::class);
+    $row = fn (array $o = []) => [
+        'server_id' => $server->id, 'recorded_at' => now()->toDateTimeString(), 'cpu_percent' => 1.0, 'load1' => 0.1,
+        'memory_used_mb' => 1, 'memory_total_mb' => 2, 'disk_used_gb' => 1.0, 'disk_total_gb' => 2.0,
+        'net_rx_bytes' => 0, 'net_tx_bytes' => 0, ...$o,
+    ];
+    $buffer->push($row());
+    $buffer->push($row(['memory_used_mb' => 99_999_999_999]));
+    $buffer->push($row());
+
+    (new FlushMetrics)->handle($buffer);
+
+    expect(ServerMetric::query()->count())->toBe(2);
+});

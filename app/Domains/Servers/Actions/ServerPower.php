@@ -6,6 +6,7 @@ namespace App\Domains\Servers\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Providers\Contracts\CloudProvider;
+use App\Domains\Providers\Exceptions\ProviderException;
 use App\Domains\Providers\ProviderManager;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
@@ -37,7 +38,7 @@ final class ServerPower
                 // The connection often drops as the machine goes down.
             }
         } else {
-            $this->provider($server)->reboot($server->provider_server_id);
+            $this->call(fn () => $this->provider($server)->reboot((string) $server->provider_server_id));
         }
 
         $this->audit->record('server.rebooted', $server);
@@ -47,7 +48,7 @@ final class ServerPower
     public function powerOff(Server $server): void
     {
         $this->ensureStatus($server, [ServerStatus::Ready]);
-        $this->provider($server)->powerOff((string) $server->provider_server_id);
+        $this->call(fn () => $this->provider($server)->powerOff((string) $server->provider_server_id));
         $server->transitionTo(ServerStatus::Offline, 'Powered off');
         $this->audit->record('server.powered_off', $server);
     }
@@ -56,9 +57,23 @@ final class ServerPower
     public function powerOn(Server $server): void
     {
         $this->ensureStatus($server, [ServerStatus::Offline]);
-        $this->provider($server)->powerOn((string) $server->provider_server_id);
+        $this->call(fn () => $this->provider($server)->powerOn((string) $server->provider_server_id));
         $server->transitionTo(ServerStatus::Ready, 'Powered on');
         $this->audit->record('server.powered_on', $server);
+    }
+
+    /**
+     * Provider failures (rate limits, outages, a VM gone) become a message on the page.
+     *
+     * @throws ValidationException
+     */
+    private function call(callable $action): void
+    {
+        try {
+            $action();
+        } catch (ProviderException $e) {
+            throw ValidationException::withMessages(['server' => $e->getMessage()]);
+        }
     }
 
     /** @throws ValidationException */

@@ -28,10 +28,12 @@ final class AgentMetricsController
             'recorded_at' => ['nullable', 'string', 'max:40'],
             'cpu_percent' => ['required', 'numeric', 'between:0,100'],
             'load1' => ['required', 'numeric', 'min:0', 'max:100000'],
-            'memory_used_mb' => ['required', 'integer', 'min:0'],
-            'memory_total_mb' => ['required', 'integer', 'min:1'],
-            'disk_used_gb' => ['required', 'numeric', 'min:0'],
-            'disk_total_gb' => ['required', 'numeric', 'min:0'],
+            // Upper bounds match the server_metrics columns (unsigned int, decimal(10,2)) so one
+            // bad sample can never make a bulk insert fail for every other server.
+            'memory_used_mb' => ['required', 'integer', 'min:0', 'max:16777216'],
+            'memory_total_mb' => ['required', 'integer', 'min:1', 'max:16777216'],
+            'disk_used_gb' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            'disk_total_gb' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'net_rx_bytes' => ['required', 'integer', 'min:0'],
             'net_tx_bytes' => ['required', 'integer', 'min:0'],
         ]);

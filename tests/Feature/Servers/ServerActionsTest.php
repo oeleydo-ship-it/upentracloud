@@ -10,6 +10,7 @@ use App\Domains\Providers\Models\ProviderAccount;
 use App\Domains\Provisioning\Steps\RunProvisioningScript;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Models\SshKey;
 use App\Domains\Ssh\Testing\FakeSshService;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Models\User;
@@ -102,14 +103,39 @@ it('finishes deleting when the provider already removed the VM', function () {
     expect(Server::withoutTeamScope()->withTrashed()->findOrFail($server->id)->status)->toBe(ServerStatus::Deleted);
 });
 
-it('disconnects a BYO server without touching anything else', function () {
+it('disconnects a BYO server and gives up access to it', function () {
     [$owner, $server] = readyByoServer();
+    $server->forceFill(['agent_token_hash' => str_repeat('a', 64)])->save();
+    SshKey::query()->create([
+        'server_id' => $server->id, 'public_key' => 'ssh-ed25519 AAAA upentra test-box', 'private_key' => 'k', 'fingerprint' => 'f',
+    ]);
 
     $this->actingAs($owner)->delete("/servers/{$server->ulid}")->assertRedirect('/servers');
 
-    expect(Server::withoutTeamScope()->withTrashed()->findOrFail($server->id)->status)->toBe(ServerStatus::Deleted)
-        ->and(app(FakeProvider::class)->actions())->toBe([])
-        ->and($this->ssh->commands)->toBe([]);
+    $server = Server::withoutTeamScope()->withTrashed()->findOrFail($server->id);
+    expect($server->status)->toBe(ServerStatus::Deleted)
+        ->and($server->agent_token_hash)->toBeNull()
+        ->and(SshKey::query()->where('server_id', $server->id)->exists())->toBeFalse()
+        ->and(app(FakeProvider::class)->actions())->toBe([]);
+    $this->ssh->assertRan('upentra-agent.timer');
+    $this->ssh->assertRan("grep -vxF 'ssh-ed25519 AAAA upentra test-box'");
+});
+
+it('still disconnects when the server cannot be reached', function () {
+    [$owner, $server] = readyByoServer();
+    $this->ssh->failConnections();
+
+    $this->actingAs($owner)->delete("/servers/{$server->ulid}")->assertRedirect('/servers');
+
+    expect(Server::withoutTeamScope()->withTrashed()->findOrFail($server->id)->status)->toBe(ServerStatus::Deleted);
+});
+
+it('shows provider errors as a message instead of an error page', function () {
+    [$owner, $server] = readyProviderServer();
+    $server->forceFill(['provider_server_id' => 'missing-at-provider'])->save();
+
+    $this->actingAs($owner)->post("/servers/{$server->ulid}/reboot")
+        ->assertSessionHasErrors(['server' => 'That server no longer exists at the provider.']);
 });
 
 it('retries only failed servers', function () {

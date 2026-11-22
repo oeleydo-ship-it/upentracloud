@@ -92,7 +92,7 @@ it('appends the platform key once and calls home from the bootstrap script', fun
     $script = render('byo-bootstrap', ['publicKey' => 'ssh-ed25519 AAAA upentra', 'readyUrl' => 'https://app.upentra.test/byo/abc/ready']);
 
     expect($script)->toContain("grep -qxF 'ssh-ed25519 AAAA upentra' /root/.ssh/authorized_keys")
-        ->toContain("curl -fsS -X POST 'https://app.upentra.test/byo/abc/ready'")
+        ->toContain("curl -4 -fsS -X POST 'https://app.upentra.test/byo/abc/ready'")
         ->toContain('24.04');
 });
 
@@ -103,4 +103,17 @@ it('builds cloud-init that authorises the server key for root', function () {
         ->toContain("disable_root: false\n")
         ->toContain('ssh_authorized_keys:')
         ->toContain(json_encode("ssh-ed25519 AAAA upentra 'web'"));
+});
+
+it('hardens SSH in a drop-in that wins over images that allow passwords, and verifies it', function () {
+    $script = render('provision', provisionData());
+
+    expect($script)->toContain('/etc/ssh/sshd_config.d/00-upentra.conf')
+        ->not->toContain('99-upentra.conf')
+        ->toContain("sshd -T | grep -qi '^passwordauthentication no'");
+});
+
+it('calls home over IPv4 so the ready check matches the address the user entered', function () {
+    expect(render('byo-bootstrap', ['publicKey' => 'k', 'readyUrl' => 'https://x/ready']))
+        ->toContain("curl -4 -fsS -X POST 'https://x/ready'");
 });

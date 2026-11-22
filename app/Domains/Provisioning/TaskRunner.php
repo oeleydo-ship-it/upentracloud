@@ -40,13 +40,13 @@ final class TaskRunner
             $result = $this->ssh->runScript($server, $script, $stream->write(...), $timeout);
         } catch (SshException $e) {
             $stream->write("\n".$e->getMessage()."\n");
-            $stream->flush();
+            $stream->close();
             $task->forceFill(['status' => ServerTaskStatus::Failed, 'finished_at' => now()])->save();
 
             throw $e;
         }
 
-        $stream->flush();
+        $stream->close();
 
         $task->forceFill([
             'status' => match (true) {

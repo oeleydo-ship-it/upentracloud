@@ -86,13 +86,19 @@ chown upentra:upentra /home/upentra/.ssh/authorized_keys
 chmod 600 /home/upentra/.ssh/authorized_keys
 
 echo '::step:: ssh'
-cat > /etc/ssh/sshd_config.d/99-upentra.conf <<'CONF'
+# sshd uses the first value it reads and drop-ins load in name order, so 00- wins
+# over image defaults such as 50-cloud-init.conf that may allow passwords.
+cat > /etc/ssh/sshd_config.d/00-upentra.conf <<'CONF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 CONF
 sshd -t
 systemctl reload ssh
+if ! sshd -T | grep -qi '^passwordauthentication no'; then
+    echo 'Password logins are still enabled by another SSH setting. Remove it and retry.' >&2
+    exit 1
+fi
 
 date -u +%Y-%m-%dT%H:%M:%SZ > /root/.upentra/provisioned
 echo '::step:: done'

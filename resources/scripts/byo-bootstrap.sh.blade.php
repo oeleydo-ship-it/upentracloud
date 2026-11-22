@@ -24,5 +24,6 @@ if [ -d /etc/ssh/sshd_config.d ]; then
     sshd -t && systemctl reload ssh || true
 fi
 
-curl -fsS -X POST @sh($readyUrl) > /dev/null
+# -4: the ready check compares the caller's address with the IPv4 entered in Upentra.
+curl -4 -fsS -X POST @sh($readyUrl) > /dev/null
 echo 'Done. Upentra is connecting to this server now. You can close this terminal.'
