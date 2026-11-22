@@ -130,7 +130,9 @@ it('renders an https server per certificate and redirects those hosts', function
 
     expect($conf)->toContain("server_name shop.upentra.internal www.example.com;\n")
         ->toContain('return 301 https://$host$request_uri;')
-        ->toContain("listen 443 ssl;\n    listen [::]:443 ssl;\n    http2 on;\n    server_name shop.example.com;")
+        ->toContain("listen 443 ssl http2;\n    listen [::]:443 ssl http2;\n    server_name shop.example.com;")
+        // Ubuntu 24.04 ships nginx 1.24, which doesn't know the 1.25+ `http2 on;` directive.
+        ->not->toContain('http2 on;')
         ->toContain('ssl_certificate_key /etc/letsencrypt/live/shop.example.com/privkey.pem;')
         ->and(substr_count($conf, 'location ^~ /.well-known/acme-challenge/'))->toBe(3);
 });

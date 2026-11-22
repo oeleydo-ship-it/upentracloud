@@ -64,7 +64,8 @@ final class NginxSite
         }
 
         foreach ($secure as $host) {
-            $config .= "\nserver {\n    listen 443 ssl;\n    listen [::]:443 ssl;\n    http2 on;\n    server_name {$host};\n"
+            // `listen … http2`, not `http2 on;` (nginx 1.25+): Ubuntu 24.04 ships nginx 1.24.
+            $config .= "\nserver {\n    listen 443 ssl http2;\n    listen [::]:443 ssl http2;\n    server_name {$host};\n"
                 ."    ssl_certificate /etc/letsencrypt/live/{$host}/fullchain.pem;\n    ssl_certificate_key /etc/letsencrypt/live/{$host}/privkey.pem;\n{$logs}\n{$acme}\n{$body}}\n";
         }
 
