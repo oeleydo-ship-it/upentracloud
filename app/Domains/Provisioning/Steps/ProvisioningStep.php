@@ -7,14 +7,17 @@ namespace App\Domains\Provisioning\Steps;
 use App\Domains\Providers\Exceptions\ProviderException;
 use App\Domains\Provisioning\Exceptions\ProvisioningFailed;
 use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Enums\ServerTaskStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerEvent;
+use App\Domains\Servers\Models\ServerTask;
 use App\Domains\Ssh\Exceptions\SshException;
 use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -63,9 +66,25 @@ abstract class ProvisioningStep implements ShouldQueue
             return;
         }
 
+        // Covers TimeoutExceededException too (it extends MaxAttemptsExceededException).
+        $interrupted = $exception instanceof MaxAttemptsExceededException;
+
+        // A task the interrupted job was running would otherwise stay "running" forever.
+        ServerTask::query()
+            ->where('server_id', $server->id)
+            ->where('status', ServerTaskStatus::Running)
+            ->get()
+            ->each(fn (ServerTask $task) => $task->forceFill([
+                'status' => ServerTaskStatus::Failed,
+                'finished_at' => now(),
+                'output' => $task->output."\n[The setup job was interrupted.]\n",
+            ])->save());
+
         $server->forceFill([
             'failed_step' => static::stepName(),
-            'failure_reason' => self::reasonFor($exception),
+            'failure_reason' => $interrupted
+                ? 'The setup job was interrupted before it finished. Retry to continue from this step.'
+                : self::reasonFor($exception),
         ])->save();
 
         if ($server->status->canTransitionTo(ServerStatus::Failed)) {

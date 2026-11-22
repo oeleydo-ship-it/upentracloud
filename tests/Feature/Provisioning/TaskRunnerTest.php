@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domains\Provisioning\TaskRunner;
 use App\Domains\Servers\Channels\ServerChannel;
+use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Enums\ServerTaskStatus;
 use App\Domains\Servers\Events\ServerTaskOutput;
 use App\Domains\Servers\Models\Server;
@@ -11,6 +12,9 @@ use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Exceptions\SshException;
 use App\Domains\Ssh\Testing\FakeSshService;
 use App\Models\User;
+use Illuminate\Broadcasting\Broadcasters\Broadcaster;
+use Illuminate\Broadcasting\BroadcastException;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Event;
 
 it('records a finished task and broadcasts its output', function () {
@@ -71,4 +75,27 @@ it('authorises the server channel for team members only', function () {
     expect((new ServerChannel)->join($alice, $server->ulid))->toBeTrue()
         ->and((new ServerChannel)->join($bob, $server->ulid))->toBeFalse()
         ->and((new ServerChannel)->join($alice, '01NOTAREALULID000000000000'))->toBeFalse();
+});
+
+it('keeps working when live broadcasting is down', function () {
+    Broadcast::extend('failing', fn () => new class extends Broadcaster
+    {
+        public function auth($request) {}
+
+        public function validAuthenticationResponse($request, $result) {}
+
+        public function broadcast(array $channels, $event, array $payload = [])
+        {
+            throw new BroadcastException('Reverb is down');
+        }
+    });
+    config(['broadcasting.connections.failing' => ['driver' => 'failing'], 'broadcasting.default' => 'failing']);
+    FakeSshService::install()->respondTo('/hello/', new CommandResult(0, "hello\n", false));
+    $server = Server::factory()->ready()->create();
+
+    $task = app(TaskRunner::class)->run($server, 'Say hello', 'echo hello');
+    $server->transitionTo(ServerStatus::Offline);
+
+    expect($task->status)->toBe(ServerTaskStatus::Finished)
+        ->and($server->fresh()->status)->toBe(ServerStatus::Offline);
 });

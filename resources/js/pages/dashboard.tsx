@@ -1,4 +1,4 @@
-import { Head, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
 import { DeploymentTrack } from '@/components/upentra/deployment-track';
 import { EmptyState } from '@/components/upentra/empty-state';
@@ -24,11 +24,8 @@ export default function Dashboard() {
                     title="Connect your first server"
                     description="Create a managed server, use your own provider account or connect a server you already have. You'll deploy apps to it next."
                     action={
-                        <Button
-                            disabled
-                            title="Servers arrive in the next release"
-                        >
-                            Add server
+                        <Button asChild>
+                            <Link href="/servers/create">Add server</Link>
                         </Button>
                     }
                 />

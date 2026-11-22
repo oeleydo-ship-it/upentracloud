@@ -1,6 +1,6 @@
 # Test-only SSH target for the SSH engine integration tests. Never deploy this image.
 FROM ubuntu:24.04
-RUN apt-get update && apt-get install -y --no-install-recommends openssh-server sudo \
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-server sudo curl ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /run/sshd /root/.ssh && chmod 700 /root/.ssh \
     && sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config \

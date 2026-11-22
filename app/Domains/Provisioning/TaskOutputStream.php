@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Provisioning;
 
+use App\Domains\Servers\Events\LiveUpdate;
 use App\Domains\Servers\Events\ServerTaskOutput;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerTask;
@@ -51,7 +52,7 @@ final class TaskOutputStream
         }
 
         $this->task->forceFill(['output' => $output])->save();
-        ServerTaskOutput::dispatch($this->server->ulid, $this->task->ulid, $this->buffer);
+        LiveUpdate::send(new ServerTaskOutput($this->server->ulid, $this->task->ulid, $this->buffer));
 
         $this->buffer = '';
         $this->lastFlush = microtime(true);

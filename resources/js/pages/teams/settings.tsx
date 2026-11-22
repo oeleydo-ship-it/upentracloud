@@ -1,4 +1,4 @@
-import { Form, Head, router, usePage } from '@inertiajs/react';
+import { Form, Head, Link, router, usePage } from '@inertiajs/react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -81,6 +81,14 @@ export default function TeamSettings({
                         {team.personal
                             ? 'Your personal team. Invite people here to work on your own projects together.'
                             : 'Members and invitations for this team.'}
+                    </p>
+                    <p className="mt-2">
+                        <Link
+                            href={`${base}/providers`}
+                            className="text-signal underline-offset-4 hover:underline"
+                        >
+                            Cloud providers
+                        </Link>
                     </p>
                 </div>
 

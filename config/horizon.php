@@ -213,7 +213,9 @@ return [
 
         'supervisor-1' => [
             'connection' => 'redis',
-            'queue' => ['default', 'provisioning', 'deployments', 'ssh', 'metrics', 'billing', 'notifications'],
+            // provisioning and ssh run only on supervisor-long (redis-long, 1 h retry window):
+            // listening here too would re-run long jobs after this connection's 90 s retry_after.
+            'queue' => ['default', 'deployments', 'metrics', 'billing', 'notifications'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 3,

@@ -8,6 +8,7 @@ use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Models\ProviderAccount;
 use App\Domains\Servers\Enums\ServerMode;
 use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Events\LiveUpdate;
 use App\Domains\Servers\Events\ServerStatusChanged;
 use App\Domains\Shared\Concerns\HasPublicUlid;
 use App\Domains\Teams\Tenancy\BelongsToTeam;
@@ -105,7 +106,7 @@ class Server extends Model
             ]);
         });
 
-        ServerStatusChanged::dispatch($this->ulid, $to->value, $this->failed_step);
+        LiveUpdate::send(new ServerStatusChanged($this->ulid, $to->value, $this->failed_step));
     }
 
     /**

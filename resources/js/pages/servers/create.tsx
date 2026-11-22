@@ -1,4 +1,426 @@
-// Placeholder: the full page is built in phase 1 Task 12.
-export default function ServerPage() {
-    return null;
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Cloud, KeyRound, Server } from 'lucide-react';
+import type { FormEvent } from 'react';
+import InputError from '@/components/input-error';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { EmptyState } from '@/components/upentra/empty-state';
+import { cn } from '@/lib/utils';
+
+type Mode = 'managed' | 'own_provider' | 'byo';
+type Option = { value: string; label: string };
+type Account = { ulid: string; name: string; type: string; typeLabel: string };
+type Size = {
+    slug: string;
+    name: string;
+    cpus: number;
+    memoryMb: number;
+    diskGb: number;
+    priceMonthly: string;
+    currency: string;
+    regions: string[];
+};
+type Catalog = Record<
+    string,
+    { regions: { slug: string; name: string }[]; sizes: Size[] }
+>;
+
+const modeCards: {
+    mode: Mode;
+    key: 'managed' | 'ownProvider' | 'byo';
+    title: string;
+    body: string;
+    icon: typeof Cloud;
+}[] = [
+    {
+        mode: 'managed',
+        key: 'managed',
+        title: 'Managed server',
+        body: 'We create it for you. One bill, no provider account needed.',
+        icon: Cloud,
+    },
+    {
+        mode: 'own_provider',
+        key: 'ownProvider',
+        title: 'Your provider account',
+        body: 'Create it in your DigitalOcean or Hetzner account. You pay them directly.',
+        icon: KeyRound,
+    },
+    {
+        mode: 'byo',
+        key: 'byo',
+        title: 'A server you already have',
+        body: 'Any Ubuntu 24.04 machine you can reach as root over SSH.',
+        icon: Server,
+    },
+];
+
+function money(amount: string, currency: string): string {
+    return new Intl.NumberFormat(undefined, {
+        style: 'currency',
+        currency,
+    }).format(Number(amount));
 }
+
+export default function CreateServer({
+    modes,
+    managedTypes,
+    providerAccounts,
+    catalog,
+}: {
+    modes: { managed: boolean; ownProvider: boolean; byo: boolean };
+    managedTypes: Option[];
+    providerAccounts: Account[];
+    catalog: Catalog;
+}) {
+    const { currentTeam } = usePage().props;
+    const form = useForm({
+        mode: '' as Mode | '',
+        name: '',
+        provider_type: managedTypes[0]?.value ?? '',
+        provider_account: providerAccounts[0]?.ulid ?? '',
+        region: '',
+        size: '',
+        ipv4: '',
+        ssh_port: '22',
+    });
+    const { data, setData, errors, processing } = form;
+
+    const available = modeCards.filter((card) => modes[card.key]);
+    const providerType =
+        data.mode === 'managed'
+            ? data.provider_type
+            : (providerAccounts.find((a) => a.ulid === data.provider_account)
+                  ?.type ?? '');
+    const typeCatalog = catalog[providerType] ?? { regions: [], sizes: [] };
+    const sizes = typeCatalog.sizes.filter(
+        (s) => data.region === '' || s.regions.includes(data.region),
+    );
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.post('/servers');
+    };
+
+    if (available.length === 0) {
+        return (
+            <div className="p-6 lg:p-8">
+                <EmptyState
+                    title="Adding servers is turned off"
+                    description="New servers can't be added right now. Contact support if you need one."
+                />
+            </div>
+        );
+    }
+
+    return (
+        <>
+            <Head title="Add server" />
+            <form
+                onSubmit={submit}
+                className="flex flex-1 flex-col gap-8 p-6 lg:p-8"
+            >
+                <div>
+                    <h1 className="text-3xl font-semibold tracking-tight">
+                        Add server
+                    </h1>
+                    <p className="mt-1 text-muted-foreground">
+                        Choose where your server should live.
+                    </p>
+                </div>
+
+                <fieldset className="grid max-w-4xl gap-3 md:grid-cols-3">
+                    <legend className="sr-only">Way to add a server</legend>
+                    {available.map((card) => (
+                        <label
+                            key={card.mode}
+                            className={cn(
+                                'flex cursor-pointer flex-col gap-2 rounded-lg border bg-card p-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+                                data.mode === card.mode
+                                    ? 'border-signal ring-1 ring-signal'
+                                    : 'hover:border-input',
+                            )}
+                        >
+                            <input
+                                type="radio"
+                                name="mode"
+                                value={card.mode}
+                                checked={data.mode === card.mode}
+                                onChange={() =>
+                                    setData((d) => ({
+                                        ...d,
+                                        mode: card.mode,
+                                        region: '',
+                                        size: '',
+                                    }))
+                                }
+                                className="sr-only"
+                            />
+                            <card.icon
+                                className="size-5 text-signal"
+                                aria-hidden="true"
+                            />
+                            <span className="font-medium">{card.title}</span>
+                            <span className="text-muted-foreground">
+                                {card.body}
+                            </span>
+                        </label>
+                    ))}
+                </fieldset>
+                <InputError message={errors.mode} />
+
+                {data.mode !== '' ? (
+                    <div className="flex max-w-4xl flex-col gap-5 rounded-lg border bg-card p-5">
+                        <div className="grid max-w-sm gap-2">
+                            <Label htmlFor="name">Server name</Label>
+                            <Input
+                                id="name"
+                                value={data.name}
+                                onChange={(e) =>
+                                    setData(
+                                        'name',
+                                        e.target.value.toLowerCase(),
+                                    )
+                                }
+                                placeholder="web-1"
+                                maxLength={63}
+                                required
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Lowercase letters, numbers and dashes.
+                            </p>
+                            <InputError message={errors.name} />
+                        </div>
+
+                        {data.mode === 'byo' ? (
+                            <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+                                <div className="grid gap-2">
+                                    <Label htmlFor="ipv4">
+                                        Public IPv4 address
+                                    </Label>
+                                    <Input
+                                        id="ipv4"
+                                        value={data.ipv4}
+                                        onChange={(e) =>
+                                            setData(
+                                                'ipv4',
+                                                e.target.value.trim(),
+                                            )
+                                        }
+                                        placeholder="203.0.113.7"
+                                        required
+                                    />
+                                    <InputError message={errors.ipv4} />
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor="ssh_port">SSH port</Label>
+                                    <Input
+                                        id="ssh_port"
+                                        inputMode="numeric"
+                                        value={data.ssh_port}
+                                        onChange={(e) =>
+                                            setData('ssh_port', e.target.value)
+                                        }
+                                    />
+                                    <InputError message={errors.ssh_port} />
+                                </div>
+                            </div>
+                        ) : (
+                            <>
+                                {data.mode === 'managed' ? (
+                                    <div className="grid max-w-sm gap-2">
+                                        <Label htmlFor="provider_type">
+                                            Provider
+                                        </Label>
+                                        <select
+                                            id="provider_type"
+                                            value={data.provider_type}
+                                            onChange={(e) =>
+                                                setData((d) => ({
+                                                    ...d,
+                                                    provider_type:
+                                                        e.target.value,
+                                                    region: '',
+                                                    size: '',
+                                                }))
+                                            }
+                                            className="h-9 rounded-md border border-input bg-card px-2"
+                                        >
+                                            {managedTypes.map((t) => (
+                                                <option
+                                                    key={t.value}
+                                                    value={t.value}
+                                                >
+                                                    {t.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <InputError
+                                            message={errors.provider_type}
+                                        />
+                                    </div>
+                                ) : providerAccounts.length === 0 ? (
+                                    <p className="text-muted-foreground">
+                                        Connect a provider account first in{' '}
+                                        <Link
+                                            className="text-signal underline"
+                                            href={`/teams/${currentTeam?.ulid}/providers`}
+                                        >
+                                            cloud providers
+                                        </Link>
+                                        .
+                                    </p>
+                                ) : (
+                                    <div className="grid max-w-sm gap-2">
+                                        <Label htmlFor="provider_account">
+                                            Provider account
+                                        </Label>
+                                        <select
+                                            id="provider_account"
+                                            value={data.provider_account}
+                                            onChange={(e) =>
+                                                setData((d) => ({
+                                                    ...d,
+                                                    provider_account:
+                                                        e.target.value,
+                                                    region: '',
+                                                    size: '',
+                                                }))
+                                            }
+                                            className="h-9 rounded-md border border-input bg-card px-2"
+                                        >
+                                            {providerAccounts.map((a) => (
+                                                <option
+                                                    key={a.ulid}
+                                                    value={a.ulid}
+                                                >
+                                                    {a.name} ({a.typeLabel})
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <InputError
+                                            message={errors.provider_account}
+                                        />
+                                    </div>
+                                )}
+
+                                <div className="grid max-w-sm gap-2">
+                                    <Label htmlFor="region">Region</Label>
+                                    <select
+                                        id="region"
+                                        value={data.region}
+                                        onChange={(e) =>
+                                            setData((d) => ({
+                                                ...d,
+                                                region: e.target.value,
+                                                size: '',
+                                            }))
+                                        }
+                                        className="h-9 rounded-md border border-input bg-card px-2"
+                                        required
+                                    >
+                                        <option value="" disabled>
+                                            Choose a region
+                                        </option>
+                                        {typeCatalog.regions.map((r) => (
+                                            <option key={r.slug} value={r.slug}>
+                                                {r.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <InputError message={errors.region} />
+                                </div>
+
+                                {data.region !== '' ? (
+                                    <fieldset className="flex flex-col gap-2">
+                                        <legend className="mb-2 text-sm font-medium">
+                                            Size
+                                        </legend>
+                                        <table className="w-full border-y text-left">
+                                            <thead className="text-muted-foreground">
+                                                <tr className="border-b">
+                                                    <th className="px-3 py-2">
+                                                        <span className="sr-only">
+                                                            Choose
+                                                        </span>
+                                                    </th>
+                                                    <th className="px-3 py-2 font-medium">
+                                                        Size
+                                                    </th>
+                                                    <th className="px-3 py-2 font-medium">
+                                                        Disk
+                                                    </th>
+                                                    <th className="px-3 py-2 text-right font-medium">
+                                                        Per month
+                                                    </th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {sizes.map((s) => (
+                                                    <tr
+                                                        key={s.slug}
+                                                        className="border-b last:border-0"
+                                                    >
+                                                        <td className="px-3 py-2">
+                                                            <input
+                                                                type="radio"
+                                                                name="size"
+                                                                aria-label={
+                                                                    s.name
+                                                                }
+                                                                checked={
+                                                                    data.size ===
+                                                                    s.slug
+                                                                }
+                                                                onChange={() =>
+                                                                    setData(
+                                                                        'size',
+                                                                        s.slug,
+                                                                    )
+                                                                }
+                                                                className="accent-[var(--signal)]"
+                                                            />
+                                                        </td>
+                                                        <td className="px-3 py-2">
+                                                            {s.name}
+                                                        </td>
+                                                        <td className="px-3 py-2 text-muted-foreground">
+                                                            {s.diskGb} GB
+                                                        </td>
+                                                        <td className="px-3 py-2 text-right">
+                                                            {money(
+                                                                s.priceMonthly,
+                                                                s.currency,
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                        <InputError message={errors.size} />
+                                    </fieldset>
+                                ) : null}
+                            </>
+                        )}
+
+                        <div>
+                            <Button disabled={processing}>
+                                {data.mode === 'byo'
+                                    ? 'Add server'
+                                    : 'Create server'}
+                            </Button>
+                        </div>
+                    </div>
+                ) : null}
+            </form>
+        </>
+    );
+}
+
+CreateServer.layout = {
+    breadcrumbs: [
+        { title: 'Servers', href: '/servers' },
+        { title: 'Add server', href: '/servers/create' },
+    ],
+};

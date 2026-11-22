@@ -9,6 +9,7 @@ import {
     ShieldCheck,
     Store,
     AppWindow,
+    Cloud,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavUser } from '@/components/nav-user';
@@ -36,7 +37,7 @@ type Item = {
 
 const workItems: Item[] = [
     { title: 'Dashboard', href: dashboard().url, icon: LayoutGrid },
-    { title: 'Servers', href: '#', icon: Server, comingSoon: true },
+    { title: 'Servers', href: '/servers', icon: Server },
     { title: 'Apps', href: '#', icon: AppWindow, comingSoon: true },
     { title: 'Databases', href: '#', icon: Database, comingSoon: true },
     { title: 'Domains', href: '#', icon: Globe, comingSoon: true },
@@ -101,6 +102,11 @@ export function AppSidebar() {
                       title: 'Super admin',
                       href: '/admin/settings',
                       icon: ShieldCheck,
+                  },
+                  {
+                      title: 'Platform providers',
+                      href: '/admin/providers',
+                      icon: Cloud,
                   },
               ]
             : []),

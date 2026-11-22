@@ -28,6 +28,18 @@ function useCommands(): Command[] {
                 href: '/dashboard',
             },
             {
+                id: 'servers',
+                label: 'Servers',
+                hint: 'Go to',
+                href: '/servers',
+            },
+            {
+                id: 'add-server',
+                label: 'Add server',
+                hint: 'Servers',
+                href: '/servers/create',
+            },
+            {
                 id: 'team-settings',
                 label: 'Team settings',
                 hint: 'Members and invitations',
