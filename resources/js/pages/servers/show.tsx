@@ -1,7 +1,7 @@
-import { Head, router, usePage, usePoll } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useEcho } from '@laravel/echo-react';
 import { Check, Copy } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { ProvisioningSteps } from '@/components/upentra/provisioning-steps';
@@ -43,10 +43,19 @@ export default function ShowServer({
 }) {
     const page = usePage();
     const errors = page.props.errors as Record<string, string | undefined>;
-    const byoCommand = (page.flash as { byoCommand?: string } | undefined)
+    // Flash data only lives for one response; keep the command after background reloads.
+    const flashedCommand = (page.flash as { byoCommand?: string } | undefined)
         ?.byoCommand;
+    const [byoCommand, setByoCommand] = useState(flashedCommand);
+    useEffect(() => {
+        if (flashedCommand) {
+            setByoCommand(flashedCommand);
+        }
+    }, [flashedCommand]);
     const [copied, copy] = useClipboard();
+    // Live chunks received since `tasks` was last loaded from the server.
     const [live, setLive] = useState<Record<string, string>>({});
+    useEffect(() => setLive({}), [tasks]);
     const settingUp = SETTING_UP.includes(server.status);
     const reloadProps = { only: ['server', 'steps', 'tasks', 'latestMetric'] };
 
@@ -60,22 +69,52 @@ export default function ShowServer({
             })),
         [server.ulid],
     );
-    useEcho(
+    useEcho<{ status: string }>(
         `servers.${server.ulid}`,
         '.ServerStatusChanged',
-        () => router.reload(reloadProps),
+        (event) =>
+            // A deleted server has no page left to reload.
+            event.status === 'deleted'
+                ? router.visit('/servers', { replace: true })
+                : router.reload(reloadProps),
         [server.ulid],
     );
 
     // Fallback while setting up, in case the websocket isn't connected.
-    usePoll(5000, reloadProps, { autoStart: settingUp });
+    // Starts and stops as the status changes (also after a retry from Failed).
+    useEffect(() => {
+        if (!settingUp) {
+            return;
+        }
+
+        const timer = window.setInterval(
+            () => router.reload({ only: ['server', 'steps', 'tasks'] }),
+            5000,
+        );
+
+        return () => window.clearInterval(timer);
+    }, [settingUp]);
+
+    // If the server disappears (deleted elsewhere), a background refresh gets a 404:
+    // go to the server list instead of showing an error page. Leaving the page also
+    // cancels any refresh still in flight.
+    useEffect(() => {
+        const stop = router.on('httpException', (event) => {
+            if (event.detail.response.status === 404) {
+                event.preventDefault();
+                router.visit('/servers', { replace: true });
+            }
+        });
+
+        return () => {
+            stop();
+            router.cancelAll({ async: true, prefetch: false, sync: false });
+        };
+    }, []);
 
     const latestTask = tasks[0];
     const latestOutput = latestTask
-        ? live[latestTask.ulid] &&
-          live[latestTask.ulid].length > latestTask.output.length
-            ? live[latestTask.ulid]
-            : latestTask.output
+        ? latestTask.output + (live[latestTask.ulid] ?? '')
         : '';
     const post = (action: string) =>
         router.post(
@@ -148,6 +187,12 @@ export default function ShowServer({
                                                 ? `Disconnect ${server.name}? Upentra stops managing it. Nothing on the server is removed.`
                                                 : `Delete ${server.name}? The server and everything on it will be destroyed at ${server.provider}.`;
                                         if (confirm(question)) {
+                                            // In-flight background refreshes would 404 once it's gone.
+                                            router.cancelAll({
+                                                async: true,
+                                                prefetch: false,
+                                                sync: false,
+                                            });
                                             router.delete(
                                                 `/servers/${server.ulid}`,
                                             );

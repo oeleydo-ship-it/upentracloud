@@ -1,6 +1,6 @@
 set -euo pipefail
 # Upentra metrics agent. Reads /proc and posts one JSON sample. Run by upentra-agent.timer.
-: "${UPENTRA_TOKEN:?UPENTRA_TOKEN is not set}"
+[ -r /etc/upentra/agent-auth.header ] || { echo 'Missing /etc/upentra/agent-auth.header' >&2; exit 1; }
 : "${UPENTRA_URL:?UPENTRA_URL is not set}"
 
 read -r _ u1 n1 s1 i1 w1 q1 sq1 st1 _ < /proc/stat
@@ -22,7 +22,7 @@ payload=$(printf '{"recorded_at":"%s","cpu_percent":%s,"load1":%s,"memory_used_m
     "$recorded_at" "$cpu" "$load1" "$mem_used" "$mem_total" "$disk_used" "$disk_total" "$net_rx" "$net_tx")
 
 curl -fsS -m 10 -X POST \
-    -H "Authorization: Bearer ${UPENTRA_TOKEN}" \
+    -H @/etc/upentra/agent-auth.header \
     -H 'Content-Type: application/json' \
     -H 'Accept: application/json' \
     --data "$payload" \

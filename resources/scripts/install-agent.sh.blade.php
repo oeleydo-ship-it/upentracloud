@@ -4,8 +4,11 @@ set -euo pipefail
 
 umask 077
 install -d -m 700 /etc/upentra
-printf 'UPENTRA_TOKEN=%s\nUPENTRA_URL=%s\n' @sh($agentToken) @sh($ingestUrl) > /etc/upentra/agent.env
+printf 'UPENTRA_URL=%s\n' @sh($ingestUrl) > /etc/upentra/agent.env
 chmod 600 /etc/upentra/agent.env
+# curl reads the header from this file, so the token never appears in a process list.
+printf 'Authorization: Bearer %s\n' @sh($agentToken) > /etc/upentra/agent-auth.header
+chmod 600 /etc/upentra/agent-auth.header
 
 cat > /usr/local/bin/upentra-agent <<'AGENT'
 #!/usr/bin/env bash

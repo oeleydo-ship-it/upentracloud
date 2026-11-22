@@ -23,8 +23,8 @@ final class ProvisioningServiceProvider extends DomainServiceProvider
         // PHP swallows the newline right after a closing tag. When @sh(...) ends a line,
         // double the newline (as Blade does for echoes) so the next line isn't joined onto it.
         Blade::precompiler(fn (string $value) => preg_replace(
-            '/(@sh\((?:[^()]++|\((?:[^()]++|(?-1))*+\))*+\))(\r?\n)/',
-            '$1$2$2',
+            '/(@sh(?<args>\((?:[^()]++|(?&args))*\)))(\r?\n)/',
+            '$1$3$3',
             $value,
         ) ?? $value);
     }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domains\Provisioning\ScriptRenderer;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Process;
 
 const HOSTILE = "x'; rm -rf / # \$(id) `whoami`\nnext";
@@ -116,4 +117,20 @@ it('hardens SSH in a drop-in that wins over images that allow passwords, and ver
 it('calls home over IPv4 so the ready check matches the address the user entered', function () {
     expect(render('byo-bootstrap', ['publicKey' => 'k', 'readyUrl' => 'https://x/ready']))
         ->toContain("curl -4 -fsS -X POST 'https://x/ready'");
+});
+
+it('keeps the newline after @sh with nested parentheses', function () {
+    $out = Blade::render("A=@sh(trim(strtolower(\$x)))\nB=1\n", ['x' => ' Web ']);
+
+    expect($out)->toBe("A='web'\nB=1\n");
+});
+
+it('never puts the agent token on a command line', function () {
+    $install = render('install-agent', ['agentToken' => '01JABC.topsecret', 'ingestUrl' => 'https://x/api/agent/metrics']);
+    $agent = render('upentra-agent', []);
+
+    expect($install)->toContain('/etc/upentra/agent-auth.header')
+        ->toContain('chmod 600 /etc/upentra/agent-auth.header')
+        ->and($agent)->toContain('-H @/etc/upentra/agent-auth.header')
+        ->not->toContain('Bearer ${UPENTRA_TOKEN}');
 });
