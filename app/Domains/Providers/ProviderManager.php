@@ -7,6 +7,7 @@ namespace App\Domains\Providers;
 use App\Domains\Providers\Contracts\CloudProvider;
 use App\Domains\Providers\Drivers\DigitalOceanProvider;
 use App\Domains\Providers\Drivers\FakeProvider;
+use App\Domains\Providers\Drivers\HetznerProvider;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Exceptions\ProviderException;
 use App\Domains\Providers\Models\ProviderAccount;
@@ -35,7 +36,7 @@ final class ProviderManager
 
         return match ($type) {
             ProviderType::DigitalOcean => new DigitalOceanProvider((string) ($credentials['token'] ?? '')),
-            ProviderType::Hetzner => throw new ProviderException("The {$type->label()} driver is not installed yet."),
+            ProviderType::Hetzner => new HetznerProvider((string) ($credentials['token'] ?? '')),
             ProviderType::Fake => $this->container->make(FakeProvider::class),
         };
     }
