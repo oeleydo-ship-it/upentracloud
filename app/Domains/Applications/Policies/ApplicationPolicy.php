@@ -38,6 +38,11 @@ final class ApplicationPolicy
         return $this->can($user, $this->team($app), Permission::Deploy);
     }
 
+    public function manageDomains(User $user, Application $app): bool
+    {
+        return $this->can($user, $this->team($app), Permission::ManageDomains);
+    }
+
     public function delete(User $user, Application $app): bool
     {
         return $this->can($user, $this->team($app), Permission::ManageApplications);

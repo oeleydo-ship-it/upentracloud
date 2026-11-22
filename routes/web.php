@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Apps\AppController;
 use App\Http\Controllers\Apps\DeploymentController;
+use App\Http\Controllers\Apps\DomainController;
 use App\Http\Controllers\Apps\EnvironmentController;
 use App\Http\Controllers\ByoController;
 use App\Http\Controllers\Servers\ServerActionController;
@@ -45,6 +46,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps', [AppController::class, 'store'])->middleware('throttle:20,1')->name('apps.store');
     Route::get('apps/{app}', [AppController::class, 'show'])->name('apps.show');
     Route::put('apps/{app}/environment', [EnvironmentController::class, 'update'])->name('apps.environment.update');
+    Route::post('apps/{app}/domains', [DomainController::class, 'store'])->middleware('throttle:30,1')->name('apps.domains.store');
+    Route::post('apps/{app}/domains/{domain}/verify', [DomainController::class, 'verify'])->scopeBindings()->middleware('throttle:30,1')->name('apps.domains.verify');
+    Route::delete('apps/{app}/domains/{domain}', [DomainController::class, 'destroy'])->scopeBindings()->name('apps.domains.destroy');
     Route::post('apps/{app}/deployments', [DeploymentController::class, 'store'])->middleware('throttle:30,1')->name('apps.deployments.store');
     Route::get('apps/{app}/deployments/{deployment}', [DeploymentController::class, 'show'])->scopeBindings()->name('apps.deployments.show');
     Route::post('apps/{app}/deployments/{deployment}/rollback', [DeploymentController::class, 'rollback'])->scopeBindings()->middleware('throttle:30,1')->name('apps.deployments.rollback');

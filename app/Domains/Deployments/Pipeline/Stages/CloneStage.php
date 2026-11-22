@@ -78,5 +78,10 @@ final class CloneStage implements PipelineStage
         }
 
         $app->forceFill(['detected_type' => $context->type->value])->save();
+
+        // Remember where a React build lands, so later nginx refreshes serve the right folder.
+        if ($context->type === AppType::React && $app->web_directory === null) {
+            $app->forceFill(['web_directory' => $this->detector->buildDirectory($context->package ?? [])])->save();
+        }
     }
 }

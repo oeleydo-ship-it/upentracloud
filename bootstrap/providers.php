@@ -2,6 +2,7 @@
 
 use App\Domains\Applications\ApplicationsServiceProvider;
 use App\Domains\Audit\AuditServiceProvider;
+use App\Domains\Domains\DomainsServiceProvider;
 use App\Domains\Monitoring\MonitoringServiceProvider;
 use App\Domains\Platform\PlatformServiceProvider;
 use App\Domains\Providers\ProvidersServiceProvider;
@@ -20,6 +21,7 @@ return [
     HorizonServiceProvider::class,
     ApplicationsServiceProvider::class,
     AuditServiceProvider::class,
+    DomainsServiceProvider::class,
     SourceControlServiceProvider::class,
     MonitoringServiceProvider::class,
     PlatformServiceProvider::class,

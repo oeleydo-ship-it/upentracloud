@@ -25,7 +25,7 @@ final class SiteConfig
     public function render(Application $app, AppType $type, ?array $package = null): string
     {
         /** @var list<string> $domains */
-        $domains = array_values($app->domains()->orderBy('id')->pluck('hostname')->all());
+        $domains = array_values($app->domains()->whereNotNull('verified_at')->orderBy('id')->pluck('hostname')->all());
         $names = [self::internalHostname($app), ...$domains];
 
         return NginxSite::render(match (true) {

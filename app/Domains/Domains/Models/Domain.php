@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $certificate_status none|pending|issued|failed
  * @property Carbon|null $certificate_expires_at
  * @property string|null $failure_reason
+ * @property-read Application $application
  */
 class Domain extends Model
 {
