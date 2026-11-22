@@ -36,6 +36,7 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="QUEUE_LONG_CONNECTION" value="sync"/>
         <env name="METRICS_BUFFER" value="memory"/>
+        <env name="ALLOW_PRIVATE_BYO_ADDRESSES" value="true"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

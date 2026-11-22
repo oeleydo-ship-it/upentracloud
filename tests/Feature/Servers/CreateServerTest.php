@@ -15,6 +15,7 @@ use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Bus;
 use Inertia\Testing\AssertableInertia;
 
@@ -148,4 +149,30 @@ it('offers only enabled modes on the create page', function () {
         ->where('modes.managed', false)
         ->has('providerAccounts', 1)
         ->has('catalog.fake.sizes', 1));
+});
+
+it('refuses private or reserved addresses for BYO servers unless explicitly allowed', function () {
+    $owner = User::factory()->withPersonalTeam()->create();
+    config(['servers.allow_private_byo_addresses' => false]);
+
+    foreach (['10.0.0.5', '192.168.1.10', '127.0.0.1', '169.254.169.254', '172.19.0.7'] as $ip) {
+        $this->actingAs($owner)->post('/servers', ['mode' => 'byo', 'name' => 'box', 'ipv4' => $ip])
+            ->assertSessionHasErrors(['ipv4' => 'Enter the server\'s public IPv4 address.']);
+    }
+});
+
+it('enforces unique names per team in the database too', function () {
+    $owner = User::factory()->withPersonalTeam()->create();
+    Server::factory()->create(['team_id' => $owner->current_team_id, 'name' => 'web']);
+
+    expect(fn () => Server::factory()->create(['team_id' => $owner->current_team_id, 'name' => 'web']))
+        ->toThrow(UniqueConstraintViolationException::class);
+});
+
+it('lets a name be reused after the old server was deleted', function () {
+    $owner = User::factory()->withPersonalTeam()->create();
+    $old = Server::factory()->create(['team_id' => $owner->current_team_id, 'name' => 'web']);
+    $old->delete();
+
+    expect(Server::factory()->create(['team_id' => $owner->current_team_id, 'name' => 'web'])->exists)->toBeTrue();
 });

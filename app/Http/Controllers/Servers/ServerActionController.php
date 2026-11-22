@@ -50,6 +50,13 @@ class ServerActionController extends Controller
             throw ValidationException::withMessages(['server' => 'Only a failed server can be retried.']);
         }
 
+        // Only setup steps can be retried; a failed delete must not re-provision a live server.
+        if (! in_array($server->failed_step, $pipeline->stepsFor($server), true)) {
+            throw ValidationException::withMessages(['server' => $server->failed_step === 'delete'
+                ? 'Deleting this server failed. Delete it again to finish removing it.'
+                : "This server can't be retried. Delete it and add it again."]);
+        }
+
         $pipeline->retry($server);
         $audit->record('server.provisioning_retried', $server, ['step' => $server->failed_step]);
 

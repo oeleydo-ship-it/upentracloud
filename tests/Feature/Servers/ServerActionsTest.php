@@ -168,3 +168,15 @@ it('requires the manage servers permission and hides other teams', function () {
 
     expect($server->fresh()->status)->toBe(ServerStatus::Ready);
 });
+
+it('does not re-provision a server whose delete failed', function () {
+    Bus::fake([RunProvisioningScript::class]);
+    [$owner, $server] = readyProviderServer();
+    $server->forceFill(['status' => ServerStatus::Failed, 'failed_step' => 'delete'])->save();
+
+    $this->actingAs($owner)->post("/servers/{$server->ulid}/retry")
+        ->assertSessionHasErrors(['server' => 'Deleting this server failed. Delete it again to finish removing it.']);
+
+    Bus::assertNothingDispatched();
+    expect($server->fresh()->status)->toBe(ServerStatus::Failed);
+});

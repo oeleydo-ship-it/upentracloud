@@ -19,6 +19,7 @@ use App\Domains\Servers\Models\SshKey;
 use App\Domains\Ssh\KeyGenerator;
 use App\Domains\Teams\Models\Team;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -49,31 +50,43 @@ final class CreateServer
             ? ['ipv4' => $input['ipv4'] ?? null, 'ssh_port' => (int) ($input['ssh_port'] ?? 22)]
             : $this->providerAttributes($team, $mode, $input);
 
-        $server = DB::transaction(function () use ($team, $mode, $input, $attributes): Server {
-            $server = Server::withoutTeamScope()->create([
-                'team_id' => $team->id,
-                'mode' => $mode,
-                'name' => $input['name'],
-                'status' => ServerStatus::Pending,
-                ...$attributes,
-            ]);
-
-            $pair = $this->keys->ed25519("upentra {$server->name}");
-            SshKey::query()->create([
-                'server_id' => $server->id,
-                'public_key' => $pair['public'],
-                'private_key' => $pair['private'],
-                'fingerprint' => $pair['fingerprint'],
-            ]);
-
-            return $server;
-        });
+        try {
+            $server = DB::transaction(fn (): Server => $this->insert($team, $mode, $input, $attributes));
+        } catch (UniqueConstraintViolationException) {
+            // A concurrent submit with the same name won the race (unique team_id + live_name).
+            throw ValidationException::withMessages(['name' => 'You already have a server with this name.']);
+        }
 
         $this->audit->record('server.created', $server, ['name' => $server->name, 'mode' => $mode->value], $team);
 
         if ($mode->usesProvider()) {
             $this->pipeline->start($server);
         }
+
+        return $server;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $attributes
+     */
+    private function insert(Team $team, ServerMode $mode, array $input, array $attributes): Server
+    {
+        $server = Server::withoutTeamScope()->create([
+            'team_id' => $team->id,
+            'mode' => $mode,
+            'name' => $input['name'],
+            'status' => ServerStatus::Pending,
+            ...$attributes,
+        ]);
+
+        $pair = $this->keys->ed25519("upentra {$server->name}");
+        SshKey::query()->create([
+            'server_id' => $server->id,
+            'public_key' => $pair['public'],
+            'private_key' => $pair['private'],
+            'fingerprint' => $pair['fingerprint'],
+        ]);
 
         return $server;
     }
