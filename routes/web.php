@@ -8,6 +8,7 @@ use App\Http\Controllers\Servers\ServerActionController;
 use App\Http\Controllers\Servers\ServerController;
 use App\Http\Controllers\SourceControl\GitHubOAuthController;
 use App\Http\Controllers\SourceControl\GitHubRepositoryController;
+use App\Http\Controllers\SourceControl\GitHubWebhookController;
 use App\Http\Controllers\Teams\AcceptInvitationController;
 use App\Http\Controllers\Teams\CurrentTeamController;
 use App\Http\Controllers\Teams\ProviderAccountController;
@@ -17,6 +18,10 @@ use App\Http\Controllers\Teams\TeamMemberController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
+
+// GitHub push webhooks (public; the per-app HMAC signature is the credential).
+Route::post('webhooks/github/{ulid}', GitHubWebhookController::class)->where('ulid', '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}')
+    ->middleware('throttle:github-webhooks')->name('webhooks.github');
 
 // Bring-your-own-server install command (public; the single-use token is the credential).
 Route::middleware('throttle:20,1')->group(function () {

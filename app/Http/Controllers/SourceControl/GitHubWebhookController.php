@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\SourceControl;
+
+use App\Domains\Applications\Models\Application;
+use App\Domains\Audit\Services\SecurityEventRecorder;
+use App\Domains\Deployments\Actions\QueueDeployment;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * GitHub push webhooks. Public and CSRF-exempt, so the per-app HMAC signature is the
+ * only proof the request came from GitHub; nothing is read from the payload until it
+ * checks out. Apps are looked up with the team scope bypassed (there's no session).
+ */
+class GitHubWebhookController extends Controller
+{
+    public function __invoke(Request $request, string $ulid, QueueDeployment $queueDeployment, SecurityEventRecorder $security): JsonResponse
+    {
+        $app = Application::withoutTeamScope()->where('ulid', $ulid)->first();
+
+        if ($app === null) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        $signature = (string) $request->header('X-Hub-Signature-256', '');
+        $expected = 'sha256='.hash_hmac('sha256', $request->getContent(), $app->webhook_secret);
+
+        if (! hash_equals($expected, $signature)) {
+            $security->record('webhook.rejected', null, ['app' => $app->ulid, 'event' => (string) $request->header('X-GitHub-Event', '')]);
+
+            return response()->json(['message' => 'Invalid signature.'], 401);
+        }
+
+        $event = (string) $request->header('X-GitHub-Event', '');
+
+        if ($event === 'ping') {
+            return response()->json(['status' => 'pong']);
+        }
+
+        $sha = (string) $request->json('after', '');
+
+        if ($event !== 'push'
+            || ! $app->auto_deploy
+            || $request->json('ref') !== "refs/heads/{$app->branch}"
+            || $request->json('deleted') === true
+            || preg_match('/^[0-9a-f]{40}$/', $sha) !== 1
+            || trim($sha, '0') === '') {
+            return response()->json(['status' => 'ignored'], 202);
+        }
+
+        $message = $request->json('head_commit.message');
+        $deployment = $queueDeployment->handle($app, 'push', sha: $sha, message: is_string($message) ? $message : null);
+
+        return response()->json(['status' => 'queued', 'deployment' => $deployment->ulid], 202);
+    }
+}

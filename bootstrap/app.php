@@ -32,7 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['super-admin' => EnsureSuperAdmin::class]);
 
         // Called with curl from customers' servers; protected by the single-use token instead.
-        $middleware->validateCsrfTokens(except: ['byo/*']);
+        $middleware->validateCsrfTokens(except: ['byo/*', 'webhooks/*']);
 
         $middleware->api(append: [ResolveCurrentTeam::class]);
 
