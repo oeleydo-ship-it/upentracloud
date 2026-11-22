@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Servers;
+
+use App\Domains\Platform\Services\PlatformSettings;
+use App\Domains\Providers\Enums\ProviderType;
+use App\Domains\Providers\Models\ProviderAccount;
+use App\Domains\Providers\Models\ProviderRegion;
+use App\Domains\Providers\Models\ProviderSize;
+use App\Domains\Providers\Repositories\ProviderAccountRepository;
+use App\Domains\Servers\Actions\ByoConnection;
+use App\Domains\Servers\Actions\CreateServer;
+use App\Domains\Servers\Enums\ServerMode;
+use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Presenters\ServerPresenter;
+use App\Domains\Teams\Models\Team;
+use App\Domains\Teams\Tenancy\CurrentTeam;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Servers\StoreServerRequest;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class ServerController extends Controller
+{
+    public function __construct(private readonly ServerPresenter $presenter) {}
+
+    public function index(): Response
+    {
+        Gate::authorize('viewAny', Server::class);
+
+        return Inertia::render('servers/index', [
+            'servers' => Server::query()->latest('id')->get()
+                ->map(fn (Server $server) => $this->presenter->summary($server))->values()->all(),
+            'can' => ['create' => Gate::allows('create', Server::class)],
+        ]);
+    }
+
+    public function create(PlatformSettings $settings, ProviderAccountRepository $accounts): Response
+    {
+        Gate::authorize('create', Server::class);
+
+        /** @var Team $team */
+        $team = app(CurrentTeam::class)->get();
+        $switches = $settings->serverModes();
+        $teamAccounts = $accounts->forTeam($team);
+        $managedTypes = array_values(array_filter(
+            ProviderType::available(),
+            fn (ProviderType $type) => $accounts->platformFor($type) !== null,
+        ));
+        $types = collect([...$managedTypes, ...$teamAccounts->map(fn (ProviderAccount $a) => $a->type)])->unique()->values();
+
+        return Inertia::render('servers/create', [
+            'modes' => [
+                'managed' => $switches['managed'] && $managedTypes !== [],
+                'ownProvider' => $switches['ownProvider'],
+                'byo' => $switches['byo'],
+            ],
+            'managedTypes' => array_map(fn (ProviderType $t) => ['value' => $t->value, 'label' => $t->label()], $managedTypes),
+            'providerAccounts' => $teamAccounts->map(fn (ProviderAccount $a) => [
+                'ulid' => $a->ulid, 'name' => $a->name, 'type' => $a->type->value, 'typeLabel' => $a->type->label(),
+            ])->values()->all(),
+            'catalog' => $types->mapWithKeys(fn (ProviderType $type) => [$type->value => self::catalog($type)])->all(),
+        ]);
+    }
+
+    public function store(StoreServerRequest $request, CreateServer $createServer, ByoConnection $byo): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        /** @var Team $team */
+        $team = app(CurrentTeam::class)->get();
+
+        /** @var array{name: string, provider_type?: string, provider_account?: string, region?: string, size?: string, ipv4?: string, ssh_port?: int|string|null} $input */
+        $input = $request->validated();
+        $server = $createServer->handle($team, $user, $request->mode(), $input);
+
+        if ($server->mode === ServerMode::Byo) {
+            Inertia::flash('byoCommand', $byo->issueCommand($server));
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$server->name} added."]);
+
+        return to_route('servers.show', $server);
+    }
+
+    public function show(Server $server): Response
+    {
+        Gate::authorize('view', $server);
+
+        return Inertia::render('servers/show', [
+            'server' => $this->presenter->detail($server),
+            'steps' => $this->presenter->steps($server),
+            'tasks' => $this->presenter->tasks($server),
+            'latestMetric' => $this->presenter->latestMetric($server),
+            'can' => ['manage' => Gate::allows('manage', $server)],
+        ]);
+    }
+
+    public function byoCommand(Server $server, ByoConnection $byo): RedirectResponse
+    {
+        Gate::authorize('manage', $server);
+        abort_unless($server->mode === ServerMode::Byo && $server->status === ServerStatus::Pending, 422, 'This server is already connected.');
+
+        Inertia::flash('byoCommand', $byo->issueCommand($server));
+
+        return back();
+    }
+
+    public function connect(Request $request, Server $server, ByoConnection $byo): RedirectResponse
+    {
+        Gate::authorize('manage', $server);
+        abort_unless($server->mode === ServerMode::Byo && $server->status === ServerStatus::Pending, 422, 'This server is already connected.');
+
+        $byo->connect($server);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Connecting to your server.']);
+
+        return back();
+    }
+
+    /**
+     * @return array{regions: array<int, array{slug: string, name: string}>, sizes: array<int, array<string, mixed>>}
+     */
+    private static function catalog(ProviderType $type): array
+    {
+        return [
+            'regions' => ProviderRegion::query()->where('provider_type', $type)->where('available', true)->orderBy('name')->get()
+                ->map(fn (ProviderRegion $r) => ['slug' => $r->slug, 'name' => $r->name])->values()->all(),
+            'sizes' => ProviderSize::query()->where('provider_type', $type)->where('available', true)->orderBy('price_monthly')->get()
+                ->map(fn (ProviderSize $s) => [
+                    'slug' => $s->slug,
+                    'name' => $s->name,
+                    'cpus' => $s->cpus,
+                    'memoryMb' => $s->memory_mb,
+                    'diskGb' => $s->disk_gb,
+                    'priceMonthly' => $s->price_monthly,
+                    'currency' => $s->currency,
+                    'regions' => $s->regions,
+                ])->values()->all(),
+        ];
+    }
+}

@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\ByoController;
+use App\Http\Controllers\Servers\ServerController;
 use App\Http\Controllers\Teams\AcceptInvitationController;
 use App\Http\Controllers\Teams\CurrentTeamController;
 use App\Http\Controllers\Teams\ProviderAccountController;
@@ -10,8 +12,21 @@ use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
+// Bring-your-own-server install command (public; the single-use token is the credential).
+Route::middleware('throttle:20,1')->group(function () {
+    Route::get('byo/{token}.sh', [ByoController::class, 'script'])->where('token', '[A-Za-z0-9]{40}')->name('byo.script');
+    Route::post('byo/{token}/ready', [ByoController::class, 'ready'])->where('token', '[A-Za-z0-9]{40}')->name('byo.ready');
+});
+
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
+
+    Route::get('servers', [ServerController::class, 'index'])->name('servers.index');
+    Route::get('servers/create', [ServerController::class, 'create'])->name('servers.create');
+    Route::post('servers', [ServerController::class, 'store'])->middleware('throttle:20,1')->name('servers.store');
+    Route::get('servers/{server}', [ServerController::class, 'show'])->name('servers.show');
+    Route::post('servers/{server}/byo-command', [ServerController::class, 'byoCommand'])->name('servers.byo-command');
+    Route::post('servers/{server}/connect', [ServerController::class, 'connect'])->name('servers.connect');
 
     Route::get('teams/create', [TeamController::class, 'create'])->name('teams.create');
     Route::post('teams', [TeamController::class, 'store'])->name('teams.store');

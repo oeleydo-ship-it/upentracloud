@@ -4,6 +4,7 @@ use App\Domains\Audit\AuditServiceProvider;
 use App\Domains\Platform\PlatformServiceProvider;
 use App\Domains\Providers\ProvidersServiceProvider;
 use App\Domains\Provisioning\ProvisioningServiceProvider;
+use App\Domains\Servers\ServersServiceProvider;
 use App\Domains\Ssh\SshServiceProvider;
 use App\Domains\Teams\TeamsServiceProvider;
 use App\Providers\AppServiceProvider;
@@ -18,6 +19,7 @@ return [
     PlatformServiceProvider::class,
     ProvidersServiceProvider::class,
     ProvisioningServiceProvider::class,
+    ServersServiceProvider::class,
     SshServiceProvider::class,
     TeamsServiceProvider::class,
 ];
