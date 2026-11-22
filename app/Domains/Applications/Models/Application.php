@@ -7,6 +7,7 @@ namespace App\Domains\Applications\Models;
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Marketplace\Models\TemplateInstall;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Shared\Concerns\HasPublicUlid;
 use App\Domains\Teams\Tenancy\BelongsToTeam;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -27,7 +29,8 @@ use Illuminate\Support\Carbon;
  * @property string $slug
  * @property AppType $type
  * @property AppType|null $detected_type
- * @property string $repository_url
+ * @property string|null $repository_url
+ * @property string $source git|template
  * @property string $repository_provider
  * @property string|null $repository_full_name
  * @property string $branch
@@ -69,6 +72,18 @@ class Application extends Model
             'webhook_secret' => 'encrypted',
             'deploy_key_private' => 'encrypted',
         ];
+    }
+
+    /** Installed from a marketplace template rather than deployed from Git. */
+    public function isTemplate(): bool
+    {
+        return $this->source === 'template';
+    }
+
+    /** @return HasOne<TemplateInstall, $this> */
+    public function templateInstall(): HasOne
+    {
+        return $this->hasOne(TemplateInstall::class)->withoutGlobalScopes();
     }
 
     /** The type deploys use: the chosen one, or what detection found for "auto". */

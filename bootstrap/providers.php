@@ -3,6 +3,7 @@
 use App\Domains\Applications\ApplicationsServiceProvider;
 use App\Domains\Audit\AuditServiceProvider;
 use App\Domains\Domains\DomainsServiceProvider;
+use App\Domains\Marketplace\MarketplaceServiceProvider;
 use App\Domains\Monitoring\MonitoringServiceProvider;
 use App\Domains\Platform\PlatformServiceProvider;
 use App\Domains\Providers\ProvidersServiceProvider;
@@ -23,6 +24,7 @@ return [
     AuditServiceProvider::class,
     DomainsServiceProvider::class,
     SourceControlServiceProvider::class,
+    MarketplaceServiceProvider::class,
     MonitoringServiceProvider::class,
     PlatformServiceProvider::class,
     ProvidersServiceProvider::class,
