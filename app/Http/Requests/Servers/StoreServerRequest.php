@@ -28,7 +28,7 @@ class StoreServerRequest extends FormRequest
         return [
             'mode' => ['required', Rule::enum(ServerMode::class)],
             'name' => [
-                'required', 'string', 'max:63', 'regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/',
+                'required', 'string', 'max:56', 'regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/',
                 Rule::unique('servers', 'name')->where('team_id', $teamId)->whereNull('deleted_at'),
             ],
             'provider_type' => ['required_if:mode,managed', 'nullable', 'string'],

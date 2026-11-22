@@ -10,6 +10,7 @@ use App\Domains\Servers\Enums\ServerMode;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Events\LiveUpdate;
 use App\Domains\Servers\Events\ServerStatusChanged;
+use App\Domains\Servers\Exceptions\StaleServerState;
 use App\Domains\Shared\Concerns\HasPublicUlid;
 use App\Domains\Teams\Tenancy\BelongsToTeam;
 use Database\Factories\ServerFactory;
@@ -84,8 +85,11 @@ class Server extends Model
 
     /**
      * Move to a new status, recording the change and announcing it to the browser.
+     * Compare-and-set: the row must still hold the status this model last saw, so a
+     * stale model (a long-running step, a concurrent request) can never overwrite a newer status.
      *
      * @throws InvalidArgumentException when the lifecycle does not allow the move
+     * @throws StaleServerState when another process changed the status first
      */
     public function transitionTo(ServerStatus $to, ?string $message = null): void
     {
@@ -96,7 +100,16 @@ class Server extends Model
         }
 
         DB::transaction(function () use ($from, $to, $message): void {
-            $this->forceFill(['status' => $to])->save();
+            $updated = static::withoutTeamScope()->withTrashed()
+                ->whereKey($this->getKey())
+                ->where('status', $from->value)
+                ->update(['status' => $to->value, 'updated_at' => now()]);
+
+            if ($updated !== 1) {
+                throw new StaleServerState;
+            }
+
+            $this->forceFill(['status' => $to])->syncOriginalAttribute('status');
 
             ServerEvent::query()->create([
                 'server_id' => $this->id,

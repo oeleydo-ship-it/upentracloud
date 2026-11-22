@@ -184,7 +184,7 @@ export default function CreateServer({
                                     )
                                 }
                                 placeholder="web-1"
-                                maxLength={63}
+                                maxLength={56}
                                 required
                             />
                             <p className="text-xs text-muted-foreground">

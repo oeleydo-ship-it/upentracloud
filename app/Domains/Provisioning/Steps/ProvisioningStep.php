@@ -8,9 +8,11 @@ use App\Domains\Providers\Exceptions\ProviderException;
 use App\Domains\Provisioning\Exceptions\ProvisioningFailed;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Enums\ServerTaskStatus;
+use App\Domains\Servers\Exceptions\StaleServerState;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerEvent;
 use App\Domains\Servers\Models\ServerTask;
+use App\Domains\Ssh\Exceptions\HostKeyMismatch;
 use App\Domains\Ssh\Exceptions\SshException;
 use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
@@ -34,6 +36,12 @@ abstract class ProvisioningStep implements ShouldQueue
 
     public int $timeout = 600;
 
+    /** @return list<int> */
+    public function backoff(): array
+    {
+        return [10, 30, 60];
+    }
+
     public function __construct(public readonly int $serverId)
     {
         $this->onConnection((string) config('queue.long_connection'));
@@ -55,7 +63,14 @@ abstract class ProvisioningStep implements ShouldQueue
             return;
         }
 
-        $this->run($server);
+        try {
+            $this->run($server);
+        } catch (StaleServerState) {
+            // Someone else (a delete, a retry) moved the server on; this step's work is moot.
+        } catch (ProvisioningFailed|HostKeyMismatch $e) {
+            // Final: retrying can't help, so fail now instead of burning the remaining tries.
+            $this->fail($e);
+        }
     }
 
     public function failed(?Throwable $exception): void

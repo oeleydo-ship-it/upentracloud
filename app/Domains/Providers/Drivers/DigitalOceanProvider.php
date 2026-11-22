@@ -41,11 +41,19 @@ final class DigitalOceanProvider extends HttpCloudProvider
             'size' => $data->size,
             'image' => self::IMAGE,
             'user_data' => $data->userData,
-            'tags' => ['upentra', ...array_values($data->labels)],
+            'tags' => ['upentra', ...array_map(fn (string $k, string $v) => "{$k}-{$v}", array_keys($data->labels), array_values($data->labels))],
             'ipv6' => true,
         ]);
 
         return $this->toServer($json['droplet'] ?? []);
+    }
+
+    public function findByLabel(string $key, string $value): ?ProviderServer
+    {
+        /** @var list<array<string, mixed>> $droplets */
+        $droplets = $this->send('GET', '/droplets', ['tag_name' => "{$key}-{$value}", 'per_page' => 1])['droplets'] ?? [];
+
+        return $droplets === [] ? null : $this->toServer($droplets[0]);
     }
 
     public function getServer(string $providerId): ProviderServer

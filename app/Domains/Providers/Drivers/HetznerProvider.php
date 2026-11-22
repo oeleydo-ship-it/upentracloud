@@ -42,6 +42,14 @@ final class HetznerProvider extends HttpCloudProvider
         return $this->toServer($json['server'] ?? []);
     }
 
+    public function findByLabel(string $key, string $value): ?ProviderServer
+    {
+        /** @var list<array<string, mixed>> $servers */
+        $servers = $this->send('GET', '/servers', ['label_selector' => "{$key}=={$value}", 'per_page' => 1])['servers'] ?? [];
+
+        return $servers === [] ? null : $this->toServer($servers[0]);
+    }
+
     public function getServer(string $providerId): ProviderServer
     {
         return $this->toServer($this->send('GET', "/servers/{$providerId}")['server'] ?? []);

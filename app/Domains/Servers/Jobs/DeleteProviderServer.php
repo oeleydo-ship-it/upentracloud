@@ -23,6 +23,12 @@ final class DeleteProviderServer implements ShouldQueue
 
     public int $tries = 5;
 
+    /** @return list<int> */
+    public function backoff(): array
+    {
+        return [15, 30, 60, 120];
+    }
+
     public function __construct(public readonly int $serverId)
     {
         $this->onConnection((string) config('queue.long_connection'));

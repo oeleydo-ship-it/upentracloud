@@ -30,7 +30,12 @@ final class FakeProvider implements CloudProvider
 
     private ?ProviderException $nextCreateFailure = null;
 
+    /** @var (callable(): void)|null runs while a create is "in flight" (tests) */
+    private $duringCreate = null;
+
     private int $createCalls = 0;
+
+    private ?ProviderException $failAfterCreate = null;
 
     /** @var list<string> e.g. "reboot:{id}" */
     private array $actions = [];
@@ -38,6 +43,41 @@ final class FakeProvider implements CloudProvider
     public function failNextCreate(ProviderException $exception): void
     {
         $this->nextCreateFailure = $exception;
+    }
+
+    /** Run a callback while the next create is in flight (simulates concurrent changes). */
+    public function duringCreate(callable $callback): void
+    {
+        $this->duringCreate = $callback;
+    }
+
+    /** The next create makes the VM, then fails anyway (like a 504 after the provider accepted it). */
+    public function createButFail(ProviderException $exception): void
+    {
+        $this->failAfterCreate = $exception;
+    }
+
+    public function lastName(): ?string
+    {
+        $last = end($this->servers);
+
+        return $last === false ? null : $last['data']->name;
+    }
+
+    public function findByLabel(string $key, string $value): ?ProviderServer
+    {
+        foreach ($this->servers as $id => $server) {
+            if (($server['data']->labels[$key] ?? null) === $value) {
+                return new ProviderServer($id, $server['status']);
+            }
+        }
+
+        return null;
+    }
+
+    public function serverCount(): int
+    {
+        return count($this->servers);
     }
 
     public function createCalls(): int
@@ -72,6 +112,19 @@ final class FakeProvider implements CloudProvider
 
         $id = (string) Str::uuid();
         $this->servers[$id] = ['status' => ProviderServerStatus::Provisioning, 'polls' => 0, 'data' => $data];
+
+        if ($this->failAfterCreate !== null) {
+            $failure = $this->failAfterCreate;
+            $this->failAfterCreate = null;
+
+            throw $failure;
+        }
+
+        if ($this->duringCreate !== null) {
+            $callback = $this->duringCreate;
+            $this->duringCreate = null;
+            $callback();
+        }
 
         return new ProviderServer($id, ProviderServerStatus::Provisioning);
     }

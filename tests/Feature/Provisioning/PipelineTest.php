@@ -102,7 +102,8 @@ it('fails at the provisioning step, keeps the output, and retries from there', f
     $server = providerServer();
     $this->ssh->respondTo('/::step:: system/', new CommandResult(100, "E: Unable to locate package nginx\n", false));
 
-    expect(fn () => app(ProvisioningPipeline::class)->start($server))->toThrow(Exception::class);
+    // A final failure fails the job immediately (no retries) and stops the chain.
+    app(ProvisioningPipeline::class)->start($server);
 
     $server = Server::withoutTeamScope()->findOrFail($server->id);
     $task = ServerTask::query()->where('server_id', $server->id)->sole();
@@ -138,7 +139,9 @@ it('fails with a clear reason when SSH never answers', function () {
     $this->ssh->failConnections();
 
     $job = (new WaitForSsh($server->id))->withFakeQueueInteractions();
-    expect(fn () => $job->handle())->toThrow(ProvisioningFailed::class);
+    $job->handle();
+
+    $job->assertFailed();
     $job->failed(new ProvisioningFailed('x'));
 
     expect(Server::withoutTeamScope()->findOrFail($server->id)->failed_step)->toBe('wait-for-ssh');

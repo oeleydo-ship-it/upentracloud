@@ -37,9 +37,7 @@ abstract class HttpCloudProvider implements CloudProvider
             ->acceptJson()
             ->asJson()
             ->timeout(20)
-            ->connectTimeout(5)
-            // Retry only network failures; HTTP errors are mapped below.
-            ->retry(2, 500, fn ($e) => $e instanceof ConnectionException, throw: false);
+            ->connectTimeout(5);
     }
 
     /**
@@ -52,7 +50,11 @@ abstract class HttpCloudProvider implements CloudProvider
     {
         try {
             $response = match ($method) {
-                'GET' => $this->http()->get($path, $data),
+                // Only reads are retried: repeating a POST/DELETE after a timeout could act twice
+                // (e.g. create a second VM). Callers handle those failures explicitly.
+                'GET' => $this->http()
+                    ->retry(2, 500, fn ($e) => $e instanceof ConnectionException, throw: false)
+                    ->get($path, $data),
                 'POST' => $this->http()->post($path, $data),
                 'DELETE' => $this->http()->delete($path, $data),
                 default => throw new ProviderException("Unsupported HTTP method {$method}."),
@@ -85,7 +87,7 @@ abstract class HttpCloudProvider implements CloudProvider
             ),
             $response->status() === 401, $response->status() === 403 => new ProviderException($this->tokenRejectedMessage()),
             $response->status() === 404 => new ProviderServerNotFound("That server no longer exists at {$this->label()}."),
-            $response->status() === 422 => new ProviderException("{$this->label()} refused the request: {$this->providerMessage($response)}"),
+            $response->status() === 409, $response->status() === 422 => new ProviderException("{$this->label()} refused the request: {$this->providerMessage($response)}"),
             default => new ProviderException("{$this->label()} is having trouble (HTTP {$response->status()}). Try again in a few minutes."),
         };
     }

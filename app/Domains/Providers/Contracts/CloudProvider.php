@@ -21,6 +21,14 @@ interface CloudProvider
     /** @throws ProviderException */
     public function createServer(CreateServerData $data): ProviderServer;
 
+    /**
+     * The server carrying this Upentra label/tag, if one exists. Used before creating
+     * so a create that failed after the provider made the VM is adopted, not repeated.
+     *
+     * @throws ProviderException
+     */
+    public function findByLabel(string $key, string $value): ?ProviderServer;
+
     /** @throws ProviderException */
     public function deleteServer(string $providerId): void;
 
