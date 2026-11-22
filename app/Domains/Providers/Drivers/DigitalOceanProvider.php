@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Providers\Drivers;
+
+use App\Domains\Providers\Data\CreateServerData;
+use App\Domains\Providers\Data\ProviderMetrics;
+use App\Domains\Providers\Data\ProviderRegion;
+use App\Domains\Providers\Data\ProviderServer;
+use App\Domains\Providers\Data\ProviderSize;
+use App\Domains\Providers\Enums\ProviderServerStatus;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Collection;
+
+/** DigitalOcean API v2 (droplets). */
+final class DigitalOceanProvider extends HttpCloudProvider
+{
+    public const IMAGE = 'ubuntu-24-04-x64';
+
+    protected function baseUrl(): string
+    {
+        return 'https://api.digitalocean.com/v2';
+    }
+
+    protected function label(): string
+    {
+        return 'DigitalOcean';
+    }
+
+    protected function tokenRejectedMessage(): string
+    {
+        return 'The DigitalOcean token was rejected. Check it has read and write scope.';
+    }
+
+    public function createServer(CreateServerData $data): ProviderServer
+    {
+        $json = $this->send('POST', '/droplets', [
+            'name' => $data->name,
+            'region' => $data->region,
+            'size' => $data->size,
+            'image' => self::IMAGE,
+            'user_data' => $data->userData,
+            'tags' => ['upentra', ...array_values($data->labels)],
+            'ipv6' => true,
+        ]);
+
+        return $this->toServer($json['droplet'] ?? []);
+    }
+
+    public function getServer(string $providerId): ProviderServer
+    {
+        return $this->toServer($this->send('GET', "/droplets/{$providerId}")['droplet'] ?? []);
+    }
+
+    public function deleteServer(string $providerId): void
+    {
+        $this->send('DELETE', "/droplets/{$providerId}");
+    }
+
+    public function powerOn(string $providerId): void
+    {
+        $this->action($providerId, ['type' => 'power_on']);
+    }
+
+    public function powerOff(string $providerId): void
+    {
+        $this->action($providerId, ['type' => 'power_off']);
+    }
+
+    public function reboot(string $providerId): void
+    {
+        $this->action($providerId, ['type' => 'reboot']);
+    }
+
+    public function resize(string $providerId, string $size): void
+    {
+        $this->action($providerId, ['type' => 'resize', 'size' => $size, 'disk' => false]);
+    }
+
+    public function getMetrics(string $providerId): ProviderMetrics
+    {
+        // Metrics come from the Upentra agent; the provider's monitoring API is not used.
+        return new ProviderMetrics;
+    }
+
+    public function listRegions(): Collection
+    {
+        /** @var list<array{slug: string, name: string, available: bool}> $regions */
+        $regions = $this->send('GET', '/regions', ['per_page' => 200])['regions'] ?? [];
+
+        return collect($regions)->map(fn (array $r) => new ProviderRegion($r['slug'], $r['name'], (bool) $r['available']))->values();
+    }
+
+    public function listSizes(): Collection
+    {
+        /** @var list<array<string, mixed>> $sizes */
+        $sizes = $this->send('GET', '/sizes', ['per_page' => 200])['sizes'] ?? [];
+
+        return collect($sizes)->map(fn (array $s) => new ProviderSize(
+            slug: (string) $s['slug'],
+            name: sprintf('%d vCPU · %s GB', $s['vcpus'], rtrim(rtrim(number_format(((int) $s['memory']) / 1024, 1), '0'), '.')),
+            cpus: (int) $s['vcpus'],
+            memoryMb: (int) $s['memory'],
+            diskGb: (int) $s['disk'],
+            priceHourly: self::decimal($s['price_hourly'], 5),
+            priceMonthly: self::decimal($s['price_monthly'], 2),
+            currency: 'USD',
+            regions: array_values(array_map('strval', (array) $s['regions'])),
+            available: (bool) ($s['available'] ?? true),
+        ))->values();
+    }
+
+    public function uploadSshKey(string $name, string $publicKey): string
+    {
+        $json = $this->send('POST', '/account/keys', ['name' => $name, 'public_key' => $publicKey]);
+
+        return (string) ($json['ssh_key']['id'] ?? '');
+    }
+
+    public function validateCredentials(): bool
+    {
+        return $this->http()->get('/account')->successful();
+    }
+
+    protected function retryAfter(Response $response): int
+    {
+        $reset = $response->header('ratelimit-reset');
+
+        return is_numeric($reset) ? max(1, (int) $reset - now()->getTimestamp()) : parent::retryAfter($response);
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    private function action(string $providerId, array $body): void
+    {
+        $this->send('POST', "/droplets/{$providerId}/actions", $body);
+    }
+
+    /**
+     * @param  array<string, mixed>  $droplet
+     */
+    private function toServer(array $droplet): ProviderServer
+    {
+        /** @var array{v4?: list<array{ip_address: string, type: string}>, v6?: list<array{ip_address: string, type: string}>} $networks */
+        $networks = $droplet['networks'] ?? [];
+        $publicV4 = collect($networks['v4'] ?? [])->firstWhere('type', 'public');
+        $publicV6 = collect($networks['v6'] ?? [])->firstWhere('type', 'public');
+
+        return new ProviderServer(
+            id: (string) ($droplet['id'] ?? ''),
+            status: match ($droplet['status'] ?? null) {
+                'new' => ProviderServerStatus::Provisioning,
+                'active' => ProviderServerStatus::Active,
+                'off' => ProviderServerStatus::Off,
+                default => ProviderServerStatus::Unknown,
+            },
+            ipv4: is_array($publicV4) ? (string) $publicV4['ip_address'] : null,
+            ipv6: is_array($publicV6) ? (string) $publicV6['ip_address'] : null,
+        );
+    }
+}
