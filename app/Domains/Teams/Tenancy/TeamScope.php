@@ -21,10 +21,18 @@ final class TeamScope implements Scope
      */
     public function apply(Builder $builder, Model $model): void
     {
-        $teamId = app(CurrentTeam::class)->id();
+        $currentTeam = app(CurrentTeam::class);
 
-        if ($teamId !== null) {
-            $builder->where($model->qualifyColumn('team_id'), $teamId);
+        if ($currentTeam->isBypassed()) {
+            return;
         }
+
+        // Fail closed: with no team resolved (guest, job, console) nothing is visible
+        // unless the caller explicitly bypasses scoping.
+        $teamId = $currentTeam->id();
+
+        $teamId === null
+            ? $builder->whereRaw('1 = 0')
+            : $builder->where($model->qualifyColumn('team_id'), $teamId);
     }
 }

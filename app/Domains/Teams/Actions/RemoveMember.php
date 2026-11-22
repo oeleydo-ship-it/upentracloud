@@ -28,6 +28,9 @@ final class RemoveMember
     public function handle(Team $team, User $member): void
     {
         DB::transaction(function () use ($team, $member): void {
+            // Serialise ownership changes per team: concurrent demotions must not both see 2 owners.
+            Team::query()->whereKey($team->id)->lockForUpdate()->first();
+
             if ($member->roleOn($team) === TeamRole::Owner && $this->teams->ownersOf($team)->count() <= 1) {
                 throw new LastOwnerException;
             }

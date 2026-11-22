@@ -27,6 +27,9 @@ final class ChangeMemberRole
     public function handle(Team $team, User $member, TeamRole $role): void
     {
         DB::transaction(function () use ($team, $member, $role): void {
+            // Serialise ownership changes per team: concurrent demotions must not both see 2 owners.
+            Team::query()->whereKey($team->id)->lockForUpdate()->first();
+
             $previous = $member->roleOn($team);
             $isDemotingOwner = $previous === TeamRole::Owner && $role !== TeamRole::Owner;
 

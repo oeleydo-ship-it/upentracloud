@@ -31,6 +31,11 @@ final class CurrentTeam
         return $this->bypassed ? null : $this->team?->id;
     }
 
+    public function isBypassed(): bool
+    {
+        return $this->bypassed;
+    }
+
     /**
      * Run a callback with team scoping switched off (admin tools, jobs, seeding).
      *

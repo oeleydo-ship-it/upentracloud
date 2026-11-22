@@ -13,9 +13,11 @@ type Invitation = {
 export default function AcceptInvitation({
     invitation,
     token,
+    problem,
 }: {
     invitation: Invitation;
     token: string;
+    problem: string | null;
 }) {
     return (
         <>
@@ -25,10 +27,9 @@ export default function AcceptInvitation({
                     <h1 className="text-xl font-semibold tracking-tight">
                         Join {invitation.teamName}
                     </h1>
-                    {invitation.expired ? (
-                        <p className="text-muted-foreground">
-                            This invitation has expired. Ask a team admin to
-                            send a new one.
+                    {problem ? (
+                        <p role="alert" className="text-muted-foreground">
+                            {problem}
                         </p>
                     ) : (
                         <>

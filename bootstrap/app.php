@@ -31,6 +31,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias(['super-admin' => EnsureSuperAdmin::class]);
 
+        $middleware->api(append: [ResolveCurrentTeam::class]);
+
         $middleware->web(append: [
             ResolveCurrentTeam::class,
             HandleAppearance::class,

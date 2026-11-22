@@ -2,12 +2,16 @@
 
 declare(strict_types=1);
 
+use App\Domains\Teams\Actions\AcceptInvitation;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Domains\Teams\Mail\TeamInvitationMail;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Models\TeamInvitation;
 use App\Models\User;
+use Illuminate\Mail\MailManager;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 /** @return array{0: Team, 1: User} */
@@ -99,9 +103,11 @@ it('rejects acceptance by a different signed-in email', function () {
     $invitation = TeamInvitation::query()->firstOrFail();
     $other = User::factory()->withPersonalTeam()->create(['email' => 'y@example.com']);
 
-    $this->actingAs($other)->post("/invitations/{$invitation->ulid}/accept", ['token' => $token])
-        ->assertForbidden()
-        ->assertSee('This invitation was sent to x@example.com. Sign in with that email to accept it.');
+    $this->actingAs($other)
+        ->withHeaders(['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest'])
+        ->post("/invitations/{$invitation->ulid}/accept", ['token' => $token])
+        ->assertRedirect()
+        ->assertSessionHasErrors(['token' => 'This invitation was sent to x@example.com. Sign in with that email to accept it.']);
 
     expect($other->roleOn($team))->toBeNull();
 });
@@ -113,7 +119,7 @@ it('rejects a wrong token', function () {
     $invitee = User::factory()->withPersonalTeam()->create(['email' => 'x@example.com']);
 
     $this->actingAs($invitee)->post("/invitations/{$invitation->ulid}/accept", ['token' => str_repeat('a', 40)])
-        ->assertForbidden();
+        ->assertSessionHasErrors(['token' => 'This invitation link is not valid. Ask a team admin to send a new one.']);
 });
 
 it('rejects expired invitations', function () {
@@ -125,7 +131,9 @@ it('rejects expired invitations', function () {
     $this->travel(8)->days();
 
     $this->actingAs($invitee)->post("/invitations/{$invitation->ulid}/accept", ['token' => $token])
-        ->assertStatus(410);
+        ->assertSessionHasErrors(['token' => 'This invitation has expired. Ask a team admin to send a new one.']);
+
+    expect($invitee->roleOn($team))->toBeNull();
 });
 
 it('lets an admin cancel a pending invitation', function () {
@@ -147,4 +155,77 @@ it('renders the invitation email with a link to accept', function () {
 
     expect($html)->toContain('Accept invitation')
         ->toContain(route('invitations.show', ['invitation' => $invitation->ulid, 'token' => $token], false));
+});
+
+it('warns on the invitation page when the signed-in email does not match', function () {
+    [$team, $admin] = teamWithAdmin();
+    $token = inviteViaHttp($this, $team, $admin, 'x@example.com');
+    $invitation = TeamInvitation::query()->firstOrFail();
+    $other = User::factory()->withPersonalTeam()->create(['email' => 'y@example.com']);
+
+    $this->actingAs($other)->get("/invitations/{$invitation->ulid}?token={$token}")
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('teams/accept-invitation')
+            ->where('problem', 'This invitation was sent to x@example.com. Sign in with that email to accept it.'));
+});
+
+it('locks the invitation while accepting so a double click cannot fail', function () {
+    [$team, $admin] = teamWithAdmin();
+    $token = inviteViaHttp($this, $team, $admin, 'dev@example.com');
+    $invitation = TeamInvitation::query()->firstOrFail();
+    $dev = User::factory()->withPersonalTeam()->create(['email' => 'dev@example.com']);
+
+    $locked = [];
+    DB::listen(function ($query) use (&$locked) {
+        $sql = strtolower($query->sql);
+        if (str_contains($sql, 'from `team_invitations`') && str_contains($sql, 'for update')) {
+            $locked[] = $sql;
+        }
+    });
+
+    app(AcceptInvitation::class)->handle($invitation, $dev, $token);
+
+    expect($locked)->not->toBeEmpty();
+});
+
+it('skips a queued invitation email whose token was replaced by a re-invite', function () {
+    [$team] = teamWithAdmin();
+    $invitation = TeamInvitation::query()->create([
+        'team_id' => $team->id,
+        'email' => 'x@example.com',
+        'role' => TeamRole::Developer,
+        'token_hash' => TeamInvitation::hashToken('first'),
+        'expires_at' => now()->addDays(7),
+    ]);
+    $stale = (new TeamInvitationMail($invitation, 'first'))->to('x@example.com');
+    // A re-invite rotates the token; the queued job re-loads the invitation with the new hash.
+    $invitation->forceFill(['token_hash' => TeamInvitation::hashToken('second')])->save();
+    $fresh = (new TeamInvitationMail($invitation->fresh(), 'second'))->to('x@example.com');
+
+    // A real mail manager on the array transport (Mail::fake() in beforeEach would only record a queue push).
+    config(['mail.default' => 'array']);
+    $manager = new MailManager(app());
+
+    $stale->send($manager);
+    $fresh->send($manager);
+
+    $sent = $manager->mailer('array')->getSymfonyTransport()->messages();
+    expect($sent)->toHaveCount(1)
+        ->and($sent->first()->toString())->toContain('token=3Dsecond');
+});
+
+it('drops a queued invitation email when the invitation was cancelled', function () {
+    expect((new ReflectionClass(TeamInvitationMail::class))->getProperty('deleteWhenMissingModels')->getDefaultValue())
+        ->toBeTrue();
+});
+
+it('rate limits invitations so the platform cannot be used to mass-mail', function () {
+    [$team, $admin] = teamWithAdmin();
+
+    foreach (range(1, 20) as $i) {
+        $this->actingAs($admin)->post("/teams/{$team->ulid}/invitations", ['email' => "p{$i}@example.com", 'role' => 'viewer']);
+    }
+
+    $this->actingAs($admin)->post("/teams/{$team->ulid}/invitations", ['email' => 'p21@example.com', 'role' => 'viewer'])
+        ->assertStatus(429);
 });

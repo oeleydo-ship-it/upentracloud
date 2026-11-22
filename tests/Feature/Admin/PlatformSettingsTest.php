@@ -79,3 +79,12 @@ it('fails clearly for an unknown email', function () {
         ->expectsOutputToContain('No user with email ghost@example.com.')
         ->assertFailed();
 });
+
+it('writes the new value through to the cache so a racing reader cannot re-cache the old one', function () {
+    config(['cache.default' => 'array']);
+    $admin = User::factory()->withPersonalTeam()->superAdmin()->create();
+
+    app(PlatformSettings::class)->set(PlatformSettingKey::ByoServersEnabled, false, $admin);
+
+    expect(Cache::get(PlatformSettings::cacheKey(PlatformSettingKey::ByoServersEnabled)))->toBe(['value' => false]);
+});

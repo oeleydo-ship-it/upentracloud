@@ -19,7 +19,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('teams/{team}')->name('teams.')->group(function () {
         Route::get('settings', [TeamController::class, 'show'])->name('show');
         Route::delete('/', [TeamController::class, 'destroy'])->name('destroy');
-        Route::post('invitations', [TeamInvitationController::class, 'store'])->name('invitations.store');
+        Route::post('invitations', [TeamInvitationController::class, 'store'])
+            ->middleware('throttle:20,1')
+            ->name('invitations.store');
         Route::delete('invitations/{invitation}', [TeamInvitationController::class, 'destroy'])->name('invitations.destroy');
         Route::put('members/{member}', [TeamMemberController::class, 'update'])->name('members.update');
         Route::delete('members/{member}', [TeamMemberController::class, 'destroy'])->name('members.destroy');

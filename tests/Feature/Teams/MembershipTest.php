@@ -106,3 +106,14 @@ it('cannot leave your own personal team', function () {
 
     expect($user->roleOn($personal))->toBe(TeamRole::Owner);
 });
+
+it("does not let a co-owner change the role of a personal team's owner", function () {
+    $alice = User::factory()->withPersonalTeam()->create();
+    $personal = $alice->personalTeam();
+    $bob = addMember($personal, TeamRole::Owner);
+
+    $this->actingAs($bob)->put("/teams/{$personal->ulid}/members/{$alice->ulid}", ['role' => 'viewer'])
+        ->assertForbidden();
+
+    expect($alice->roleOn($personal))->toBe(TeamRole::Owner);
+});

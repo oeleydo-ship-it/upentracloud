@@ -15,9 +15,14 @@ use Inertia\Response;
 
 class AcceptInvitationController extends Controller
 {
-    public function show(Request $request, TeamInvitation $invitation): Response
+    public function show(Request $request, TeamInvitation $invitation, AcceptInvitation $acceptInvitation): Response
     {
+        /** @var User $user */
+        $user = $request->user();
+        $token = $request->string('token')->toString();
+
         return Inertia::render('teams/accept-invitation', [
+            'problem' => $acceptInvitation->problemFor($invitation, $user, $token),
             'invitation' => [
                 'ulid' => $invitation->ulid,
                 'teamName' => $invitation->team->name,
@@ -25,7 +30,7 @@ class AcceptInvitationController extends Controller
                 'email' => $invitation->email,
                 'expired' => $invitation->isExpired(),
             ],
-            'token' => $request->string('token')->toString(),
+            'token' => $token,
         ]);
     }
 

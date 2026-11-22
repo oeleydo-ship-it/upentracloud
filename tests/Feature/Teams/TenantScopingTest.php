@@ -7,6 +7,7 @@ use App\Domains\Teams\Tenancy\CurrentTeam;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia;
+use Laravel\Sanctum\Sanctum;
 use Tests\Support\Widget;
 
 beforeEach(function () {
@@ -93,4 +94,26 @@ it('shares the current team and team list with every page', function () {
         ->where('currentTeam.ulid', $user->personalTeam()->ulid)
         ->has('teams', 2)
         ->where('teams.1.name', 'Acme'));
+});
+
+it('returns no tenant rows when no team is set (fails closed)', function () {
+    $alice = User::factory()->withPersonalTeam()->create();
+    widgetFor($alice, 'alice-widget');
+    app(CurrentTeam::class)->set(null);
+
+    expect(Widget::query()->count())->toBe(0)
+        ->and(app(CurrentTeam::class)->bypass(fn () => Widget::query()->count()))->toBe(1)
+        ->and(Widget::withoutTeamScope()->count())->toBe(1);
+});
+
+it('scopes API requests authenticated with a token to the user\'s current team', function () {
+    Route::middleware(['api', 'auth:sanctum'])->get('/api/test/widgets', fn () => Widget::query()->pluck('name'));
+    $alice = User::factory()->withPersonalTeam()->create();
+    $bob = User::factory()->withPersonalTeam()->create();
+    widgetFor($alice, 'alice-widget');
+    widgetFor($bob, 'bob-widget');
+
+    Sanctum::actingAs($alice, ['read']);
+
+    $this->getJson('/api/test/widgets')->assertExactJson(['alice-widget']);
 });

@@ -40,6 +40,10 @@ final class TeamPolicy
             return $check;
         }
 
+        if ($team->personal_team && $member->id === $team->owner_id) {
+            return Response::deny('The owner of a personal team always stays its owner.');
+        }
+
         $touchesOwner = $member->roleOn($team) === TeamRole::Owner || $newRole === TeamRole::Owner;
 
         return $touchesOwner && $user->roleOn($team) !== TeamRole::Owner ? Response::deny() : Response::allow();

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * Platform-wide settings controlled by super admins. Values are cached forever
- * and the cache entry is forgotten on every write, so a change applies on the next request.
+ * and written through on every change, so a change applies on the next request.
  */
 final class PlatformSettings
 {
@@ -39,7 +39,9 @@ final class PlatformSettings
             ['value' => $value, 'updated_by' => $by->id],
         );
 
-        Cache::forget(self::cacheKey($key));
+        // Write-through (not forget): a reader that loaded the old row before this write
+        // can't then re-cache the stale value forever.
+        Cache::forever(self::cacheKey($key), ['value' => $value]);
 
         if ($before !== $value) {
             $this->audit->record('platform.setting_changed', null, [$key->value => [$before, $value]]);
