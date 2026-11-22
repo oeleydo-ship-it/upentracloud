@@ -1,0 +1,28 @@
+name: Appsmith
+slug: appsmith
+icon: layout-dashboard
+category: dev_tools
+description: Build internal tools and admin panels on top of your data. Create your account on first visit.
+version: "1.50"
+web_port: 80
+min_ram_mb: 4096
+ready_path: /api/v1/health
+ready_timeout: 600
+environment_variables:
+  - { key: ENCRYPTION_PASSWORD, label: Encryption password, default: null, required: true, generate: secret }
+  - { key: ENCRYPTION_SALT, label: Encryption salt, default: null, required: true, generate: secret }
+compose: |
+  services:
+    appsmith:
+      image: appsmith/appsmith-ce:v1.50
+      restart: unless-stopped
+      ports:
+        - "127.0.0.1:{{UPENTRA_PORT}}:80"
+      environment:
+        APPSMITH_ENCRYPTION_PASSWORD: "{{ENCRYPTION_PASSWORD}}"
+        APPSMITH_ENCRYPTION_SALT: "{{ENCRYPTION_SALT}}"
+        APPSMITH_CUSTOM_DOMAIN: "{{UPENTRA_DOMAIN}}"
+      volumes:
+        - stacks:/appsmith-stacks
+  volumes:
+    stacks:

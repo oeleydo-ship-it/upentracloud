@@ -1,0 +1,67 @@
+name: Mautic
+slug: mautic
+icon: megaphone
+category: crm
+description: Marketing automation for email campaigns, contacts and landing pages. Finish the setup in your browser.
+version: "5.2.1"
+web_port: 80
+min_ram_mb: 1024
+ready_path: /
+ready_timeout: 300
+environment_variables:
+  - { key: DB_PASSWORD, label: Database password, default: null, required: true, generate: password }
+compose: |
+  x-mautic: &mautic
+    image: mautic/mautic:5.2.1-apache
+    restart: unless-stopped
+    environment: &mautic-env
+      MAUTIC_DB_HOST: db
+      MAUTIC_DB_PORT: "3306"
+      MAUTIC_DB_NAME: mautic
+      MAUTIC_DB_USER: mautic
+      MAUTIC_DB_PASSWORD: "{{DB_PASSWORD}}"
+      MAUTIC_TRUSTED_PROXIES: '["0.0.0.0/0"]'
+      DOCKER_MAUTIC_ROLE: mautic_web
+    volumes:
+      - config:/var/www/html/config
+      - logs:/var/www/html/var/logs
+      - media-files:/var/www/html/docroot/media/files
+      - media-images:/var/www/html/docroot/media/images
+    depends_on:
+      db:
+        condition: service_healthy
+  services:
+    web:
+      <<: *mautic
+      ports:
+        - "127.0.0.1:{{UPENTRA_PORT}}:80"
+    cron:
+      <<: *mautic
+      environment:
+        <<: *mautic-env
+        DOCKER_MAUTIC_ROLE: mautic_cron
+    worker:
+      <<: *mautic
+      environment:
+        <<: *mautic-env
+        DOCKER_MAUTIC_ROLE: mautic_worker
+    db:
+      image: mysql:8.0.40
+      restart: unless-stopped
+      environment:
+        MYSQL_DATABASE: mautic
+        MYSQL_USER: mautic
+        MYSQL_PASSWORD: "{{DB_PASSWORD}}"
+        MYSQL_RANDOM_ROOT_PASSWORD: "1"
+      healthcheck:
+        test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+        interval: 10s
+        retries: 12
+      volumes:
+        - db:/var/lib/mysql
+  volumes:
+    config:
+    logs:
+    media-files:
+    media-images:
+    db:

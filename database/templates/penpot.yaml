@@ -1,0 +1,76 @@
+name: Penpot
+slug: penpot
+icon: pen-tool
+category: dev_tools
+description: Open-source design and prototyping for teams. Register your account on first visit.
+version: "2.4.3"
+web_port: 8080
+min_ram_mb: 2048
+ready_path: /
+ready_timeout: 420
+environment_variables:
+  - { key: DB_PASSWORD, label: Database password, default: null, required: true, generate: password }
+  - { key: SECRET_KEY, label: Session secret, default: null, required: true, generate: secret }
+compose: |
+  x-penpot-flags: &penpot-flags
+    PENPOT_FLAGS: disable-email-verification enable-login-with-password enable-registration disable-onboarding-questions
+  services:
+    frontend:
+      image: penpotapp/frontend:2.4.3
+      restart: unless-stopped
+      depends_on:
+        - backend
+        - exporter
+      ports:
+        - "127.0.0.1:{{UPENTRA_PORT}}:8080"
+      environment:
+        <<: *penpot-flags
+      volumes:
+        - assets:/opt/data/assets
+    backend:
+      image: penpotapp/backend:2.4.3
+      restart: unless-stopped
+      depends_on:
+        db:
+          condition: service_healthy
+        redis:
+          condition: service_started
+      environment:
+        <<: *penpot-flags
+        PENPOT_PUBLIC_URI: "{{UPENTRA_URL}}"
+        PENPOT_SECRET_KEY: "{{SECRET_KEY}}"
+        PENPOT_DATABASE_URI: postgresql://db/penpot
+        PENPOT_DATABASE_USERNAME: penpot
+        PENPOT_DATABASE_PASSWORD: "{{DB_PASSWORD}}"
+        PENPOT_REDIS_URI: redis://redis/0
+        PENPOT_ASSETS_STORAGE_BACKEND: assets-fs
+        PENPOT_STORAGE_ASSETS_FS_DIRECTORY: /opt/data/assets
+        PENPOT_TELEMETRY_ENABLED: "false"
+      volumes:
+        - assets:/opt/data/assets
+    exporter:
+      image: penpotapp/exporter:2.4.3
+      restart: unless-stopped
+      environment:
+        PENPOT_PUBLIC_URI: http://frontend:8080
+        PENPOT_REDIS_URI: redis://redis/0
+    db:
+      image: postgres:16.6-alpine
+      restart: unless-stopped
+      environment:
+        POSTGRES_DB: penpot
+        POSTGRES_USER: penpot
+        POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        POSTGRES_INITDB_ARGS: --data-checksums
+      healthcheck:
+        test: ["CMD-SHELL", "pg_isready -U penpot"]
+        interval: 10s
+        retries: 12
+      volumes:
+        - db:/var/lib/postgresql/data
+    redis:
+      image: redis:7.4.1-alpine
+      restart: unless-stopped
+  volumes:
+    assets:
+    db:

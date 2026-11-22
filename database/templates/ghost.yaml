@@ -1,0 +1,49 @@
+name: Ghost
+slug: ghost
+icon: ghost
+category: cms
+description: A publishing platform for blogs and newsletters. Create your admin account at /ghost on the app's address.
+version: "5.105.0"
+web_port: 2368
+min_ram_mb: 1024
+ready_path: /
+ready_timeout: 300
+environment_variables:
+  - { key: DB_PASSWORD, label: Database password, default: null, required: true, generate: password }
+compose: |
+  services:
+    ghost:
+      image: ghost:5.105.0-alpine
+      restart: unless-stopped
+      depends_on:
+        db:
+          condition: service_healthy
+      ports:
+        - "127.0.0.1:{{UPENTRA_PORT}}:2368"
+      environment:
+        url: "{{UPENTRA_URL}}"
+        NODE_ENV: production
+        database__client: mysql
+        database__connection__host: db
+        database__connection__user: ghost
+        database__connection__password: "{{DB_PASSWORD}}"
+        database__connection__database: ghost
+      volumes:
+        - content:/var/lib/ghost/content
+    db:
+      image: mysql:8.0.40
+      restart: unless-stopped
+      environment:
+        MYSQL_DATABASE: ghost
+        MYSQL_USER: ghost
+        MYSQL_PASSWORD: "{{DB_PASSWORD}}"
+        MYSQL_RANDOM_ROOT_PASSWORD: "1"
+      healthcheck:
+        test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+        interval: 10s
+        retries: 12
+      volumes:
+        - db:/var/lib/mysql
+  volumes:
+    content:
+    db:
