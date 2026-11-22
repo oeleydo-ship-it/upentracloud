@@ -27,11 +27,13 @@ final class SiteConfig
         /** @var list<string> $domains */
         $domains = array_values($app->domains()->whereNotNull('verified_at')->orderBy('id')->pluck('hostname')->all());
         $names = [self::internalHostname($app), ...$domains];
+        /** @var list<string> $certificates */
+        $certificates = array_values($app->domains()->whereNotNull('verified_at')->where('certificate_status', 'issued')->pluck('hostname')->all());
 
         return NginxSite::render(match (true) {
-            $type->isProxied() => ['slug' => $app->slug, 'mode' => 'proxy', 'serverNames' => $names],
-            $type === AppType::Laravel => ['slug' => $app->slug, 'mode' => 'php', 'serverNames' => $names, 'webDirectory' => $app->web_directory ?? 'public'],
-            default => ['slug' => $app->slug, 'mode' => 'static', 'serverNames' => $names, 'webDirectory' => $this->webDirectory($app, $type, $package), 'spa' => $type === AppType::React],
+            $type->isProxied() => ['slug' => $app->slug, 'mode' => 'proxy', 'serverNames' => $names, 'certificates' => $certificates],
+            $type === AppType::Laravel => ['slug' => $app->slug, 'mode' => 'php', 'serverNames' => $names, 'webDirectory' => $app->web_directory ?? 'public', 'certificates' => $certificates],
+            default => ['slug' => $app->slug, 'mode' => 'static', 'serverNames' => $names, 'webDirectory' => $this->webDirectory($app, $type, $package), 'spa' => $type === AppType::React, 'certificates' => $certificates],
         });
     }
 

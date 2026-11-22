@@ -23,42 +23,52 @@ final class NginxSite
     private const WEB_DIRECTORY = '/^(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9._\/-]{0,99}$/';
 
     /**
-     * @param  array{slug: string, mode: 'php'|'static'|'proxy', serverNames: list<string>, webDirectory?: string|null, spa?: bool, certificate?: array{fullchain: string, key: string}|null}  $site
+     * Hostnames listed in `certificates` (each must also be a server name) get their own
+     * HTTPS server with the Let's Encrypt certificate stored under that hostname, and
+     * their plain-HTTP requests are redirected. The others are served over HTTP.
+     *
+     * @param  array{slug: string, mode: 'php'|'static'|'proxy', serverNames: list<string>, webDirectory?: string|null, spa?: bool, certificates?: list<string>}  $site
      */
     public static function render(array $site): string
     {
         $slug = self::check($site['slug'], self::SLUG, 'app slug');
-        $names = array_map(fn (string $name) => self::check(strtolower($name), self::HOSTNAME, 'hostname'), $site['serverNames']);
+        $names = array_values(array_unique(array_map(fn (string $name) => self::check(strtolower($name), self::HOSTNAME, 'hostname'), $site['serverNames'])));
+        $secure = array_values(array_intersect($names, array_map(strtolower(...), $site['certificates'] ?? [])));
+        $plain = array_values(array_diff($names, $secure));
 
         if ($names === []) {
             throw new InvalidArgumentException('An nginx site needs at least one hostname.');
         }
 
-        $serverName = implode(' ', $names);
         $current = "/home/upentra/apps/{$slug}/current";
         $body = match ($site['mode']) {
             'php' => self::php($current.'/'.self::check(trim($site['webDirectory'] ?? 'public', '/'), self::WEB_DIRECTORY, 'web directory')),
             'static' => self::static($current.'/'.self::check(trim($site['webDirectory'] ?? '.', '/') ?: '.', self::WEB_DIRECTORY, 'web directory'), (bool) ($site['spa'] ?? false)),
             'proxy' => self::proxy($slug),
         };
-        $upstream = $site['mode'] === 'proxy'
-            ? "upstream upentra_{$slug} {\n    include /etc/nginx/upentra/{$slug}.upstream;\n    keepalive 16;\n}\n\n"
-            : '';
         $acme = "    location ^~ /.well-known/acme-challenge/ {\n        root /var/www/letsencrypt;\n        default_type text/plain;\n    }\n";
-        $common = "    server_name {$serverName};\n    client_max_body_size 64m;\n    access_log /var/log/nginx/upentra-{$slug}.access.log;\n    error_log /var/log/nginx/upentra-{$slug}.error.log;\n\n{$acme}";
+        $logs = "    client_max_body_size 64m;\n    access_log /var/log/nginx/upentra-{$slug}.access.log;\n    error_log /var/log/nginx/upentra-{$slug}.error.log;\n";
 
-        $certificate = $site['certificate'] ?? null;
+        $config = "# Managed by Upentra. Changes are overwritten on the next deploy.\n";
 
-        if ($certificate === null) {
-            return "# Managed by Upentra. Changes are overwritten on the next deploy.\n{$upstream}server {\n    listen 80;\n    listen [::]:80;\n{$common}\n{$body}}\n";
+        if ($site['mode'] === 'proxy') {
+            $config .= "upstream upentra_{$slug} {\n    include /etc/nginx/upentra/{$slug}.upstream;\n    keepalive 16;\n}\n\n";
         }
 
-        $fullchain = self::check($certificate['fullchain'], '/^\/etc\/letsencrypt\/live\/[a-z0-9.-]+\/fullchain\.pem$/', 'certificate path');
-        $key = self::check($certificate['key'], '/^\/etc\/letsencrypt\/live\/[a-z0-9.-]+\/privkey\.pem$/', 'certificate key path');
+        if ($plain !== []) {
+            $config .= "server {\n    listen 80;\n    listen [::]:80;\n    server_name ".implode(' ', $plain).";\n{$logs}\n{$acme}\n{$body}}\n";
+        }
 
-        return "# Managed by Upentra. Changes are overwritten on the next deploy.\n{$upstream}"
-            ."server {\n    listen 80;\n    listen [::]:80;\n    server_name {$serverName};\n\n{$acme}\n    location / {\n        return 301 https://\$host\$request_uri;\n    }\n}\n\n"
-            ."server {\n    listen 443 ssl;\n    listen [::]:443 ssl;\n    http2 on;\n    ssl_certificate {$fullchain};\n    ssl_certificate_key {$key};\n{$common}\n{$body}}\n";
+        if ($secure !== []) {
+            $config .= "\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name ".implode(' ', $secure).";\n\n{$acme}\n    location / {\n        return 301 https://\$host\$request_uri;\n    }\n}\n";
+        }
+
+        foreach ($secure as $host) {
+            $config .= "\nserver {\n    listen 443 ssl;\n    listen [::]:443 ssl;\n    http2 on;\n    server_name {$host};\n"
+                ."    ssl_certificate /etc/letsencrypt/live/{$host}/fullchain.pem;\n    ssl_certificate_key /etc/letsencrypt/live/{$host}/privkey.pem;\n{$logs}\n{$acme}\n{$body}}\n";
+        }
+
+        return $config;
     }
 
     private static function php(string $root): string

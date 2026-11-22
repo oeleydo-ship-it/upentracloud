@@ -29,3 +29,8 @@ Schedule::call(fn () => (new PruneMetrics)->handle())
     ->dailyAt('04:00')
     ->name('Prune old metrics')
     ->onOneServer();
+
+Schedule::command('certificates:check')
+    ->dailyAt('05:00')
+    ->name('Record certificate expiry dates')
+    ->onOneServer();

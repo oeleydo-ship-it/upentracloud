@@ -15,6 +15,7 @@ use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineFactory;
 use App\Domains\Deployments\Pipeline\StageRunner;
 use App\Domains\Deployments\Services\ReleaseHistory;
+use App\Domains\Domains\Jobs\IssueCertificate;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Events\LiveUpdate;
 use App\Domains\Ssh\Contracts\SshService;
@@ -106,6 +107,11 @@ final class RunDeployment implements ShouldQueue
 
         LiveUpdate::send(new DeploymentStatusChanged($app->ulid, $deployment->ulid, DeploymentStatus::Completed->value));
         $this->cleanup($context);
+
+        // The site is live now, so verified domains without a certificate can get one.
+        foreach ($app->domains()->whereNotNull('verified_at')->where('certificate_status', 'none')->pluck('id') as $domainId) {
+            IssueCertificate::dispatch((int) $domainId);
+        }
     }
 
     /** Upload the .env and deploy key as root-only files, then install them for upentra. */
