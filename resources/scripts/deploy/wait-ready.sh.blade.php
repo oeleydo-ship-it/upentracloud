@@ -13,6 +13,6 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
 done
 echo "::http:: $code"
 cd @sh($release)
-docker compose -p @sh($slug) ps || true
-docker compose -p @sh($slug) logs --tail 100 --no-color || true
+docker compose -p @sh($project) ps || true
+docker compose -p @sh($project) logs --tail 100 --no-color || true
 exit 1

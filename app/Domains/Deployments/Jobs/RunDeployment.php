@@ -160,8 +160,8 @@ final class RunDeployment implements ShouldQueue
         $values = $app->production()->variables()->pluck('value', 'key')->all();
 
         foreach ($values as $key => $value) {
-            if (preg_match("/['\r\n]/", $value) === 1) {
-                throw new DeploymentFailed("{$key} can't contain quotes or line breaks. Change it in the Environment tab, then deploy again.");
+            if (! ComposeRenderer::writable($value)) {
+                throw new DeploymentFailed("{$key} can't contain quotes or line breaks, or end with a backslash. Change it in the Environment tab, then deploy again.");
             }
         }
 

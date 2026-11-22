@@ -84,7 +84,7 @@ it('rejects missing or unsafe input', function (array $values, string $message) 
     expect(Application::withoutTeamScope()->exists())->toBeFalse();
 })->with([
     'missing' => [[], 'Enter admin email.'],
-    'quote' => [['ADMIN_EMAIL' => "o'neil@example.com"], "Admin email can't contain quotes or line breaks."],
+    'quote' => [['ADMIN_EMAIL' => "o'neil@example.com"], "Admin email can't contain quotes or line breaks, or end with a backslash."],
 ]);
 
 it('only installs active templates on the team ready servers for members who manage apps', function () {

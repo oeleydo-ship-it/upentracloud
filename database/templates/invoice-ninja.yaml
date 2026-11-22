@@ -37,6 +37,8 @@ environment_variables:
           required: true,
           generate: password,
       }
+# The image runs php-fpm only (port 9000); nginx serves the shared public folder in front
+# of it, configured inline (upstream's laravel.conf and invoiceninja.conf).
 compose: |
     services:
       app:
@@ -45,8 +47,8 @@ compose: |
         depends_on:
           db:
             condition: service_healthy
-        ports:
-          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+          redis:
+            condition: service_started
         environment:
           APP_URL: "{{UPENTRA_URL}}"
           APP_KEY: "{{APP_KEY}}"
@@ -54,7 +56,15 @@ compose: |
           APP_DEBUG: "false"
           REQUIRE_HTTPS: "false"
           TRUSTED_PROXIES: "*"
+          IS_DOCKER: "true"
           PDF_GENERATOR: snappdf
+          FILESYSTEM_DISK: debian_docker
+          CACHE_DRIVER: redis
+          QUEUE_CONNECTION: redis
+          SESSION_DRIVER: redis
+          REDIS_HOST: redis
+          REDIS_PORT: "6379"
+          DB_CONNECTION: mysql
           DB_HOST: db
           DB_PORT: "3306"
           DB_DATABASE: ninja
@@ -62,9 +72,23 @@ compose: |
           DB_PASSWORD: "{{DB_PASSWORD}}"
           IN_USER_EMAIL: "{{ADMIN_EMAIL}}"
           IN_PASSWORD: "{{ADMIN_PASSWORD}}"
+          MAIL_MAILER: log
         volumes:
-          - storage:/var/www/html/storage
           - public:/var/www/html/public
+          - storage:/var/www/html/storage
+      nginx:
+        image: nginx:1.27.3-alpine
+        restart: unless-stopped
+        depends_on:
+          - app
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        configs:
+          - source: site
+            target: /etc/nginx/conf.d/default.conf
+        volumes:
+          - public:/var/www/html/public:ro
+          - storage:/var/www/html/storage:ro
       db:
         image: mysql:8.0.40
         restart: unless-stopped
@@ -79,7 +103,56 @@ compose: |
           retries: 12
         volumes:
           - db:/var/lib/mysql
+      redis:
+        image: redis:7.4.1-alpine
+        restart: unless-stopped
+        volumes:
+          - redis:/data
+    configs:
+      site:
+        content: |
+          client_max_body_size 10M;
+          client_body_buffer_size 10M;
+          server_tokens off;
+          fastcgi_buffers 32 16K;
+          gzip on;
+          gzip_comp_level 2;
+          gzip_min_length 1M;
+          gzip_proxied any;
+          gzip_types *;
+          types { text/javascript mjs; }
+
+          server {
+              listen 80 default_server;
+              server_name _;
+              root /var/www/html/public;
+              index index.php;
+              charset utf-8;
+
+              add_header X-Frame-Options "SAMEORIGIN";
+              add_header X-Content-Type-Options "nosniff";
+
+              location / {
+                  try_files $$uri $$uri/ /index.php?$$query_string;
+              }
+
+              location = /favicon.ico { access_log off; log_not_found off; }
+              location = /robots.txt { access_log off; log_not_found off; }
+
+              error_page 404 /index.php;
+
+              location ~ \.php$$ {
+                  fastcgi_pass app:9000;
+                  fastcgi_param SCRIPT_FILENAME $$realpath_root$$fastcgi_script_name;
+                  include fastcgi_params;
+              }
+
+              location ~ /\.(?!well-known).* {
+                  deny all;
+              }
+          }
     volumes:
-      storage:
       public:
+      storage:
       db:
+      redis:

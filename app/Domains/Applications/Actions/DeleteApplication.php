@@ -58,7 +58,7 @@ final class DeleteApplication
                 'slug' => $app->slug,
                 'appPath' => $app->path(),
                 'certificates' => $certificates,
-                'template' => $app->isTemplate(),
+                'project' => $app->isTemplate() ? $app->composeProject() : null,
             ]), timeout: 300);
         } catch (Throwable $e) {
             report($e);

@@ -27,19 +27,22 @@ compose: |
     x-penpot-flags: &penpot-flags
       PENPOT_FLAGS: disable-email-verification enable-login-with-password enable-registration disable-onboarding-questions
     services:
-      frontend:
+      penpot-frontend:
         image: penpotapp/frontend:2.4.3
         restart: unless-stopped
         depends_on:
-          - backend
-          - exporter
+          - penpot-backend
+          - penpot-exporter
         ports:
           - "127.0.0.1:{{UPENTRA_PORT}}:8080"
         environment:
           <<: *penpot-flags
+          # The frontend's nginx proxies to these; its defaults assume these service names.
+          PENPOT_BACKEND_URI: http://penpot-backend:6060
+          PENPOT_EXPORTER_URI: http://penpot-exporter:6061
         volumes:
           - assets:/opt/data/assets
-      backend:
+      penpot-backend:
         image: penpotapp/backend:2.4.3
         restart: unless-stopped
         depends_on:
@@ -60,11 +63,11 @@ compose: |
           PENPOT_TELEMETRY_ENABLED: "false"
         volumes:
           - assets:/opt/data/assets
-      exporter:
+      penpot-exporter:
         image: penpotapp/exporter:2.4.3
         restart: unless-stopped
         environment:
-          PENPOT_PUBLIC_URI: http://frontend:8080
+          PENPOT_PUBLIC_URI: http://penpot-frontend:8080
           PENPOT_REDIS_URI: redis://redis/0
       db:
         image: postgres:16.6-alpine

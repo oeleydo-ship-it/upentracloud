@@ -110,7 +110,7 @@ final class HealthCheckStage implements PipelineStage
             'url' => "http://127.0.0.1:{$app->port_blue}{$path}",
             'timeout' => $timeout,
             'release' => $context->releasePath,
-            'slug' => $app->slug,
+            'project' => $app->composeProject(),
         ], timeout: $timeout + 120);
 
         if (! $result->successful() || $result->timedOut) {

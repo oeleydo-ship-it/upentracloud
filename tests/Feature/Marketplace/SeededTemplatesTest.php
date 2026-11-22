@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domains\Marketplace\Models\Template;
 use App\Domains\Marketplace\Services\ComposeValidator;
 use Database\Seeders\TemplateSeeder;
+use Symfony\Component\Yaml\Yaml;
 
 beforeEach(fn () => $this->seed(TemplateSeeder::class));
 
@@ -52,4 +53,32 @@ it('is safe to run twice', function () {
     $this->seed(TemplateSeeder::class);
 
     expect(Template::query()->count())->toBe(16);
+});
+
+it('never overwrites templates an admin has changed or retired', function () {
+    Template::query()->where('slug', 'ghost')->update(['description' => 'Edited by an admin.', 'is_active' => false]);
+
+    $this->seed(TemplateSeeder::class);
+
+    $ghost = Template::query()->where('slug', 'ghost')->sole();
+    expect($ghost->description)->toBe('Edited by an admin.')->and($ghost->is_active)->toBeFalse();
+});
+
+it('points the Penpot frontend at its backend and exporter services', function () {
+    $compose = Yaml::parse(Template::query()->where('slug', 'penpot')->value('docker_template'));
+    $frontend = collect($compose['services'])->first(fn (array $s) => str_starts_with($s['image'], 'penpotapp/frontend'));
+    $services = array_keys($compose['services']);
+
+    expect($services)->toContain('penpot-backend')->toContain('penpot-exporter')
+        ->and($frontend['environment']['PENPOT_BACKEND_URI'])->toBe('http://penpot-backend:6060')
+        ->and($frontend['environment']['PENPOT_EXPORTER_URI'])->toBe('http://penpot-exporter:6061');
+});
+
+it('serves Invoice Ninja through its own nginx in front of php-fpm', function () {
+    $compose = Yaml::parse(Template::query()->where('slug', 'invoice-ninja')->value('docker_template'));
+
+    expect($compose['services']['nginx']['ports'])->toBe(['127.0.0.1:{{UPENTRA_PORT}}:80'])
+        ->and($compose['services']['app'])->not->toHaveKey('ports')
+        ->and($compose['configs']['site']['content'])->toContain('fastcgi_pass app:9000;')
+        ->and($compose['services'])->toHaveKey('redis');
 });

@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Domains\Marketplace\Models\Template;
+use App\Domains\Marketplace\Services\ComposeValidator;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Loads the marketplace templates in database/templates/*.yaml. Safe to re-run:
- * templates are matched by slug and updated in place.
+ * Adds the marketplace templates in database/templates/*.yaml that don't exist yet.
+ * Safe to re-run: existing templates (maybe edited or retired by an admin) are left
+ * alone, and every template must pass ComposeValidator.
  */
 class TemplateSeeder extends Seeder
 {
@@ -24,19 +26,31 @@ class TemplateSeeder extends Seeder
                 throw new RuntimeException("Template file {$file} is missing its slug or compose block.");
             }
 
-            Template::query()->updateOrCreate(['slug' => $data['slug']], [
+            // Only add missing templates: admins may have edited or retired the seeded ones.
+            if (Template::query()->where('slug', $data['slug'])->exists()) {
+                continue;
+            }
+
+            $variables = array_values(array_map(fn (array $v) => [
+                'key' => (string) $v['key'],
+                'label' => (string) $v['label'],
+                'default' => isset($v['default']) ? (string) $v['default'] : null,
+                'required' => (bool) ($v['required'] ?? false),
+                'generate' => (string) ($v['generate'] ?? 'none'),
+            ], $data['environment_variables'] ?? []));
+            $errors = app(ComposeValidator::class)->errors($data['compose'], $variables, (int) $data['web_port']);
+
+            if ($errors !== []) {
+                throw new RuntimeException("Template {$data['slug']} isn't safe to seed: ".implode(' ', $errors));
+            }
+
+            Template::query()->create(['slug' => $data['slug'],
                 'name' => $data['name'],
                 'icon' => $data['icon'] ?? null,
                 'category' => $data['category'],
                 'description' => $data['description'],
                 'docker_template' => $data['compose'],
-                'environment_variables' => array_map(fn (array $v) => [
-                    'key' => (string) $v['key'],
-                    'label' => (string) $v['label'],
-                    'default' => isset($v['default']) ? (string) $v['default'] : null,
-                    'required' => (bool) ($v['required'] ?? false),
-                    'generate' => (string) ($v['generate'] ?? 'none'),
-                ], $data['environment_variables'] ?? []),
+                'environment_variables' => $variables,
                 'web_port' => (int) $data['web_port'],
                 'min_ram_mb' => (int) $data['min_ram_mb'],
                 'version' => (string) $data['version'],

@@ -58,8 +58,8 @@ it('asks for required input and rejects unsafe input', function (array $input, s
     }
 })->with([
     'missing' => [[], 'values.ADMIN_EMAIL', 'Enter admin email.'],
-    'quote' => [['ADMIN_EMAIL' => "o'neil@example.com"], 'values.ADMIN_EMAIL', "Admin email can't contain quotes or line breaks."],
-    'newline' => [['ADMIN_EMAIL' => "a\nb"], 'values.ADMIN_EMAIL', "Admin email can't contain quotes or line breaks."],
+    'quote' => [['ADMIN_EMAIL' => "o'neil@example.com"], 'values.ADMIN_EMAIL', "Admin email can't contain quotes or line breaks, or end with a backslash."],
+    'newline' => [['ADMIN_EMAIL' => "a\nb"], 'values.ADMIN_EMAIL', "Admin email can't contain quotes or line breaks, or end with a backslash."],
     'too long' => [['ADMIN_EMAIL' => str_repeat('a', 501)], 'values.ADMIN_EMAIL', 'Admin email must be 500 characters or fewer.'],
 ]);
 
@@ -73,4 +73,16 @@ it('fills the reserved values from the app', function () {
         'UPENTRA_DOMAIN' => $domain->hostname,
         'UPENTRA_URL' => 'https://'.$domain->hostname,
     ]);
+});
+
+it('refuses a trailing backslash, which would swallow the closing quote', function () {
+    expect(fn () => (new ComposeRenderer)->envFile(['A' => 'abc\\']))->toThrow(InvalidArgumentException::class)
+        ->and((new ComposeRenderer)->envFile(['A' => 'a\\b']))->toBe("A='a\\b'\n");
+
+    try {
+        (new ComposeRenderer)->values(rendererTemplate(), ['ADMIN_EMAIL' => 'me@example.com\\']);
+        $this->fail('Expected a validation error.');
+    } catch (ValidationException $e) {
+        expect($e->errors()['values.ADMIN_EMAIL'][0])->toBe("Admin email can't contain quotes or line breaks, or end with a backslash.");
+    }
 });

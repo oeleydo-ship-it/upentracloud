@@ -623,6 +623,12 @@ function SettingsPanel({
                         {app.server.name} and deletes its deploy history. The
                         server stays.
                     </p>
+                    {app.template ? (
+                        <p className="font-medium text-halt">
+                            This permanently deletes the app's data: its
+                            databases and uploaded files. It can't be undone.
+                        </p>
+                    ) : null}
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();

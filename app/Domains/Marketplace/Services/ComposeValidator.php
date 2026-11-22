@@ -10,20 +10,23 @@ use Symfony\Component\Yaml\Yaml;
 
 /**
  * Checks a marketplace template is safe to run on a customer's server. Templates are
- * written by super admins, but they run as root-equivalent containers next to the
- * customer's other apps, so anything that reaches the host is refused: privileged
- * modes, host namespaces, host paths, extra published ports, unpinned images.
- * Every message is shown to the admin as-is.
+ * written by super admins, but they run next to the customer's other apps on a host
+ * Upentra manages, so the file is checked against allow-lists: only known-safe service
+ * settings, plain named volumes and networks, inline config files, pinned images and
+ * one published port on localhost. Settings Compose adds later are refused until they
+ * are reviewed and added here. Every message is shown to the admin as-is.
  */
 final class ComposeValidator
 {
-    /** Service keys that reach the host or pull in files from it. */
-    private const FORBIDDEN_SERVICE_KEYS = [
-        'privileged', 'network_mode', 'pid', 'ipc', 'cap_add', 'devices', 'security_opt',
-        'userns_mode', 'build', 'env_file', 'extends', 'volumes_from', 'cgroup_parent', 'sysctls',
+    /** Service settings that stay inside the container and its own project. */
+    private const ALLOWED_SERVICE_KEYS = [
+        'image', 'restart', 'command', 'entrypoint', 'environment', 'ports', 'volumes', 'depends_on',
+        'healthcheck', 'working_dir', 'user', 'labels', 'expose', 'networks', 'ulimits', 'stop_grace_period',
+        'stop_signal', 'tmpfs', 'shm_size', 'init', 'read_only', 'mem_limit', 'mem_reservation', 'cpus',
+        'hostname', 'extra_hosts', 'configs',
     ];
 
-    private const ALLOWED_TOP_LEVEL = ['services', 'volumes', 'networks'];
+    private const ALLOWED_TOP_LEVEL = ['services', 'volumes', 'networks', 'configs'];
 
     private const NAMED_VOLUME = '/^[A-Za-z0-9][A-Za-z0-9_.-]*$/';
 
@@ -57,6 +60,32 @@ final class ComposeValidator
             }
         }
 
+        foreach ((array) ($parsed['volumes'] ?? []) as $volume => $body) {
+            if (! self::plain($body)) {
+                $errors[] = "Volume {$volume} can only be a plain named volume.";
+            }
+        }
+
+        $networks = ['default'];
+
+        foreach ((array) ($parsed['networks'] ?? []) as $network => $body) {
+            $networks[] = (string) $network;
+
+            if (! self::plain($body)) {
+                $errors[] = "Network {$network} can only be a plain network.";
+            }
+        }
+
+        $configs = [];
+
+        foreach ((array) ($parsed['configs'] ?? []) as $config => $body) {
+            $configs[] = (string) $config;
+
+            if (! is_array($body) || array_keys($body) !== ['content'] || ! is_string($body['content'])) {
+                $errors[] = "Config {$config} must have its content written inline.";
+            }
+        }
+
         $ports = [];
 
         foreach ($parsed['services'] as $name => $service) {
@@ -66,8 +95,8 @@ final class ComposeValidator
                 continue;
             }
 
-            foreach (self::FORBIDDEN_SERVICE_KEYS as $key) {
-                if (array_key_exists($key, $service)) {
+            foreach (array_keys($service) as $key) {
+                if (! in_array($key, self::ALLOWED_SERVICE_KEYS, true) && ! str_starts_with((string) $key, 'x-')) {
                     $errors[] = "Service {$name} uses {$key}, which is not allowed.";
                 }
             }
@@ -87,8 +116,23 @@ final class ComposeValidator
                 }
             }
 
+            foreach (self::serviceNetworks($service['networks'] ?? []) as $network) {
+                if ($network === null || ! in_array($network, $networks, true)) {
+                    $errors[] = "Service {$name} joins network ".($network ?? '?').', which is not declared.';
+                }
+            }
+
+            foreach ((array) ($service['configs'] ?? []) as $config) {
+                $source = is_array($config) ? ($config['source'] ?? null) : $config;
+                $extra = is_array($config) ? array_diff(array_keys($config), ['source', 'target', 'mode']) : [];
+
+                if (! is_string($source) || ! in_array($source, $configs, true) || $extra !== []) {
+                    $errors[] = "Service {$name} uses a config that isn't declared inline.";
+                }
+            }
+
             foreach ((array) ($service['ports'] ?? []) as $port) {
-                $ports[] = is_array($port) ? json_encode($port) : (string) $port;
+                $ports[] = is_array($port) ? (string) json_encode($port) : (string) $port;
             }
         }
 
@@ -135,6 +179,37 @@ final class ComposeValidator
         }
 
         return $errors;
+    }
+
+    /** A top-level volume or network declared with no options (`name:` or `name: {}`). */
+    private static function plain(mixed $body): bool
+    {
+        return $body === null || $body === [];
+    }
+
+    /**
+     * Network names a service joins: a list of names, or a map of name => null|{aliases}.
+     *
+     * @return list<string|null> null for an entry that isn't a plain name
+     */
+    private static function serviceNetworks(mixed $networks): array
+    {
+        if (! is_array($networks)) {
+            return [null];
+        }
+
+        if (array_is_list($networks)) {
+            return array_map(fn ($n) => is_string($n) ? $n : null, $networks);
+        }
+
+        $names = [];
+
+        foreach ($networks as $name => $options) {
+            $ok = $options === null || (is_array($options) && array_diff(array_keys($options), ['aliases']) === []);
+            $names[] = $ok ? (string) $name : null;
+        }
+
+        return $names;
     }
 
     private static function pinned(string $image): bool

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domains\Applications\Actions\DeleteApplication;
+use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Deployments\Actions\Rollback;
@@ -52,8 +53,8 @@ it('deploys a template app without git, install or build', function () {
 
     $scripts = allScripts($this->ssh);
     expect($scripts)->not->toContain('git clone')
-        ->toContain("docker compose -p 'blog' pull")
-        ->toContain("docker compose -p 'blog' up -d --remove-orphans")
+        ->toContain("docker compose -p 'blog-app' pull")
+        ->toContain("docker compose -p 'blog-app' up -d --remove-orphans")
         ->toContain("'server 127.0.0.1:{$app->port_blue};'")
         ->toContain("'http://127.0.0.1:{$app->port_blue}/ghost'");
 });
@@ -76,8 +77,9 @@ it('keeps the same compose project across deploys so volumes are reused', functi
 
     app(QueueDeployment::class)->handle($app->fresh(), 'redeploy');
 
-    expect(substr_count(allScripts($this->ssh), "docker compose -p 'blog' up -d"))->toBe(2)
-        ->and(allScripts($this->ssh))->not->toContain("'blog-green'");
+    expect(substr_count(allScripts($this->ssh), "docker compose -p 'blog-app' up -d"))->toBe(2)
+        ->and(allScripts($this->ssh))->not->toContain("'blog-green'")
+        ->and(allScripts($this->ssh))->not->toContain("-p 'blog' ");
 });
 
 it('explains when the app does not come up in time', function () {
@@ -96,8 +98,8 @@ it('fails clearly when an edited value can not be written', function (string $va
 
     $deployment = app(QueueDeployment::class)->handle($app->fresh(), 'redeploy');
 
-    expect($deployment->fresh()->failure_reason)->toBe("APP_SECRET can't contain quotes or line breaks. Change it in the Environment tab, then deploy again.");
-})->with(["it's", "carriage\rreturn", "two\nlines"]);
+    expect($deployment->fresh()->failure_reason)->toBe("APP_SECRET can't contain quotes or line breaks, or end with a backslash. Change it in the Environment tab, then deploy again.");
+})->with(["it's", "carriage\rreturn", "two\nlines", 'ends with \\']);
 
 it('does not offer rollback for marketplace apps', function () {
     $app = installGhost();
@@ -113,5 +115,15 @@ it('removes containers and their data when the app is deleted', function () {
 
     app(DeleteApplication::class)->handle($app->fresh(), $this->owner);
 
-    expect(allScripts($this->ssh))->toContain("docker compose -p 'blog' down -v --remove-orphans");
+    expect(allScripts($this->ssh))->toContain("docker compose -p 'blog-app' down -v --remove-orphans");
+});
+
+it('names compose projects so a marketplace app can never share one with another app', function () {
+    $git = Application::factory()->type(AppType::Docker)->create(['slug' => 'shop', 'server_id' => $this->server->id, 'team_id' => $this->server->team_id]);
+    $template = Application::factory()->create(['slug' => 'shop-blue', 'server_id' => $this->server->id, 'team_id' => $this->server->team_id]);
+    $template->forceFill(['source' => 'template'])->save();
+
+    expect($template->composeProject())->toBe('shop-blue-app')
+        ->and([$git->composeProject('blue'), $git->composeProject('green')])->toBe(['shop-blue', 'shop-green'])
+        ->and($template->composeProject())->not->toBeIn([$git->composeProject('blue'), $git->composeProject('green')]);
 });

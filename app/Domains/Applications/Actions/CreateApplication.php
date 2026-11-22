@@ -101,7 +101,8 @@ final class CreateApplication
         $base = Str::slug($name);
         $slug = $base;
 
-        for ($i = 2; Application::withoutTeamScope()->where('server_id', $server->id)->where('slug', $slug)->exists(); $i++) {
+        // Deleted apps count too: their clean-up on the server may not have finished.
+        for ($i = 2; Application::withoutTeamScope()->withTrashed()->where('server_id', $server->id)->where('slug', $slug)->exists(); $i++) {
             $slug = "{$base}-{$i}";
         }
 

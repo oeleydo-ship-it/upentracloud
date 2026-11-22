@@ -97,3 +97,13 @@ it("returns 404 for another team's app", function () {
 
     $this->actingAs($owner)->get("/apps/{$theirs->ulid}")->assertNotFound();
 });
+
+it('never reuses the slug of a deleted app on the same server', function () {
+    [$owner, $server] = ownerWithReadyServer();
+    $this->actingAs($owner)->post('/apps', appInput($server))->assertRedirect();
+    Application::withoutTeamScope()->sole()->delete();
+
+    $this->actingAs($owner)->post('/apps', appInput($server))->assertRedirect();
+
+    expect(Application::withoutTeamScope()->latest('id')->value('slug'))->toBe('shop-2');
+});

@@ -130,3 +130,43 @@ it('requires placeholders instead of raw compose variables', function () {
 
     expect(composeErrors($compose))->toContain('Use {{NAME}} placeholders instead of $ variables. Write $$ for a literal dollar sign.');
 });
+
+it('rejects every service setting that is not on the allow-list', function (string $line, string $key) {
+    expect(composeErrors(validCompose(webExtra: "    {$line}")))->toContain("Service web uses {$key}, which is not allowed.");
+})->with([
+    'api socket' => ['use_api_socket: true', 'use_api_socket'],
+    'device cgroup rules' => ["device_cgroup_rules: ['b *:* rwm']", 'device_cgroup_rules'],
+    'gpus' => ['gpus: all', 'gpus'],
+    'deploy devices' => ['deploy: {resources: {reservations: {devices: [{capabilities: [gpu]}]}}}', 'deploy'],
+    'uts' => ['uts: host', 'uts'],
+    'cgroup' => ['cgroup: host', 'cgroup'],
+    'runtime' => ['runtime: runc', 'runtime'],
+    'privileged hook' => ['post_start: [{command: id, privileged: true}]', 'post_start'],
+    'something new' => ['some_future_key: true', 'some_future_key'],
+]);
+
+it('only allows plain top-level volumes and networks', function (string $topLevel, string $error) {
+    $compose = str_replace("volumes:\n  wp-data:\n  db-data:", rtrim($topLevel, "\n"), validCompose());
+
+    expect($compose)->not->toBe(validCompose())
+        ->and(composeErrors($compose))->toContain($error);
+})->with([
+    'bind through driver options' => ["volumes:\n  wp-data:\n    driver_opts: {type: none, o: bind, device: /}\n  db-data:\n", 'Volume wp-data can only be a plain named volume.'],
+    'another project volume' => ["volumes:\n  wp-data:\n    external: true\n    name: shop-blue_db\n  db-data:\n", 'Volume wp-data can only be a plain named volume.'],
+    'host network' => ["volumes:\n  wp-data:\n  db-data:\nnetworks:\n  h:\n    external: true\n    name: host\n", 'Network h can only be a plain network.'],
+    'macvlan' => ["volumes:\n  wp-data:\n  db-data:\nnetworks:\n  lan:\n    driver: macvlan\n", 'Network lan can only be a plain network.'],
+]);
+
+it('only attaches services to declared plain networks', function () {
+    $compose = validCompose(webExtra: '    networks: [outside]');
+
+    expect(composeErrors($compose))->toContain('Service web joins network outside, which is not declared.');
+});
+
+it('allows inline config files but not ones read from the server', function () {
+    $inline = validCompose(webExtra: "    configs:\n      - source: site\n        target: /etc/nginx/conf.d/default.conf")."\nconfigs:\n  site:\n    content: |\n      server { listen 80; root \$\$document_root; }\n";
+    $fromFile = validCompose(webExtra: '    configs: [site]')."\nconfigs:\n  site:\n    file: /etc/shadow\n";
+
+    expect(composeErrors($inline))->toBe([])
+        ->and(composeErrors($fromFile))->toContain('Config site must have its content written inline.');
+});

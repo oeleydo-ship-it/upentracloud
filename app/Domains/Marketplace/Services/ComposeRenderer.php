@@ -43,8 +43,8 @@ final class ComposeRenderer
         $lines = '';
 
         foreach ($values as $key => $value) {
-            if (preg_match("/['\r\n]/", $value) === 1) {
-                throw new InvalidArgumentException("The value of {$key} can't contain quotes or line breaks.");
+            if (! self::writable($value)) {
+                throw new InvalidArgumentException("The value of {$key} can't contain quotes or line breaks, or end with a backslash.");
             }
 
             $lines .= "{$key}='{$value}'\n";
@@ -83,7 +83,7 @@ final class ComposeRenderer
 
             $error = match (true) {
                 $value === '' && $variable['required'] => 'Enter '.Str::lower($label).'.',
-                preg_match("/['\r\n]/", $value) === 1 => "{$label} can't contain quotes or line breaks.",
+                ! self::writable($value) => "{$label} can't contain quotes or line breaks, or end with a backslash.",
                 mb_strlen($value) > self::MAX_VALUE => "{$label} must be ".self::MAX_VALUE.' characters or fewer.',
                 default => null,
             };
@@ -114,6 +114,15 @@ final class ComposeRenderer
             'UPENTRA_DOMAIN' => $domain,
             'UPENTRA_URL' => 'https://'.$domain,
         ];
+    }
+
+    /**
+     * Whether compose can read the value back from a single-quoted .env line: a quote or
+     * line break ends it early, and a trailing backslash escapes the closing quote.
+     */
+    public static function writable(string $value): bool
+    {
+        return preg_match("/['\r\n]/", $value) !== 1 && ! str_ends_with($value, '\\');
     }
 
     /** 32 letters and digits: safe in every app's config, URLs and connection strings. */

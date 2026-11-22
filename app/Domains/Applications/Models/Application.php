@@ -80,6 +80,16 @@ class Application extends Model
         return $this->source === 'template';
     }
 
+    /**
+     * Docker Compose project name. Git apps run as {slug}-blue / {slug}-green, marketplace
+     * apps as {slug}-app; the suffixes never coincide, so no app can share (and wipe)
+     * another app's project or volumes, whatever slugs customers pick.
+     */
+    public function composeProject(?string $color = null): string
+    {
+        return $this->isTemplate() ? "{$this->slug}-app" : "{$this->slug}-".($color ?? 'blue');
+    }
+
     /** @return HasOne<TemplateInstall, $this> */
     public function templateInstall(): HasOne
     {

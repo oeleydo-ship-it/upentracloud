@@ -88,7 +88,7 @@ final class ActivateStage implements PipelineStage
 
         $context->run('deploy.activate-template', [
             'release' => $context->releasePath,
-            'slug' => $app->slug,
+            'project' => $app->composeProject(),
         ], failure: "The app's containers didn't start. See the Deploying output.", timeout: 1800);
         $context->run('deploy.install-site', [
             'slug' => $app->slug,
