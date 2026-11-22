@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Tenancy\CurrentTeam;
 use App\Models\User;
@@ -46,6 +47,8 @@ class HandleInertiaRequests extends Middleware
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             ...$this->teamProps($request),
+            'serverModes' => fn () => $request->user() !== null ? app(PlatformSettings::class)->serverModes() : null,
+            'isSuperAdmin' => $request->user() instanceof User && $request->user()->is_super_admin,
         ];
     }
 
