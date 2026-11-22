@@ -16,6 +16,14 @@ RUN groupmod -o -g ${GID} www-data && usermod -o -u ${UID} -g www-data www-data 
 
 WORKDIR /var/www/html
 
+# Dev image also carries Node 22 + pnpm: the Vite build calls `php artisan wayfinder:generate`.
 FROM base AS dev
+COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:22-bookworm-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && ln -s /usr/local/lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack \
+    && corepack enable \
+    && mkdir -p /var/www/.cache && chown -R www-data:www-data /var/www/.cache
 COPY docker/php/php-dev.ini /usr/local/etc/php/conf.d/zz-upentra.ini
 USER www-data

@@ -15,7 +15,7 @@ case "$cmd" in
   composer) exec docker compose exec $tty_flag app composer "$@" ;;
   test)     exec docker compose exec $tty_flag app php artisan test "$@" ;;
   php)      exec docker compose exec $tty_flag app php "$@" ;;
-  npm|npx)  exec docker compose run --rm $tty_flag node "$cmd" "$@" ;;
+  pnpm|npm|npx|vp) exec docker compose exec $tty_flag app "$cmd" "$@" ;;
   sh)       exec docker compose exec $tty_flag app bash ;;
   *)        exec docker compose exec $tty_flag app "$cmd" "$@" ;;
 esac

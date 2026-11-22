@@ -1,3 +1,3 @@
 CREATE DATABASE IF NOT EXISTS upentra_test;
-GRANT ALL PRIVILEGES ON upentra_test.* TO 'upentra'@'%';
+GRANT ALL PRIVILEGES ON `upentra_test%`.* TO 'upentra'@'%';
 FLUSH PRIVILEGES;

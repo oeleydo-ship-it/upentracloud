@@ -10,7 +10,7 @@ x-php: &php
   volumes:
     - .:/var/www/html
     - vendor:/var/www/html/vendor
-  env_file: .env
+    - node_modules:/var/www/html/node_modules
   depends_on:
     mysql:
       condition: service_healthy
@@ -49,22 +49,10 @@ services:
     depends_on: [app]
 
   vite:
-    image: node:22-bookworm
-    working_dir: /var/www/html
-    command: sh -c "npm run dev -- --host 0.0.0.0"
+    <<: *php
+    command: pnpm run dev --host 0.0.0.0
     ports: ["5173:5173"]
-    volumes:
-      - .:/var/www/html
-      - node_modules:/var/www/html/node_modules
     profiles: [frontend]
-
-  node:
-    image: node:22-bookworm
-    working_dir: /var/www/html
-    volumes:
-      - .:/var/www/html
-      - node_modules:/var/www/html/node_modules
-    profiles: [tools]
 
   mysql:
     image: mysql:8.0

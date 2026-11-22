@@ -6,7 +6,7 @@ switch ($Cmd) {
     'composer' { docker compose exec app composer @Rest }
     'test'     { docker compose exec app php artisan test @Rest }
     'php'      { docker compose exec app php @Rest }
-    { $_ -in 'npm', 'npx' } { docker compose run --rm node $Cmd @Rest }
+    { $_ -in 'pnpm', 'npm', 'npx', 'vp' } { docker compose exec app $Cmd @Rest }
     'sh'       { docker compose exec app bash }
     default    { docker compose exec app $Cmd @Rest }
 }
