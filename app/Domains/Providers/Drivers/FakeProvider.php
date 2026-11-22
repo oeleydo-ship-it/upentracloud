@@ -41,6 +41,14 @@ final class FakeProvider implements CloudProvider
         return $this->createCalls;
     }
 
+    /** The cloud-init user data sent with the most recent create. */
+    public function lastUserData(): ?string
+    {
+        $last = end($this->servers);
+
+        return $last === false ? null : $last['data']->userData;
+    }
+
     public function createServer(CreateServerData $data): ProviderServer
     {
         $this->createCalls++;

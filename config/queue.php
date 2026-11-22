@@ -29,6 +29,12 @@ return [
     |
     */
 
+    /*
+    | Connection used for long-running server jobs (provisioning, SSH tasks).
+    | Tests set QUEUE_LONG_CONNECTION=sync.
+    */
+    'long_connection' => env('QUEUE_LONG_CONNECTION', 'redis-long'),
+
     'connections' => [
 
         'sync' => [
@@ -71,6 +77,16 @@ return [
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
             'block_for' => null,
             'after_commit' => false,
+        ],
+
+        // Provisioning, SSH and deploy jobs can run for up to an hour.
+        'redis-long' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'provisioning',
+            'retry_after' => 3700,
+            'block_for' => null,
+            'after_commit' => true,
         ],
 
         'deferred' => [
