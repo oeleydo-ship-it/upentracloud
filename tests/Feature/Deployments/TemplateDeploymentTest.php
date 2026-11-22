@@ -97,8 +97,7 @@ it('fails clearly when an edited value can not be written', function (string $va
     $deployment = app(QueueDeployment::class)->handle($app->fresh(), 'redeploy');
 
     expect($deployment->fresh()->failure_reason)->toBe("APP_SECRET can't contain quotes or line breaks. Change it in the Environment tab, then deploy again.");
-})->with(["it's", "carriagereturn", "two
-lines"]);
+})->with(["it's", "carriage\rreturn", "two\nlines"]);
 
 it('does not offer rollback for marketplace apps', function () {
     $app = installGhost();
