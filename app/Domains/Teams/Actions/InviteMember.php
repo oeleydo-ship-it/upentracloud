@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Teams\Actions;
 
+use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Domains\Teams\Mail\TeamInvitationMail;
 use App\Domains\Teams\Models\Team;
@@ -16,6 +17,8 @@ use InvalidArgumentException;
 
 final class InviteMember
 {
+    public function __construct(private readonly AuditLogger $audit) {}
+
     /**
      * Invite (or re-invite) an email address. Re-inviting replaces the token and resets the expiry.
      * Authorization is the caller's job via TeamPolicy::manageMembers.
@@ -47,6 +50,8 @@ final class InviteMember
         $invitation->setRelation('team', $team);
 
         Mail::to($email)->send(new TeamInvitationMail($invitation, $plainToken));
+
+        $this->audit->record('team.member_invited', $invitation, ['email' => $email, 'role' => $role->value], $team);
 
         return $invitation;
     }

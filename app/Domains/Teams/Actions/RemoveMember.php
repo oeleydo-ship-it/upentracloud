@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Teams\Actions;
 
+use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Teams\Contracts\TeamRepository;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Domains\Teams\Exceptions\LastOwnerException;
@@ -13,7 +14,10 @@ use Illuminate\Support\Facades\DB;
 
 final class RemoveMember
 {
-    public function __construct(private readonly TeamRepository $teams) {}
+    public function __construct(
+        private readonly TeamRepository $teams,
+        private readonly AuditLogger $audit,
+    ) {}
 
     /**
      * Removes a member (or lets a member leave). Authorization is the caller's job
@@ -29,6 +33,8 @@ final class RemoveMember
             }
 
             $team->members()->detach($member->id);
+
+            $this->audit->record('team.member_removed', $member, ['email' => $member->email], $team);
 
             if ($member->current_team_id === $team->id) {
                 $member->forceFill(['current_team_id' => $this->teams->personalTeamOf($member)->id])->save();

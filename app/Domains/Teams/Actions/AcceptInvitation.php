@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Teams\Actions;
 
+use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Models\TeamInvitation;
 use App\Models\User;
@@ -14,6 +15,8 @@ use Symfony\Component\HttpKernel\Exception\GoneHttpException;
 
 final class AcceptInvitation
 {
+    public function __construct(private readonly AuditLogger $audit) {}
+
     public function handle(TeamInvitation $invitation, User $user, string $plainToken): Team
     {
         if (! $invitation->matchesToken($plainToken)) {
@@ -39,6 +42,8 @@ final class AcceptInvitation
 
             $user->forceFill(['current_team_id' => $team->id])->save();
             $invitation->delete();
+
+            $this->audit->record('team.invitation_accepted', $user, ['role' => $invitation->role->value], $team);
 
             return $team;
         });
