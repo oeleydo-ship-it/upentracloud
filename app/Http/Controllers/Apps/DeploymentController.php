@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Apps;
 
 use App\Domains\Applications\Models\Application;
 use App\Domains\Deployments\Actions\QueueDeployment;
+use App\Domains\Deployments\Actions\Rollback;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Models\DeploymentStage;
 use App\Http\Controllers\Controller;
@@ -26,6 +27,30 @@ class DeploymentController extends Controller
         $user = $request->user();
         $queueDeployment->handle($app, 'manual', $user);
         Inertia::flash('toast', ['type' => 'success', 'message' => "Deploying {$app->name}."]);
+
+        return to_route('apps.show', $app);
+    }
+
+    public function rollback(Request $request, Application $app, Deployment $deployment, Rollback $rollback): RedirectResponse
+    {
+        Gate::authorize('deploy', $app);
+
+        /** @var User $user */
+        $user = $request->user();
+        $rollback->handle($app, $deployment, $user);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Rolling back to '.($deployment->commit_sha !== null ? substr($deployment->commit_sha, 0, 7) : 'that release').'.']);
+
+        return to_route('apps.show', $app);
+    }
+
+    public function redeploy(Request $request, Application $app, Deployment $deployment, QueueDeployment $queueDeployment): RedirectResponse
+    {
+        Gate::authorize('deploy', $app);
+
+        /** @var User $user */
+        $user = $request->user();
+        $queueDeployment->handle($app, 'redeploy', $user, $deployment->commit_sha, $deployment->commit_message);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Redeploying {$app->name}."]);
 
         return to_route('apps.show', $app);
     }

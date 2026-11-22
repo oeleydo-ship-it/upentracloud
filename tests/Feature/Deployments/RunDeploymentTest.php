@@ -35,7 +35,10 @@ function laravelApp(array $attributes = []): Application
 
 function appOwner(Application $app): User
 {
-    return User::query()->whereKey(Team::query()->whereKey($app->team_id)->value('owner_id'))->sole();
+    $owner = User::query()->whereKey(Team::query()->whereKey($app->team_id)->value('owner_id'))->sole();
+    $owner->forceFill(['current_team_id' => $app->team_id])->save();
+
+    return $owner;
 }
 
 it('deploys a laravel app through every stage', function () {
@@ -188,5 +191,7 @@ it('returns 404 for a deployment of another app', function () {
     $other = Application::factory()->create(['server_id' => $app->server_id]);
     $deployment = app(QueueDeployment::class)->handle($other, 'manual');
 
-    $this->actingAs(appOwner($app))->getJson("/apps/{$app->ulid}/deployments/{$deployment->ulid}")->assertNotFound();
+    $owner = appOwner($app);
+    $this->actingAs($owner)->getJson("/apps/{$app->ulid}/deployments/{$deployment->ulid}")->assertNotFound();
+    $this->actingAs($owner)->getJson("/apps/{$other->ulid}/deployments/{$deployment->ulid}")->assertOk();
 });

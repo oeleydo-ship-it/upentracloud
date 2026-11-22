@@ -14,6 +14,7 @@ use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineFactory;
 use App\Domains\Deployments\Pipeline\StageRunner;
+use App\Domains\Deployments\Services\ReleaseHistory;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Events\LiveUpdate;
 use App\Domains\Ssh\Contracts\SshService;
@@ -125,13 +126,7 @@ final class RunDeployment implements ShouldQueue
     /** Remove releases beyond the last few successful ones. A failure here doesn't fail the deploy. */
     private function cleanup(DeploymentContext $context): void
     {
-        $keep = Deployment::withoutTeamScope()
-            ->where('application_id', $context->app->id)
-            ->where('status', DeploymentStatus::Completed)
-            ->latest('id')
-            ->limit((int) config('deployments.keep_releases'))
-            ->pluck('ulid')
-            ->all();
+        $keep = array_map(basename(...), app(ReleaseHistory::class)->kept($context->app));
 
         try {
             $context->run('deploy.cleanup', ['appPath' => $context->app->path(), 'keepReleases' => $keep], failure: 'Cleanup failed.', timeout: 300);

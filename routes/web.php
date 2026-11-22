@@ -47,6 +47,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('apps/{app}/environment', [EnvironmentController::class, 'update'])->name('apps.environment.update');
     Route::post('apps/{app}/deployments', [DeploymentController::class, 'store'])->middleware('throttle:30,1')->name('apps.deployments.store');
     Route::get('apps/{app}/deployments/{deployment}', [DeploymentController::class, 'show'])->scopeBindings()->name('apps.deployments.show');
+    Route::post('apps/{app}/deployments/{deployment}/rollback', [DeploymentController::class, 'rollback'])->scopeBindings()->middleware('throttle:30,1')->name('apps.deployments.rollback');
+    Route::post('apps/{app}/deployments/{deployment}/redeploy', [DeploymentController::class, 'redeploy'])->scopeBindings()->middleware('throttle:30,1')->name('apps.deployments.redeploy');
 
     Route::get('servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('servers/create', [ServerController::class, 'create'])->name('servers.create');

@@ -47,8 +47,17 @@ final class DeploymentContext
     public static function for(Deployment $deployment): self
     {
         $app = $deployment->application;
+        $target = $deployment->rollback_of !== null
+            ? Deployment::withoutTeamScope()->whereKey($deployment->rollback_of)->value('release_path')
+            : null;
 
-        return new self($deployment, $app, $app->server, $app->path().'/releases/'.$deployment->ulid);
+        return new self($deployment, $app, $app->server, is_string($target) ? $target : $app->path().'/releases/'.$deployment->ulid);
+    }
+
+    /** A rollback re-activates an existing release: nothing is cloned, installed or built. */
+    public function isRollback(): bool
+    {
+        return $this->deployment->rollback_of !== null;
     }
 
     public function useOutput(?LiveOutputBuffer $output): void

@@ -31,6 +31,14 @@ final class CloneStage implements PipelineStage
     public function run(DeploymentContext $context): void
     {
         $app = $context->app;
+
+        if ($context->isRollback()) {
+            $context->output("Using the release of commit {$context->deployment->commit_sha} that's still on the server.\n");
+            $this->detect($context, 'That release is no longer on the server. Redeploy that commit instead.');
+
+            return;
+        }
+
         $clone = $context->run('deploy.clone', [
             'release' => $context->releasePath,
             'repositoryUrl' => $app->repository_url,
@@ -46,7 +54,13 @@ final class CloneStage implements PipelineStage
             'commit_message' => $message !== null ? Str::limit($message, 490) : null,
         ], fn ($v) => $v !== null))->save();
 
-        $detect = $context->run('deploy.detect', ['release' => $context->releasePath], failure: "Couldn't read the repository files.", timeout: 120);
+        $this->detect($context, "Couldn't read the repository files.");
+    }
+
+    private function detect(DeploymentContext $context, string $failure): void
+    {
+        $app = $context->app;
+        $detect = $context->run('deploy.detect', ['release' => $context->releasePath], failure: $failure, timeout: 120);
         $files = array_values(array_filter(explode("\n", (string) base64_decode((string) DeploymentContext::marker($detect->output, 'files'), true))));
         $packageJson = DeploymentContext::marker($detect->output, 'package');
         $package = $packageJson !== null ? json_decode((string) base64_decode($packageJson, true), true) : null;

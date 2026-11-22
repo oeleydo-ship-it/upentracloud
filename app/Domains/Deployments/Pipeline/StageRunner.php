@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Pipeline;
 
+use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Enums\StageStatus;
 use App\Domains\Deployments\Events\DeploymentOutput;
 use App\Domains\Deployments\Events\DeploymentStageChanged;
@@ -32,7 +33,9 @@ final class StageRunner
             ['status' => StageStatus::Pending, 'output' => ''],
         );
 
-        if (! $stage->appliesTo($context->type)) {
+        $rollbackSkips = $context->isRollback() && in_array($stage->name(), [DeploymentStatus::Installing, DeploymentStatus::Building], true);
+
+        if ($rollbackSkips || ! $stage->appliesTo($context->type)) {
             $this->mark($context, $row, StageStatus::Skipped);
 
             return;
