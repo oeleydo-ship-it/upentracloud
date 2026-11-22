@@ -45,7 +45,7 @@ export type AppSummary = {
     slug: string;
     type: string;
     typeLabel: string;
-    repository: string;
+    repository: string | null;
     branch: string;
     server: { ulid: string; name: string };
     latestStatus: DeploymentState | null;
@@ -54,8 +54,9 @@ export type AppSummary = {
 
 export type AppDetail = AppSummary & {
     detectedType: string | null;
-    repositoryUrl: string;
-    repositoryProvider: 'github' | 'git';
+    repositoryUrl: string | null;
+    repositoryProvider: 'github' | 'git' | 'template';
+    template: { name: string; slug: string; version: string } | null;
     autoDeploy: boolean;
     healthCheckPath: string;
     deployKey: string;

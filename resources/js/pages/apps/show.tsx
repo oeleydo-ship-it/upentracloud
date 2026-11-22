@@ -166,12 +166,22 @@ export default function ShowApp({
                                 status={latestDeployment?.status ?? null}
                             />
                             <span>{app.typeLabel}</span>
-                            <span>
-                                <span className="font-mono text-xs">
-                                    {app.repository}
-                                </span>{' '}
-                                ({app.branch})
-                            </span>
+                            {app.template ? (
+                                <Link
+                                    href={`/marketplace/${app.template.slug}`}
+                                    className="hover:underline"
+                                >
+                                    Installed from {app.template.name}{' '}
+                                    {app.template.version}
+                                </Link>
+                            ) : (
+                                <span>
+                                    <span className="font-mono text-xs">
+                                        {app.repository}
+                                    </span>{' '}
+                                    ({app.branch})
+                                </span>
+                            )}
                             <Link
                                 href={`/servers/${app.server.ulid}`}
                                 className="hover:underline"
@@ -304,6 +314,7 @@ export default function ShowApp({
                                 appUlid={app.ulid}
                                 deployments={deployments}
                                 canDeploy={can.deploy}
+                                isTemplate={app.template !== null}
                             />
                         ) : null}
                         {tab === 'environment' ? (
@@ -340,10 +351,12 @@ function DeploymentsTable({
     appUlid,
     deployments,
     canDeploy,
+    isTemplate,
 }: {
     appUlid: string;
     deployments: DeploymentSummary[];
     canDeploy: boolean;
+    isTemplate: boolean;
 }) {
     const errors = usePage().props.errors as Record<string, string | undefined>;
     const liveUlid = deployments.find((d) => d.status === 'completed')?.ulid;
@@ -427,7 +440,7 @@ function DeploymentsTable({
                                                     Roll back
                                                 </Button>
                                             ) : null}
-                                            {d.commitSha ? (
+                                            {d.commitSha || isTemplate ? (
                                                 <Button
                                                     size="sm"
                                                     variant="ghost"
@@ -483,35 +496,43 @@ function SettingsPanel({
     return (
         <div className="flex max-w-3xl flex-col gap-10">
             <form onSubmit={save} className="grid gap-5 sm:grid-cols-2">
-                <div className="grid gap-2">
-                    <Label htmlFor="settings-branch">Branch</Label>
-                    <Input
-                        id="settings-branch"
-                        value={form.data.branch}
-                        onChange={(e) => form.setData('branch', e.target.value)}
-                        disabled={!canUpdate}
-                        className="font-mono text-sm"
-                        spellCheck={false}
-                    />
-                    <InputError message={form.errors.branch} />
-                </div>
-                <div className="grid gap-2">
-                    <Label htmlFor="settings-type">Type</Label>
-                    <select
-                        id="settings-type"
-                        value={form.data.type}
-                        onChange={(e) => form.setData('type', e.target.value)}
-                        disabled={!canUpdate}
-                        className="h-9 rounded-md border border-input bg-card px-2"
-                    >
-                        {types.map((t) => (
-                            <option key={t.value} value={t.value}>
-                                {t.label}
-                            </option>
-                        ))}
-                    </select>
-                    <InputError message={form.errors.type} />
-                </div>
+                {app.template === null ? (
+                    <>
+                        <div className="grid gap-2">
+                            <Label htmlFor="settings-branch">Branch</Label>
+                            <Input
+                                id="settings-branch"
+                                value={form.data.branch}
+                                onChange={(e) =>
+                                    form.setData('branch', e.target.value)
+                                }
+                                disabled={!canUpdate}
+                                className="font-mono text-sm"
+                                spellCheck={false}
+                            />
+                            <InputError message={form.errors.branch} />
+                        </div>
+                        <div className="grid gap-2">
+                            <Label htmlFor="settings-type">Type</Label>
+                            <select
+                                id="settings-type"
+                                value={form.data.type}
+                                onChange={(e) =>
+                                    form.setData('type', e.target.value)
+                                }
+                                disabled={!canUpdate}
+                                className="h-9 rounded-md border border-input bg-card px-2"
+                            >
+                                {types.map((t) => (
+                                    <option key={t.value} value={t.value}>
+                                        {t.label}
+                                    </option>
+                                ))}
+                            </select>
+                            <InputError message={form.errors.type} />
+                        </div>
+                    </>
+                ) : null}
                 <div className="grid gap-2">
                     <Label htmlFor="settings-health">Health check path</Label>
                     <Input
@@ -530,25 +551,27 @@ function SettingsPanel({
                     </p>
                     <InputError message={form.errors.health_check_path} />
                 </div>
-                <div className="flex items-start gap-2 pt-7">
-                    <Checkbox
-                        id="settings-auto"
-                        checked={form.data.auto_deploy}
-                        onCheckedChange={(checked) =>
-                            form.setData('auto_deploy', checked === true)
-                        }
-                        disabled={!canUpdate}
-                    />
-                    <div className="grid gap-1">
-                        <Label htmlFor="settings-auto">
-                            Deploy on every push
-                        </Label>
-                        <p className="text-xs text-muted-foreground">
-                            Pushes to {form.data.branch || 'the branch'} start a
-                            deploy.
-                        </p>
+                {app.template === null ? (
+                    <div className="flex items-start gap-2 pt-7">
+                        <Checkbox
+                            id="settings-auto"
+                            checked={form.data.auto_deploy}
+                            onCheckedChange={(checked) =>
+                                form.setData('auto_deploy', checked === true)
+                            }
+                            disabled={!canUpdate}
+                        />
+                        <div className="grid gap-1">
+                            <Label htmlFor="settings-auto">
+                                Deploy on every push
+                            </Label>
+                            <p className="text-xs text-muted-foreground">
+                                Pushes to {form.data.branch || 'the branch'}{' '}
+                                start a deploy.
+                            </p>
+                        </div>
                     </div>
-                </div>
+                ) : null}
                 {canUpdate ? (
                     <div className="sm:col-span-2">
                         <Button disabled={form.processing}>
@@ -558,32 +581,34 @@ function SettingsPanel({
                 ) : null}
             </form>
 
-            <section aria-labelledby="git-access" className="grid gap-4">
-                <h3 id="git-access" className="text-base font-semibold">
-                    Git access
-                </h3>
-                <div className="grid gap-2">
-                    <Label htmlFor="deploy-key">Deploy key</Label>
-                    <textarea
-                        id="deploy-key"
-                        readOnly
-                        value={app.deployKey}
-                        rows={2}
-                        className="rounded-md border bg-mist p-2 font-mono text-xs break-all dark:bg-background"
-                    />
-                    <p className="text-xs text-muted-foreground">
-                        {app.repositoryProvider === 'github'
-                            ? 'Added to the repository as a read-only deploy key.'
-                            : 'Add this as a read-only deploy key to a private repository.'}
-                    </p>
-                </div>
-                {app.repositoryProvider === 'git' ? (
-                    <p className="text-sm text-muted-foreground">
-                        To deploy on every push, connect GitHub and create the
-                        app from the repository picker.
-                    </p>
-                ) : null}
-            </section>
+            {app.template === null ? (
+                <section aria-labelledby="git-access" className="grid gap-4">
+                    <h3 id="git-access" className="text-base font-semibold">
+                        Git access
+                    </h3>
+                    <div className="grid gap-2">
+                        <Label htmlFor="deploy-key">Deploy key</Label>
+                        <textarea
+                            id="deploy-key"
+                            readOnly
+                            value={app.deployKey}
+                            rows={2}
+                            className="rounded-md border bg-mist p-2 font-mono text-xs break-all dark:bg-background"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            {app.repositoryProvider === 'github'
+                                ? 'Added to the repository as a read-only deploy key.'
+                                : 'Add this as a read-only deploy key to a private repository.'}
+                        </p>
+                    </div>
+                    {app.repositoryProvider === 'git' ? (
+                        <p className="text-sm text-muted-foreground">
+                            To deploy on every push, connect GitHub and create
+                            the app from the repository picker.
+                        </p>
+                    ) : null}
+                </section>
+            ) : null}
 
             {canDelete ? (
                 <section

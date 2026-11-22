@@ -54,6 +54,11 @@ final class ApplicationPresenter
             'deployKey' => $app->deploy_key_public,
             'webhookUrl' => url("/webhooks/github/{$app->ulid}"),
             'serverIp' => $app->server->ipv4,
+            'template' => $app->isTemplate() && $app->templateInstall !== null ? [
+                'name' => $app->templateInstall->template->name,
+                'slug' => $app->templateInstall->template->slug,
+                'version' => $app->templateInstall->template_version,
+            ] : null,
         ];
     }
 

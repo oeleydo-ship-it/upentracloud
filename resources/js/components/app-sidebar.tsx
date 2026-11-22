@@ -41,7 +41,7 @@ const workItems: Item[] = [
     { title: 'Apps', href: '/apps', icon: AppWindow },
     { title: 'Databases', href: '#', icon: Database, comingSoon: true },
     { title: 'Domains', href: '#', icon: Globe, comingSoon: true },
-    { title: 'Marketplace', href: '#', icon: Store, comingSoon: true },
+    { title: 'Marketplace', href: '/marketplace', icon: Store },
 ];
 
 function NavItems({ items }: { items: Item[] }) {
@@ -107,6 +107,11 @@ export function AppSidebar() {
                       title: 'Platform providers',
                       href: '/admin/providers',
                       icon: Cloud,
+                  },
+                  {
+                      title: 'Marketplace templates',
+                      href: '/admin/templates',
+                      icon: Store,
                   },
               ]
             : []),
