@@ -90,14 +90,15 @@ it('explains when the app does not come up in time', function () {
         ->and($deployment->stages()->where('stage', 'testing')->value('output'))->toContain('ECONNREFUSED');
 });
 
-it('fails clearly when an edited value can not be written', function () {
+it('fails clearly when an edited value can not be written', function (string $value) {
     $app = installGhost();
-    $app->production()->variables()->where('key', 'APP_SECRET')->update(['value' => encrypt("it's", false)]);
+    $app->production()->variables()->where('key', 'APP_SECRET')->update(['value' => encrypt($value, false)]);
 
     $deployment = app(QueueDeployment::class)->handle($app->fresh(), 'redeploy');
 
     expect($deployment->fresh()->failure_reason)->toBe("APP_SECRET can't contain quotes or line breaks. Change it in the Environment tab, then deploy again.");
-});
+})->with(["it's", "carriagereturn", "two
+lines"]);
 
 it('does not offer rollback for marketplace apps', function () {
     $app = installGhost();
