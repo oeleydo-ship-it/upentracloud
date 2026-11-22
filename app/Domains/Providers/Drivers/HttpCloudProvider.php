@@ -7,6 +7,7 @@ namespace App\Domains\Providers\Drivers;
 use App\Domains\Providers\Contracts\CloudProvider;
 use App\Domains\Providers\Exceptions\ProviderException;
 use App\Domains\Providers\Exceptions\ProviderRateLimited;
+use App\Domains\Providers\Exceptions\ProviderServerNotFound;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -83,7 +84,7 @@ abstract class HttpCloudProvider implements CloudProvider
                 $this->retryAfter($response),
             ),
             $response->status() === 401, $response->status() === 403 => new ProviderException($this->tokenRejectedMessage()),
-            $response->status() === 404 => new ProviderException("That server no longer exists at {$this->label()}."),
+            $response->status() === 404 => new ProviderServerNotFound("That server no longer exists at {$this->label()}."),
             $response->status() === 422 => new ProviderException("{$this->label()} refused the request: {$this->providerMessage($response)}"),
             default => new ProviderException("{$this->label()} is having trouble (HTTP {$response->status()}). Try again in a few minutes."),
         };

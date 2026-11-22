@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ByoController;
+use App\Http\Controllers\Servers\ServerActionController;
 use App\Http\Controllers\Servers\ServerController;
 use App\Http\Controllers\Teams\AcceptInvitationController;
 use App\Http\Controllers\Teams\CurrentTeamController;
@@ -27,6 +28,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('servers/{server}', [ServerController::class, 'show'])->name('servers.show');
     Route::post('servers/{server}/byo-command', [ServerController::class, 'byoCommand'])->name('servers.byo-command');
     Route::post('servers/{server}/connect', [ServerController::class, 'connect'])->name('servers.connect');
+    Route::post('servers/{server}/reboot', [ServerActionController::class, 'reboot'])->name('servers.reboot');
+    Route::post('servers/{server}/power-off', [ServerActionController::class, 'powerOff'])->name('servers.power-off');
+    Route::post('servers/{server}/power-on', [ServerActionController::class, 'powerOn'])->name('servers.power-on');
+    Route::post('servers/{server}/retry', [ServerActionController::class, 'retry'])->name('servers.retry');
+    Route::delete('servers/{server}', [ServerActionController::class, 'destroy'])->name('servers.destroy');
 
     Route::get('teams/create', [TeamController::class, 'create'])->name('teams.create');
     Route::post('teams', [TeamController::class, 'store'])->name('teams.store');

@@ -12,6 +12,7 @@ use App\Domains\Providers\Data\ProviderServer;
 use App\Domains\Providers\Data\ProviderSize;
 use App\Domains\Providers\Enums\ProviderServerStatus;
 use App\Domains\Providers\Exceptions\ProviderException;
+use App\Domains\Providers\Exceptions\ProviderServerNotFound;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -31,6 +32,9 @@ final class FakeProvider implements CloudProvider
 
     private int $createCalls = 0;
 
+    /** @var list<string> e.g. "reboot:{id}" */
+    private array $actions = [];
+
     public function failNextCreate(ProviderException $exception): void
     {
         $this->nextCreateFailure = $exception;
@@ -39,6 +43,12 @@ final class FakeProvider implements CloudProvider
     public function createCalls(): int
     {
         return $this->createCalls;
+    }
+
+    /** @return list<string> */
+    public function actions(): array
+    {
+        return $this->actions;
     }
 
     /** The cloud-init user data sent with the most recent create. */
@@ -85,21 +95,25 @@ final class FakeProvider implements CloudProvider
     {
         $this->find($providerId);
         unset($this->servers[$providerId]);
+        $this->actions[] = "delete:{$providerId}";
     }
 
     public function powerOn(string $providerId): void
     {
         $this->setStatus($providerId, ProviderServerStatus::Active);
+        $this->actions[] = "power_on:{$providerId}";
     }
 
     public function powerOff(string $providerId): void
     {
         $this->setStatus($providerId, ProviderServerStatus::Off);
+        $this->actions[] = "power_off:{$providerId}";
     }
 
     public function reboot(string $providerId): void
     {
         $this->setStatus($providerId, ProviderServerStatus::Active);
+        $this->actions[] = "reboot:{$providerId}";
     }
 
     public function resize(string $providerId, string $size): void
@@ -145,7 +159,7 @@ final class FakeProvider implements CloudProvider
      */
     private function find(string $providerId): array
     {
-        return $this->servers[$providerId] ?? throw new ProviderException('That server no longer exists at the provider.');
+        return $this->servers[$providerId] ?? throw new ProviderServerNotFound('That server no longer exists at the provider.');
     }
 
     private function setStatus(string $providerId, ProviderServerStatus $status): void
