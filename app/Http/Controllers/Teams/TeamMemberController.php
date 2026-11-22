@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Inertia\Inertia;
 
 class TeamMemberController extends Controller
 {
@@ -29,7 +30,9 @@ class TeamMemberController extends Controller
 
         $changeMemberRole->handle($team, $member, $role);
 
-        return back()->with('status', 'Role updated.');
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Role updated.']);
+
+        return back();
     }
 
     public function destroy(Request $request, Team $team, User $member, RemoveMember $removeMember): RedirectResponse
@@ -41,9 +44,13 @@ class TeamMemberController extends Controller
         $removeMember->handle($team, $member);
 
         if ($member->is($request->user())) {
-            return to_route('dashboard')->with('status', "You left {$team->name}.");
+            Inertia::flash('toast', ['type' => 'success', 'message' => "You left {$team->name}."]);
+
+            return to_route('dashboard');
         }
 
-        return back()->with('status', 'Member removed.');
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Member removed.']);
+
+        return back();
     }
 }

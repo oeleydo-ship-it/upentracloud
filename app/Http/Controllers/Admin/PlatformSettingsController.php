@@ -37,6 +37,8 @@ class PlatformSettingsController extends Controller
         $settings->set(PlatformSettingKey::OwnProviderServersEnabled, (bool) $validated['own_provider'], $user);
         $settings->set(PlatformSettingKey::ByoServersEnabled, (bool) $validated['byo'], $user);
 
-        return back()->with('status', 'Platform settings saved.');
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Platform settings saved.']);
+
+        return back();
     }
 }

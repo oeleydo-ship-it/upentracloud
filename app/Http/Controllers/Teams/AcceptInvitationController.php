@@ -37,6 +37,8 @@ class AcceptInvitationController extends Controller
         $user = $request->user();
         $team = $acceptInvitation->handle($invitation, $user, $validated['token']);
 
-        return to_route('dashboard')->with('status', "You joined {$team->name}.");
+        Inertia::flash('toast', ['type' => 'success', 'message' => "You joined {$team->name}."]);
+
+        return to_route('dashboard');
     }
 }

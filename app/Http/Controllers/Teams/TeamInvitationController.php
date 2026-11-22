@@ -13,6 +13,7 @@ use App\Http\Requests\Teams\StoreInvitationRequest;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
 
 class TeamInvitationController extends Controller
 {
@@ -28,7 +29,9 @@ class TeamInvitationController extends Controller
             TeamRole::from($request->string('role')->toString()),
         );
 
-        return back()->with('status', 'Invitation sent.');
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Invitation sent.']);
+
+        return back();
     }
 
     public function destroy(Team $team, TeamInvitation $invitation): RedirectResponse
@@ -38,6 +41,8 @@ class TeamInvitationController extends Controller
 
         $invitation->delete();
 
-        return back()->with('status', 'Invitation cancelled.');
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Invitation cancelled.']);
+
+        return back();
     }
 }

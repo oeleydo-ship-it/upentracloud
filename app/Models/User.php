@@ -38,6 +38,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property int|null $current_team_id
  * @property bool $is_super_admin
  * @property-read Team|null $currentTeam
+ * @property-read TeamMember $membership Pivot, present when loaded through Team::members()
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */

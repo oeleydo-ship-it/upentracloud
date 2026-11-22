@@ -17,7 +17,7 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         if (app()->isProduction()) {
-            $this->command->warn('Refusing to seed demo accounts in production.');
+            $this->command?->warn('Refusing to seed demo accounts in production.');
 
             return;
         }

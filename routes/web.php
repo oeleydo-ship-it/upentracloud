@@ -12,10 +12,13 @@ Route::inertia('/', 'welcome')->name('home');
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
 
+    Route::get('teams/create', [TeamController::class, 'create'])->name('teams.create');
     Route::post('teams', [TeamController::class, 'store'])->name('teams.store');
     Route::put('current-team', [CurrentTeamController::class, 'update'])->name('current-team.update');
 
     Route::prefix('teams/{team}')->name('teams.')->group(function () {
+        Route::get('settings', [TeamController::class, 'show'])->name('show');
+        Route::delete('/', [TeamController::class, 'destroy'])->name('destroy');
         Route::post('invitations', [TeamInvitationController::class, 'store'])->name('invitations.store');
         Route::delete('invitations/{invitation}', [TeamInvitationController::class, 'destroy'])->name('invitations.destroy');
         Route::put('members/{member}', [TeamMemberController::class, 'update'])->name('members.update');
