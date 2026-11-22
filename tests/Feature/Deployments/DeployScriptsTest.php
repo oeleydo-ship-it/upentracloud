@@ -157,3 +157,17 @@ it('refuses values that could break out of an nginx directive', function (array 
     'web directory with brace' => [['webDirectory' => 'dist}']],
     'slug with slash' => [['slug' => 'a/b']],
 ]);
+
+it('serves a static site from the repository root', function () {
+    $conf = NginxSite::render(['slug' => 'web', 'mode' => 'static', 'serverNames' => ['web.com'], 'webDirectory' => '.']);
+
+    expect($conf)->toContain('root /home/upentra/apps/web/current;');
+});
+
+it('lets nginx and php-fpm reach the apps folder', function () {
+    expect(deployScript('prepare', deployData()))
+        ->toContain('chmod 711 /home/upentra')
+        ->toContain('install -d -o upentra -g upentra -m 755 /home/upentra/apps');
+    expect(app(ScriptRenderer::class)->render('provision', ['serverName' => 'web-1', 'publicKey' => 'ssh-ed25519 AAAA x']))
+        ->toContain('chmod 711 /home/upentra');
+});

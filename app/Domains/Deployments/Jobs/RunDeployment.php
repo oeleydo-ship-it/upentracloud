@@ -109,6 +109,12 @@ final class RunDeployment implements ShouldQueue
             return;
         } catch (StaleDeploymentState) {
             return; // finished elsewhere (interrupted and marked failed)
+        } catch (Throwable $e) {
+            report($e);
+            $deployment->stages()->where('status', StageStatus::Running)->update(['status' => StageStatus::Failed, 'finished_at' => now()]);
+            $this->fail_($deployment, "Something went wrong on Upentra's side. Deploy again, and contact support if it keeps happening.");
+
+            return;
         }
 
         LiveUpdate::send(new DeploymentStatusChanged($app->ulid, $deployment->ulid, DeploymentStatus::Completed->value));

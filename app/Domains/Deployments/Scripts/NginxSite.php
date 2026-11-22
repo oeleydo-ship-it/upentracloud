@@ -43,7 +43,7 @@ final class NginxSite
         $current = "/home/upentra/apps/{$slug}/current";
         $body = match ($site['mode']) {
             'php' => self::php($current.'/'.self::check(trim($site['webDirectory'] ?? 'public', '/'), self::WEB_DIRECTORY, 'web directory')),
-            'static' => self::static($current.'/'.self::check(trim($site['webDirectory'] ?? '.', '/') ?: '.', self::WEB_DIRECTORY, 'web directory'), (bool) ($site['spa'] ?? false)),
+            'static' => self::static(self::root($current, $site['webDirectory'] ?? null), (bool) ($site['spa'] ?? false)),
             'proxy' => self::proxy($slug),
         };
         $acme = "    location ^~ /.well-known/acme-challenge/ {\n        root /var/www/letsencrypt;\n        default_type text/plain;\n    }\n";
@@ -131,6 +131,14 @@ final class NginxSite
                 }
 
             NGINX;
+    }
+
+    /** The release itself for '.' or nothing, else a checked folder inside it. */
+    private static function root(string $current, ?string $webDirectory): string
+    {
+        $directory = trim((string) $webDirectory, '/');
+
+        return in_array($directory, ['', '.'], true) ? $current : $current.'/'.self::check($directory, self::WEB_DIRECTORY, 'web directory');
     }
 
     private static function check(string $value, string $pattern, string $what): string

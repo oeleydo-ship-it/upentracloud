@@ -10,6 +10,7 @@ use App\Domains\Deployments\Enums\StageStatus;
 use App\Domains\Deployments\Jobs\RunDeployment;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Models\DeploymentStage;
+use App\Domains\Deployments\Pipeline\Stages\BuildStage;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Ssh\Data\CommandResult;
@@ -194,4 +195,15 @@ it('returns 404 for a deployment of another app', function () {
     $owner = appOwner($app);
     $this->actingAs($owner)->getJson("/apps/{$app->ulid}/deployments/{$deployment->ulid}")->assertNotFound();
     $this->actingAs($owner)->getJson("/apps/{$other->ulid}/deployments/{$deployment->ulid}")->assertOk();
+});
+
+it('fails the deploy with a clear reason when something unexpected breaks', function () {
+    laravelServer()->respondTo('/composer install/', new CommandResult(0, '', false));
+    $app = laravelApp();
+    app()->bind(BuildStage::class, fn () => throw new LogicException('boom'));
+
+    $deployment = app(QueueDeployment::class)->handle($app, 'manual');
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed)
+        ->and($deployment->fresh()->failure_reason)->toBe("Something went wrong on Upentra's side. Deploy again, and contact support if it keeps happening.");
 });

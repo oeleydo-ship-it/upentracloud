@@ -79,6 +79,8 @@ fi
 usermod -aG www-data,docker upentra
 printf 'upentra ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/upentra
 chmod 440 /etc/sudoers.d/upentra
+chmod 711 /home/upentra
+install -d -m 755 -o upentra -g upentra /home/upentra/apps
 install -d -m 700 -o upentra -g upentra /home/upentra/.ssh
 touch /home/upentra/.ssh/authorized_keys
 grep -qxF "$UPENTRA_PUBLIC_KEY" /home/upentra/.ssh/authorized_keys || printf '%s\n' "$UPENTRA_PUBLIC_KEY" >> /home/upentra/.ssh/authorized_keys
