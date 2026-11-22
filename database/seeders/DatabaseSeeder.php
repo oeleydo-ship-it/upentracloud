@@ -2,24 +2,37 @@
 
 namespace Database\Seeders;
 
+use App\Domains\Teams\Enums\TeamRole;
+use App\Domains\Teams\Models\Team;
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
+/**
+ * Local development data only. Every account's password is "password" (UserFactory default).
+ *   admin@upentra.test – super admin, owner of "Acme Studio"
+ *   dev@upentra.test   – developer on "Acme Studio"
+ */
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        if (app()->isProduction()) {
+            $this->command->warn('Refusing to seed demo accounts in production.');
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+            return;
+        }
+
+        $admin = User::factory()->withPersonalTeam()->superAdmin()->create([
+            'name' => 'Ada Admin',
+            'email' => 'admin@upentra.test',
         ]);
+
+        $dev = User::factory()->withPersonalTeam()->create([
+            'name' => 'Dev Example',
+            'email' => 'dev@upentra.test',
+        ]);
+
+        $team = Team::factory()->for($admin, 'owner')->create(['name' => 'Acme Studio']);
+        $team->members()->attach($dev->id, ['role' => TeamRole::Developer->value]);
     }
 }

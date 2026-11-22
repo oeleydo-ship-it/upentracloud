@@ -1,26 +1,89 @@
-import { Head } from '@inertiajs/react';
-import { PlaceholderPattern } from '@/components/ui/placeholder-pattern';
+import { Head, usePage } from '@inertiajs/react';
+import { Button } from '@/components/ui/button';
+import { DeploymentTrack } from '@/components/upentra/deployment-track';
+import { EmptyState } from '@/components/upentra/empty-state';
 import { dashboard } from '@/routes';
 
 export default function Dashboard() {
+    const { currentTeam } = usePage().props;
+
     return (
         <>
             <Head title="Dashboard" />
-            <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
-                <div className="grid auto-rows-min gap-4 md:grid-cols-3">
-                    <div className="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                        <PlaceholderPattern className="absolute inset-0 size-full stroke-neutral-900/20 dark:stroke-neutral-100/20" />
-                    </div>
-                    <div className="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                        <PlaceholderPattern className="absolute inset-0 size-full stroke-neutral-900/20 dark:stroke-neutral-100/20" />
-                    </div>
-                    <div className="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                        <PlaceholderPattern className="absolute inset-0 size-full stroke-neutral-900/20 dark:stroke-neutral-100/20" />
-                    </div>
+            <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8">
+                <div>
+                    <h1 className="text-3xl font-semibold tracking-tight">
+                        {currentTeam?.name ?? 'Dashboard'}
+                    </h1>
+                    <p className="mt-1 text-muted-foreground">
+                        Servers, apps and deployments for this team.
+                    </p>
                 </div>
-                <div className="relative min-h-[100vh] flex-1 overflow-hidden rounded-xl border border-sidebar-border/70 md:min-h-min dark:border-sidebar-border">
-                    <PlaceholderPattern className="absolute inset-0 size-full stroke-neutral-900/20 dark:stroke-neutral-100/20" />
-                </div>
+
+                <EmptyState
+                    title="Connect your first server"
+                    description="Create a managed server, use your own provider account or connect a server you already have. You'll deploy apps to it next."
+                    action={
+                        <Button
+                            disabled
+                            title="Servers arrive in the next release"
+                        >
+                            Add server
+                        </Button>
+                    }
+                />
+
+                <section
+                    aria-labelledby="how-deploys-work"
+                    className="max-w-3xl rounded-lg border bg-card p-6"
+                >
+                    <h2
+                        id="how-deploys-work"
+                        className="text-base font-semibold"
+                    >
+                        How a deploy runs
+                    </h2>
+                    <p className="mt-1 text-muted-foreground">
+                        Every push goes through these stages. You'll watch them
+                        light up live.
+                    </p>
+                    <DeploymentTrack
+                        className="mt-6"
+                        stages={[
+                            { key: 'queued', label: 'Queued', status: 'done' },
+                            {
+                                key: 'cloning',
+                                label: 'Cloning',
+                                status: 'done',
+                            },
+                            {
+                                key: 'installing',
+                                label: 'Installing',
+                                status: 'done',
+                            },
+                            {
+                                key: 'building',
+                                label: 'Building',
+                                status: 'running',
+                            },
+                            {
+                                key: 'deploying',
+                                label: 'Deploying',
+                                status: 'pending',
+                            },
+                            {
+                                key: 'testing',
+                                label: 'Testing',
+                                status: 'pending',
+                            },
+                            {
+                                key: 'completed',
+                                label: 'Live',
+                                status: 'pending',
+                            },
+                        ]}
+                    />
+                </section>
             </div>
         </>
     );

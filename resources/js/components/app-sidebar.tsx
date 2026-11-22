@@ -1,63 +1,138 @@
-import { Link } from '@inertiajs/react';
-import { BookOpen, FolderGit2, LayoutGrid } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import {
+    Database,
+    Globe,
+    LayoutGrid,
+    type LucideIcon,
+    Server,
+    Settings,
+    ShieldCheck,
+    Store,
+    AppWindow,
+} from 'lucide-react';
 import AppLogo from '@/components/app-logo';
-import { NavFooter } from '@/components/nav-footer';
-import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import {
     Sidebar,
     SidebarContent,
     SidebarFooter,
+    SidebarGroup,
     SidebarHeader,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { TeamSwitcher } from '@/components/upentra/team-switcher';
+import { useCurrentUrl } from '@/hooks/use-current-url';
 import { dashboard } from '@/routes';
-import type { NavItem } from '@/types';
 
-const mainNavItems: NavItem[] = [
-    {
-        title: 'Dashboard',
-        href: dashboard(),
-        icon: LayoutGrid,
-    },
+type Item = {
+    title: string;
+    href: string;
+    icon: LucideIcon;
+    /** Phase in which this area ships; shown as "Coming soon" until then. */
+    comingSoon?: boolean;
+};
+
+const workItems: Item[] = [
+    { title: 'Dashboard', href: dashboard().url, icon: LayoutGrid },
+    { title: 'Servers', href: '#', icon: Server, comingSoon: true },
+    { title: 'Apps', href: '#', icon: AppWindow, comingSoon: true },
+    { title: 'Databases', href: '#', icon: Database, comingSoon: true },
+    { title: 'Domains', href: '#', icon: Globe, comingSoon: true },
+    { title: 'Marketplace', href: '#', icon: Store, comingSoon: true },
 ];
 
-const footerNavItems: NavItem[] = [
-    {
-        title: 'Repository',
-        href: 'https://github.com/laravel/react-starter-kit',
-        icon: FolderGit2,
-    },
-    {
-        title: 'Documentation',
-        href: 'https://laravel.com/docs/starter-kits#react',
-        icon: BookOpen,
-    },
-];
+function NavItems({ items }: { items: Item[] }) {
+    const { isCurrentUrl } = useCurrentUrl();
+
+    return (
+        <SidebarMenu>
+            {items.map((item) =>
+                item.comingSoon ? (
+                    <SidebarMenuItem key={item.title}>
+                        <SidebarMenuButton
+                            aria-disabled="true"
+                            className="cursor-default opacity-55 hover:bg-transparent hover:text-sidebar-foreground"
+                            tooltip={{ children: `${item.title}: coming soon` }}
+                        >
+                            <item.icon />
+                            <span>{item.title}</span>
+                            <span className="ml-auto text-[11px] text-sidebar-foreground/70">
+                                Coming soon
+                            </span>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                ) : (
+                    <SidebarMenuItem key={item.title}>
+                        <SidebarMenuButton
+                            asChild
+                            isActive={isCurrentUrl(item.href)}
+                            tooltip={{ children: item.title }}
+                        >
+                            <Link href={item.href} prefetch>
+                                <item.icon />
+                                <span>{item.title}</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                ),
+            )}
+        </SidebarMenu>
+    );
+}
 
 export function AppSidebar() {
+    const { currentTeam, isSuperAdmin } = usePage().props;
+
+    const footerItems: Item[] = [
+        ...(currentTeam
+            ? [
+                  {
+                      title: 'Team settings',
+                      href: `/teams/${currentTeam.ulid}/settings`,
+                      icon: Settings,
+                  },
+              ]
+            : []),
+        ...(isSuperAdmin
+            ? [
+                  {
+                      title: 'Super admin',
+                      href: '/admin/settings',
+                      icon: ShieldCheck,
+                  },
+              ]
+            : []),
+    ];
+
     return (
-        <Sidebar collapsible="icon" variant="inset">
-            <SidebarHeader>
+        <Sidebar collapsible="icon" variant="sidebar">
+            <SidebarHeader className="gap-3">
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <SidebarMenuButton size="lg" asChild>
-                            <Link href={dashboard()} prefetch>
+                            <Link
+                                href={dashboard()}
+                                prefetch
+                                aria-label="Upentra dashboard"
+                            >
                                 <AppLogo />
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
                 </SidebarMenu>
+                <TeamSwitcher />
             </SidebarHeader>
 
             <SidebarContent>
-                <NavMain items={mainNavItems} />
+                <SidebarGroup className="px-2 py-1">
+                    <NavItems items={workItems} />
+                </SidebarGroup>
             </SidebarContent>
 
             <SidebarFooter>
-                <NavFooter items={footerNavItems} className="mt-auto" />
+                <NavItems items={footerItems} />
                 <NavUser />
             </SidebarFooter>
         </Sidebar>

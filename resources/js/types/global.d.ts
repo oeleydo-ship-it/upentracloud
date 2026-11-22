@@ -1,4 +1,5 @@
 import type { Auth } from '@/types/auth';
+import type { CurrentTeam, ServerModes, TeamSummary } from '@/types/teams';
 
 declare module 'react' {
     interface InputHTMLAttributes<T> {
@@ -12,6 +13,10 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            currentTeam: CurrentTeam | null;
+            teams: TeamSummary[];
+            serverModes: ServerModes | null;
+            isSuperAdmin: boolean;
             [key: string]: unknown;
         };
     }
