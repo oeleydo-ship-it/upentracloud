@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\PlatformProviderController;
 use App\Http\Controllers\Admin\PlatformSettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -9,3 +10,8 @@ use Illuminate\Support\Facades\Route;
 Route::redirect('/', '/admin/settings')->name('home');
 Route::get('settings', [PlatformSettingsController::class, 'edit'])->name('settings.edit');
 Route::put('settings', [PlatformSettingsController::class, 'update'])->name('settings.update');
+
+Route::get('providers', [PlatformProviderController::class, 'index'])->name('providers.index');
+Route::post('providers', [PlatformProviderController::class, 'store'])->name('providers.store');
+Route::delete('providers/{account}', [PlatformProviderController::class, 'destroy'])->name('providers.destroy');
+Route::post('providers/sync', [PlatformProviderController::class, 'sync'])->name('providers.sync');

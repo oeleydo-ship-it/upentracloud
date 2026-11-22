@@ -32,6 +32,17 @@ final class TeamPolicy
         return $role->can(Permission::ManageMembers) ? Response::allow() : Response::deny();
     }
 
+    public function manageProviders(User $user, Team $team): Response
+    {
+        $role = $user->roleOn($team);
+
+        if ($role === null) {
+            return Response::denyAsNotFound();
+        }
+
+        return $role->can(Permission::ManageProviders) ? Response::allow() : Response::deny();
+    }
+
     public function updateMember(User $user, Team $team, User $member, TeamRole $newRole): Response
     {
         $check = $this->manageMembers($user, $team);

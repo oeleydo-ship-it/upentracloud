@@ -1,1 +1,13 @@
-{"server":{"id":42,"name":"web-1","status":"running","public_net":{"ipv4":{"ip":"1.2.3.4"},"ipv6":{"ip":"2001:db8::/64"}},"server_type":{"name":"cx22"},"datacenter":{"location":{"name":"fsn1"}}}}
+{
+    "server": {
+        "id": 42,
+        "name": "web-1",
+        "status": "running",
+        "public_net": {
+            "ipv4": { "ip": "1.2.3.4" },
+            "ipv6": { "ip": "2001:db8::/64" }
+        },
+        "server_type": { "name": "cx22" },
+        "datacenter": { "location": { "name": "fsn1" } }
+    }
+}

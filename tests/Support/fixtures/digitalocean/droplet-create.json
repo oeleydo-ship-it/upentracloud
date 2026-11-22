@@ -1,1 +1,19 @@
-{"droplet":{"id":3164494,"name":"web-1","status":"new","networks":{"v4":[],"v6":[]},"region":{"slug":"fra1"},"size_slug":"s-1vcpu-1gb"},"links":{"actions":[{"id":7515,"rel":"create","href":"https://api.digitalocean.com/v2/actions/7515"}]}}
+{
+    "droplet": {
+        "id": 3164494,
+        "name": "web-1",
+        "status": "new",
+        "networks": { "v4": [], "v6": [] },
+        "region": { "slug": "fra1" },
+        "size_slug": "s-1vcpu-1gb"
+    },
+    "links": {
+        "actions": [
+            {
+                "id": 7515,
+                "rel": "create",
+                "href": "https://api.digitalocean.com/v2/actions/7515"
+            }
+        ]
+    }
+}

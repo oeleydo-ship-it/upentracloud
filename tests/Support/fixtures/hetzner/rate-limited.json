@@ -1,1 +1,6 @@
-{"error":{"code":"rate_limit_exceeded","message":"limit of 3600 requests per hour reached"}}
+{
+    "error": {
+        "code": "rate_limit_exceeded",
+        "message": "limit of 3600 requests per hour reached"
+    }
+}

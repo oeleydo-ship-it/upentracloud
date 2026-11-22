@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Teams\AcceptInvitationController;
 use App\Http\Controllers\Teams\CurrentTeamController;
+use App\Http\Controllers\Teams\ProviderAccountController;
 use App\Http\Controllers\Teams\TeamController;
 use App\Http\Controllers\Teams\TeamInvitationController;
 use App\Http\Controllers\Teams\TeamMemberController;
@@ -23,6 +24,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->middleware('throttle:20,1')
             ->name('invitations.store');
         Route::delete('invitations/{invitation}', [TeamInvitationController::class, 'destroy'])->name('invitations.destroy');
+        Route::get('providers', [ProviderAccountController::class, 'index'])->name('providers.index');
+        Route::post('providers', [ProviderAccountController::class, 'store'])
+            ->middleware('throttle:10,1')
+            ->name('providers.store');
+        Route::delete('providers/{account}', [ProviderAccountController::class, 'destroy'])->name('providers.destroy');
         Route::put('members/{member}', [TeamMemberController::class, 'update'])->name('members.update');
         Route::delete('members/{member}', [TeamMemberController::class, 'destroy'])->name('members.destroy');
     });
