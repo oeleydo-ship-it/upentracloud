@@ -2,6 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Domains\Teams\Models\Team;
+use App\Domains\Teams\Tenancy\CurrentTeam;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -42,6 +45,31 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            ...$this->teamProps($request),
+        ];
+    }
+
+    /**
+     * @return array{currentTeam: array{ulid: string, name: string, role: string|null}|null, teams: list<array{ulid: string, name: string}>}
+     */
+    private function teamProps(Request $request): array
+    {
+        $user = $request->user();
+        $team = app(CurrentTeam::class)->get();
+
+        if (! $user instanceof User || $team === null) {
+            return ['currentTeam' => null, 'teams' => []];
+        }
+
+        return [
+            'currentTeam' => [
+                'ulid' => $team->ulid,
+                'name' => $team->name,
+                'role' => $user->roleOn($team)?->value,
+            ],
+            'teams' => array_values($user->teams()->orderBy('teams.id')->get()
+                ->map(fn (Team $t): array => ['ulid' => $t->ulid, 'name' => $t->name])
+                ->all()),
         ];
     }
 }

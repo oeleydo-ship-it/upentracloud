@@ -2,11 +2,28 @@
 
 namespace Tests;
 
+use Illuminate\Database\Migrations\Migrator;
+use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Laravel\Fortify\Features;
 
 abstract class TestCase extends BaseTestCase
 {
+    /**
+     * Also run tests/Support/migrations, so test-only tables exist without
+     * DDL inside test transactions (which would force a full DB rebuild).
+     */
+    public function createApplication(): Application
+    {
+        $app = parent::createApplication();
+
+        $app->afterResolving('migrator', function (Migrator $migrator): void {
+            $migrator->path(base_path('tests/Support/migrations'));
+        });
+
+        return $app;
+    }
+
     protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void
     {
         if (! Features::enabled($feature)) {
