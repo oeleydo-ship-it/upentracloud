@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Ssh\Testing;
+
+use App\Domains\Servers\Models\Server;
+use App\Domains\Ssh\Contracts\SshService;
+use App\Domains\Ssh\Data\CommandResult;
+use App\Domains\Ssh\Exceptions\SshException;
+use PHPUnit\Framework\Assert;
+
+/**
+ * In-memory SshService for tests. Records what would have run and replays
+ * scripted results (first matching regex wins; default: exit 0, no output).
+ */
+final class FakeSshService implements SshService
+{
+    /** @var list<array{server: int, command: string}> */
+    public array $commands = [];
+
+    /** @var list<array{server: int, script: string}> */
+    public array $scripts = [];
+
+    /** @var array<string, string> path => contents */
+    public array $files = [];
+
+    /** @var list<array{pattern: string, result: CommandResult}> */
+    private array $responses = [];
+
+    private bool $unreachable = false;
+
+    public static function install(): self
+    {
+        $fake = new self;
+        app()->instance(SshService::class, $fake);
+
+        return $fake;
+    }
+
+    public function respondTo(string $pattern, CommandResult $result): self
+    {
+        $this->responses[] = ['pattern' => $pattern, 'result' => $result];
+
+        return $this;
+    }
+
+    public function failConnections(): self
+    {
+        $this->unreachable = true;
+
+        return $this;
+    }
+
+    public function execute(Server $server, string $command, ?callable $onOutput = null, int $timeout = 300): CommandResult
+    {
+        $this->guard($server);
+        $this->commands[] = ['server' => $server->id, 'command' => $command];
+
+        return $this->respond($command, $onOutput);
+    }
+
+    public function runScript(Server $server, string $script, ?callable $onOutput = null, int $timeout = 1800): CommandResult
+    {
+        $this->guard($server);
+        $this->scripts[] = ['server' => $server->id, 'script' => $script];
+
+        return $this->respond($script, $onOutput);
+    }
+
+    public function upload(Server $server, string $contents, string $remotePath): void
+    {
+        $this->guard($server);
+        $this->files[$remotePath] = $contents;
+    }
+
+    public function download(Server $server, string $remotePath): string
+    {
+        $this->guard($server);
+
+        return $this->files[$remotePath] ?? throw new SshException("Couldn't read {$remotePath} on the server.");
+    }
+
+    public function checkConnection(Server $server): bool
+    {
+        return ! $this->unreachable;
+    }
+
+    public function restartService(Server $server, string $service): CommandResult
+    {
+        return $this->execute($server, 'systemctl restart '.escapeshellarg($service));
+    }
+
+    public function readLog(Server $server, string $path, int $lines = 200): string
+    {
+        return $this->execute($server, "tail -n {$lines} ".escapeshellarg($path))->output;
+    }
+
+    public function assertRan(string $needle): void
+    {
+        Assert::assertTrue(
+            collect($this->commands)->contains(fn (array $c) => str_contains($c['command'], $needle)),
+            "No command containing [{$needle}] was run.",
+        );
+    }
+
+    public function assertRanScriptContaining(string $needle): void
+    {
+        Assert::assertTrue(
+            collect($this->scripts)->contains(fn (array $s) => str_contains($s['script'], $needle)),
+            "No script containing [{$needle}] was run.",
+        );
+    }
+
+    private function guard(Server $server): void
+    {
+        if ($this->unreachable) {
+            throw new SshException("Couldn't reach {$server->ipv4} on port {$server->ssh_port}.");
+        }
+    }
+
+    private function respond(string $input, ?callable $onOutput): CommandResult
+    {
+        foreach ($this->responses as $response) {
+            if (preg_match($response['pattern'], $input) === 1) {
+                if ($onOutput !== null && $response['result']->output !== '') {
+                    $onOutput($response['result']->output);
+                }
+
+                return $response['result'];
+            }
+        }
+
+        return new CommandResult(0, '', false);
+    }
+}

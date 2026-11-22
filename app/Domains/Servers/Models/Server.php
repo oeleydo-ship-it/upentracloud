@@ -64,6 +64,9 @@ class Server extends Model
 
     protected $hidden = ['agent_token_hash', 'byo_token_hash', 'host_key_fingerprint'];
 
+    /** @var array<string, mixed> */
+    protected $attributes = ['ssh_port' => 22];
+
     protected function casts(): array
     {
         return [

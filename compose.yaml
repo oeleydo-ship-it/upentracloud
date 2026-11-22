@@ -21,6 +21,13 @@ services:
     app:
         <<: *php
 
+    # Test-only SSH target for `bin/dev test --group=integration` (see docker/sshd/Dockerfile).
+    sshd:
+        build:
+            context: .
+            dockerfile: docker/sshd/Dockerfile
+        profiles: [testing]
+
     horizon:
         <<: *php
         command: php artisan horizon

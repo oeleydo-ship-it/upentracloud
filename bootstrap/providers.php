@@ -3,6 +3,7 @@
 use App\Domains\Audit\AuditServiceProvider;
 use App\Domains\Platform\PlatformServiceProvider;
 use App\Domains\Providers\ProvidersServiceProvider;
+use App\Domains\Ssh\SshServiceProvider;
 use App\Domains\Teams\TeamsServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\FortifyServiceProvider;
@@ -15,5 +16,6 @@ return [
     AuditServiceProvider::class,
     PlatformServiceProvider::class,
     ProvidersServiceProvider::class,
+    SshServiceProvider::class,
     TeamsServiceProvider::class,
 ];
