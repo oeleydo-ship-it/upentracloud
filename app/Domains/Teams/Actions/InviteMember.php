@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Teams\Actions;
+
+use App\Domains\Teams\Enums\TeamRole;
+use App\Domains\Teams\Mail\TeamInvitationMail;
+use App\Domains\Teams\Models\Team;
+use App\Domains\Teams\Models\TeamInvitation;
+use App\Models\User;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+
+final class InviteMember
+{
+    /**
+     * Invite (or re-invite) an email address. Re-inviting replaces the token and resets the expiry.
+     * Authorization is the caller's job via TeamPolicy::manageMembers.
+     */
+    public function handle(Team $team, User $by, string $email, TeamRole $role): TeamInvitation
+    {
+        if ($role === TeamRole::Owner) {
+            throw new InvalidArgumentException('Invitations cannot grant the owner role.');
+        }
+
+        $email = Str::lower(trim($email));
+
+        if ($team->members()->where('email', $email)->exists()) {
+            throw ValidationException::withMessages(['email' => 'This person is already a member of the team.']);
+        }
+
+        $plainToken = Str::random(40);
+
+        $invitation = TeamInvitation::query()->updateOrCreate(
+            ['team_id' => $team->id, 'email' => $email],
+            [
+                'invited_by' => $by->id,
+                'role' => $role,
+                'token_hash' => TeamInvitation::hashToken($plainToken),
+                'expires_at' => now()->addDays(TeamInvitation::TTL_DAYS),
+            ],
+        );
+
+        $invitation->setRelation('team', $team);
+
+        Mail::to($email)->send(new TeamInvitationMail($invitation, $plainToken));
+
+        return $invitation;
+    }
+}

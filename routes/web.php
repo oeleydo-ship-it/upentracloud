@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Controllers\Teams\AcceptInvitationController;
 use App\Http\Controllers\Teams\CurrentTeamController;
 use App\Http\Controllers\Teams\TeamController;
+use App\Http\Controllers\Teams\TeamInvitationController;
+use App\Http\Controllers\Teams\TeamMemberController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -11,6 +14,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('teams', [TeamController::class, 'store'])->name('teams.store');
     Route::put('current-team', [CurrentTeamController::class, 'update'])->name('current-team.update');
+
+    Route::prefix('teams/{team}')->name('teams.')->group(function () {
+        Route::post('invitations', [TeamInvitationController::class, 'store'])->name('invitations.store');
+        Route::delete('invitations/{invitation}', [TeamInvitationController::class, 'destroy'])->name('invitations.destroy');
+        Route::put('members/{member}', [TeamMemberController::class, 'update'])->name('members.update');
+        Route::delete('members/{member}', [TeamMemberController::class, 'destroy'])->name('members.destroy');
+    });
+
+    Route::get('invitations/{invitation}', [AcceptInvitationController::class, 'show'])->name('invitations.show');
+    Route::post('invitations/{invitation}/accept', [AcceptInvitationController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('invitations.accept');
 });
 
 require __DIR__.'/settings.php';

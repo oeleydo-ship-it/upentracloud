@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Teams;
+
+use App\Domains\Teams\Actions\InviteMember;
+use App\Domains\Teams\Enums\TeamRole;
+use App\Domains\Teams\Models\Team;
+use App\Domains\Teams\Models\TeamInvitation;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Teams\StoreInvitationRequest;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Gate;
+
+class TeamInvitationController extends Controller
+{
+    public function store(StoreInvitationRequest $request, Team $team, InviteMember $inviteMember): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $inviteMember->handle(
+            $team,
+            $user,
+            $request->string('email')->toString(),
+            TeamRole::from($request->string('role')->toString()),
+        );
+
+        return back()->with('status', 'Invitation sent.');
+    }
+
+    public function destroy(Team $team, TeamInvitation $invitation): RedirectResponse
+    {
+        Gate::authorize('manageMembers', $team);
+        abort_unless($invitation->team_id === $team->id, 404);
+
+        $invitation->delete();
+
+        return back()->with('status', 'Invitation cancelled.');
+    }
+}

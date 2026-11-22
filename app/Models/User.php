@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domains\Shared\Concerns\HasPublicUlid;
 use App\Domains\Teams\Contracts\TeamRepository;
 use App\Domains\Teams\Enums\Permission;
 use App\Domains\Teams\Enums\TeamRole;
@@ -25,6 +26,7 @@ use Laravel\Sanctum\HasApiTokens;
 
 /**
  * @property int $id
+ * @property string $ulid
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
@@ -44,7 +46,7 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+    use HasApiTokens, HasFactory, HasPublicUlid, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
 
     /**
      * @var array<string, mixed>
