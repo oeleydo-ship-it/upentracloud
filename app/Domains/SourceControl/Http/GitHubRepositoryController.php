@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\SourceControl\Http;
+
+use App\Domains\SourceControl\Exceptions\SourceControlException;
+use App\Domains\SourceControl\Services\GitHubAccounts;
+use App\Domains\SourceControl\Services\GitHubClient;
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/** JSON for the create-app form's repository and branch pickers. */
+class GitHubRepositoryController extends Controller
+{
+    public function __construct(private readonly GitHubAccounts $accounts) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->withClient($request, fn (GitHubClient $github) => ['repositories' => $github->repositories()]);
+    }
+
+    public function branches(Request $request, string $owner, string $repo): JsonResponse
+    {
+        return $this->withClient($request, fn (GitHubClient $github) => ['branches' => $github->branches("{$owner}/{$repo}")]);
+    }
+
+    /**
+     * @param  callable(GitHubClient): array<string, mixed>  $call
+     */
+    private function withClient(Request $request, callable $call): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $account = $this->accounts->for($user);
+
+        if ($account === null) {
+            return response()->json(['message' => 'Connect GitHub first.'], 409);
+        }
+
+        try {
+            return response()->json($call($this->accounts->client($account)));
+        } catch (SourceControlException $e) {
+            return response()->json(['message' => $e->getMessage()], 502);
+        }
+    }
+}

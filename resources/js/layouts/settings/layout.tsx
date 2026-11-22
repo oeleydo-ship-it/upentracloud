@@ -31,6 +31,11 @@ const sidebarNavItems: NavItem[] = [
         href: '/settings/api-tokens',
         icon: null,
     },
+    {
+        title: 'GitHub',
+        href: '/settings/github',
+        icon: null,
+    },
 ];
 
 export default function SettingsLayout({ children }: PropsWithChildren) {

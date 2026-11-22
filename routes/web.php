@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\SourceControl\Http\GitHubOAuthController;
+use App\Domains\SourceControl\Http\GitHubRepositoryController;
 use App\Http\Controllers\Apps\AppController;
 use App\Http\Controllers\Apps\EnvironmentController;
 use App\Http\Controllers\ByoController;
@@ -23,6 +25,14 @@ Route::middleware('throttle:20,1')->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
+
+    Route::get('auth/github', [GitHubOAuthController::class, 'redirect'])->name('github.redirect');
+    Route::get('auth/github/callback', [GitHubOAuthController::class, 'callback'])->name('github.callback');
+    Route::get('settings/github', [GitHubOAuthController::class, 'show'])->name('github.show');
+    Route::delete('settings/github', [GitHubOAuthController::class, 'destroy'])->name('github.destroy');
+    Route::get('github/repositories', [GitHubRepositoryController::class, 'index'])->middleware('throttle:30,1')->name('github.repositories');
+    Route::get('github/repositories/{owner}/{repo}/branches', [GitHubRepositoryController::class, 'branches'])
+        ->where(['owner' => '[A-Za-z0-9._-]+', 'repo' => '[A-Za-z0-9._-]+'])->middleware('throttle:60,1')->name('github.branches');
 
     Route::get('apps', [AppController::class, 'index'])->name('apps.index');
     Route::get('apps/create', [AppController::class, 'create'])->name('apps.create');

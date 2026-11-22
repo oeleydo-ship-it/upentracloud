@@ -7,6 +7,7 @@ use App\Domains\Platform\PlatformServiceProvider;
 use App\Domains\Providers\ProvidersServiceProvider;
 use App\Domains\Provisioning\ProvisioningServiceProvider;
 use App\Domains\Servers\ServersServiceProvider;
+use App\Domains\SourceControl\SourceControlServiceProvider;
 use App\Domains\Ssh\SshServiceProvider;
 use App\Domains\Teams\TeamsServiceProvider;
 use App\Providers\AppServiceProvider;
@@ -19,6 +20,7 @@ return [
     HorizonServiceProvider::class,
     ApplicationsServiceProvider::class,
     AuditServiceProvider::class,
+    SourceControlServiceProvider::class,
     MonitoringServiceProvider::class,
     PlatformServiceProvider::class,
     ProvidersServiceProvider::class,
