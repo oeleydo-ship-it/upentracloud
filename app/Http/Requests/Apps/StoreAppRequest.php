@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Apps;
+
+use App\Domains\Applications\Enums\AppType;
+use App\Domains\Applications\Models\Application;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+
+class StoreAppRequest extends FormRequest
+{
+    /**
+     * Remote https:// or git@host: URLs only. No local paths, other protocols (file://,
+     * ext::), option-looking values or shell characters ever reach `git clone`.
+     */
+    public const REPOSITORY_URL = '/^(https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/[A-Za-z0-9._~\/-]+|git@[A-Za-z0-9.-]+:[A-Za-z0-9._~\/-]+)$/';
+
+    /** Git branch names we accept: no leading dash, no "..", safe characters only. */
+    public const BRANCH = '/^(?!-)(?!.*\.\.)[A-Za-z0-9._\/-]+$/';
+
+    public function authorize(): bool
+    {
+        return Gate::allows('create', Application::class);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:50', 'regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/'],
+            'server' => ['required', 'string', 'size:26'],
+            'type' => ['required', Rule::enum(AppType::class)],
+            'repository_url' => ['required', 'string', 'max:500', 'regex:'.self::REPOSITORY_URL],
+            'repository_full_name' => ['nullable', 'string', 'max:200', 'regex:/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/'],
+            'branch' => ['required', 'string', 'max:200', 'regex:'.self::BRANCH],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'name.regex' => 'Use lowercase letters, numbers and dashes, like shop.',
+            'repository_url.regex' => 'Use an https:// or git@ address of a Git repository.',
+            'branch.regex' => "That isn't a valid branch name.",
+        ];
+    }
+}

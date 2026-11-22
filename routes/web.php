@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Apps\AppController;
+use App\Http\Controllers\Apps\EnvironmentController;
 use App\Http\Controllers\ByoController;
 use App\Http\Controllers\Servers\ServerActionController;
 use App\Http\Controllers\Servers\ServerController;
@@ -21,6 +23,12 @@ Route::middleware('throttle:20,1')->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
+
+    Route::get('apps', [AppController::class, 'index'])->name('apps.index');
+    Route::get('apps/create', [AppController::class, 'create'])->name('apps.create');
+    Route::post('apps', [AppController::class, 'store'])->middleware('throttle:20,1')->name('apps.store');
+    Route::get('apps/{app}', [AppController::class, 'show'])->name('apps.show');
+    Route::put('apps/{app}/environment', [EnvironmentController::class, 'update'])->name('apps.environment.update');
 
     Route::get('servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('servers/create', [ServerController::class, 'create'])->name('servers.create');

@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Applications\Policies;
+
+use App\Domains\Applications\Models\Application;
+use App\Domains\Teams\Enums\Permission;
+use App\Domains\Teams\Models\Team;
+use App\Domains\Teams\Tenancy\CurrentTeam;
+use App\Models\User;
+
+/** Apps are team-scoped (another team's app 404s at binding); these decide what a role may do. */
+final class ApplicationPolicy
+{
+    public function viewAny(User $user): bool
+    {
+        return $this->can($user, app(CurrentTeam::class)->get(), Permission::ViewResources);
+    }
+
+    public function view(User $user, Application $app): bool
+    {
+        return $this->can($user, $this->team($app), Permission::ViewResources);
+    }
+
+    public function create(User $user): bool
+    {
+        return $this->can($user, app(CurrentTeam::class)->get(), Permission::ManageApplications);
+    }
+
+    public function update(User $user, Application $app): bool
+    {
+        return $this->can($user, $this->team($app), Permission::ManageApplications);
+    }
+
+    public function deploy(User $user, Application $app): bool
+    {
+        return $this->can($user, $this->team($app), Permission::Deploy);
+    }
+
+    public function delete(User $user, Application $app): bool
+    {
+        return $this->can($user, $this->team($app), Permission::ManageApplications);
+    }
+
+    /** Env values are shown to anyone who may change the app; others see masked values. */
+    public function viewSecrets(User $user, Application $app): bool
+    {
+        return $this->update($user, $app);
+    }
+
+    private function team(Application $app): ?Team
+    {
+        return Team::query()->whereKey($app->team_id)->first();
+    }
+
+    private function can(User $user, ?Team $team, Permission $permission): bool
+    {
+        return $team !== null && $user->hasPermission($team, $permission);
+    }
+}
