@@ -22,19 +22,21 @@ use Illuminate\Support\Carbon;
  * @property string $certificate_status none|pending|issued|failed
  * @property Carbon|null $certificate_expires_at
  * @property string|null $failure_reason
+ * @property Carbon|null $expiry_notified_at
  * @property-read Application $application
  */
 class Domain extends Model
 {
     use BelongsToTeam, HasPublicUlid;
 
-    protected $fillable = ['team_id', 'application_id', 'hostname', 'kind', 'verified_at', 'certificate_status', 'certificate_expires_at', 'failure_reason'];
+    protected $fillable = ['team_id', 'application_id', 'hostname', 'kind', 'verified_at', 'certificate_status', 'certificate_expires_at', 'failure_reason', 'expiry_notified_at'];
 
     protected function casts(): array
     {
         return [
             'verified_at' => 'datetime',
             'certificate_expires_at' => 'datetime',
+            'expiry_notified_at' => 'datetime',
         ];
     }
 

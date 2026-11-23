@@ -49,6 +49,9 @@ use InvalidArgumentException;
  * @property string|null $monthly_cost
  * @property Carbon|null $provisioned_at
  * @property Carbon|null $last_seen_at
+ * @property Carbon|null $unreachable_since
+ * @property Carbon|null $postgres_installed_at
+ * @property array<string, string>|null $service_status
  * @property Carbon|null $created_at
  * @property-read SshKey|null $sshKey
  * @property-read ProviderAccount|null $providerAccount
@@ -78,6 +81,9 @@ class Server extends Model
             'byo_token_expires_at' => 'datetime',
             'provisioned_at' => 'datetime',
             'last_seen_at' => 'datetime',
+            'unreachable_since' => 'datetime',
+            'postgres_installed_at' => 'datetime',
+            'service_status' => 'array',
             'hourly_cost' => 'decimal:5',
             'monthly_cost' => 'decimal:2',
         ];
