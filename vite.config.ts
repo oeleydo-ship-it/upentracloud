@@ -7,6 +7,10 @@ import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
+// Set by the `vite` service in compose.yaml: Vite runs in the container (Wayfinder needs PHP)
+// and the browser reaches it on this host port.
+const dockerPort = process.env.VITE_DOCKER_PORT;
+
 export default defineConfig({
     plugins: lazyPlugins(() => [
         laravel({
@@ -32,8 +36,26 @@ export default defineConfig({
         }),
     ]),
     server: {
+        ...(dockerPort && {
+            host: '0.0.0.0',
+            port: 5173,
+            strictPort: true,
+            origin: `http://localhost:${dockerPort}`,
+            hmr: { host: 'localhost', clientPort: Number(dockerPort) },
+            cors: { origin: /^https?:\/\/localhost(:\d+)?$/ },
+        }),
         watch: {
+            // Windows bind mounts don't forward file events into the container.
+            usePolling: Boolean(dockerPort),
+            interval: 1000,
+            binaryInterval: 3000,
             ignored: [
+                '**/storage/**',
+                '**/docs/**',
+                '**/tests/**',
+                '**/.superpowers/**',
+                '**/bootstrap/cache/**',
+                '**/public/build/**',
                 '**/.agents/**',
                 '**/.claude/**',
                 '**/.cursor/**',
