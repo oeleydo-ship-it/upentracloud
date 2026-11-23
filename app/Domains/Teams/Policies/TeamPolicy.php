@@ -32,6 +32,18 @@ final class TeamPolicy
         return $role->can(Permission::ManageMembers) ? Response::allow() : Response::deny();
     }
 
+    /** Plan, card and invoices: owners only (spec §4.3). */
+    public function manageBilling(User $user, Team $team): Response
+    {
+        $role = $user->roleOn($team);
+
+        if ($role === null) {
+            return Response::denyAsNotFound();
+        }
+
+        return $role->can(Permission::ManageBilling) ? Response::allow() : Response::deny();
+    }
+
     public function manageProviders(User $user, Team $team): Response
     {
         $role = $user->roleOn($team);

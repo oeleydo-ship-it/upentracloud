@@ -18,6 +18,7 @@ use App\Http\Controllers\SourceControl\GitHubOAuthController;
 use App\Http\Controllers\SourceControl\GitHubRepositoryController;
 use App\Http\Controllers\SourceControl\GitHubWebhookController;
 use App\Http\Controllers\Teams\AcceptInvitationController;
+use App\Http\Controllers\Teams\BillingController;
 use App\Http\Controllers\Teams\CurrentTeamController;
 use App\Http\Controllers\Teams\NotificationController;
 use App\Http\Controllers\Teams\ProviderAccountController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Teams\TeamController;
 use App\Http\Controllers\Teams\TeamInvitationController;
 use App\Http\Controllers\Teams\TeamMemberController;
 use Illuminate\Support\Facades\Route;
+use Laravel\Cashier\Http\Controllers\WebhookController as CashierWebhookController;
 
 Route::inertia('/', 'welcome')->name('home');
 
@@ -38,7 +40,11 @@ Route::middleware('throttle:20,1')->group(function () {
     Route::post('byo/{token}/ready', [ByoController::class, 'ready'])->where('token', '[A-Za-z0-9]{40}')->name('byo.ready');
 });
 
+// Stripe webhooks: verified by Cashier's signature middleware (STRIPE_WEBHOOK_SECRET).
+Route::post('webhooks/stripe', [CashierWebhookController::class, 'handleWebhook'])->middleware('throttle:120,1')->name('cashier.webhook');
+
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('billing', [BillingController::class, 'current'])->name('billing');
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
 
     Route::get('auth/github', [GitHubOAuthController::class, 'redirect'])->name('github.redirect');
@@ -108,6 +114,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('teams/{team}')->name('teams.')->group(function () {
         Route::get('settings', [TeamController::class, 'show'])->name('show');
         Route::get('notifications', [NotificationController::class, 'show'])->name('notifications.show');
+        Route::get('billing', [BillingController::class, 'show'])->name('billing.show');
+        Route::post('billing/checkout', [BillingController::class, 'checkout'])->middleware('throttle:10,1')->name('billing.checkout');
+        Route::post('billing/plan', [BillingController::class, 'changePlan'])->middleware('throttle:10,1')->name('billing.plan');
+        Route::get('billing/portal', [BillingController::class, 'portal'])->middleware('throttle:10,1')->name('billing.portal');
         Route::put('notifications', [NotificationController::class, 'update'])->middleware('throttle:30,1')->name('notifications.update');
         Route::delete('/', [TeamController::class, 'destroy'])->name('destroy');
         Route::post('invitations', [TeamInvitationController::class, 'store'])

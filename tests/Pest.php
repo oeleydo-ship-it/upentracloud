@@ -23,8 +23,16 @@ pest()->extend(TestCase::class)->in('Unit', 'Arch', 'Integration');
 function onBusinessPlan(Team $team): Team
 {
     Plan::query()->where('slug', 'business')->update(['stripe_price_id' => 'price_business_test']);
-    $subscription = $team->subscriptions()->create(['type' => 'default', 'stripe_id' => 'sub_'.uniqid(), 'stripe_status' => 'active']);
-    $subscription->items()->create(['stripe_id' => 'si_'.uniqid(), 'stripe_product' => 'prod_business', 'stripe_price' => 'price_business_test', 'quantity' => 1]);
+
+    return onPlan($team, 'price_business_test');
+}
+
+/** Gives the team an active `default` subscription on this Stripe price, plus the usage item. */
+function onPlan(Team $team, string $price, string $status = 'active'): Team
+{
+    $subscription = $team->subscriptions()->create(['type' => 'default', 'stripe_id' => 'sub_'.uniqid(), 'stripe_status' => $status]);
+    $subscription->items()->create(['stripe_id' => 'si_'.uniqid(), 'stripe_product' => 'prod_plan', 'stripe_price' => $price, 'quantity' => 1]);
+    $subscription->items()->create(['stripe_id' => 'si_'.uniqid(), 'stripe_product' => 'prod_usage', 'stripe_price' => 'price_usage']);
 
     return $team;
 }

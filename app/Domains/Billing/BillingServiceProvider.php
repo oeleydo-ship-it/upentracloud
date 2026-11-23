@@ -6,9 +6,14 @@ namespace App\Domains\Billing;
 
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Gateways\FakeBillingGateway;
+use App\Domains\Billing\Gateways\StripeGateway;
+use App\Domains\Billing\Listeners\StripeEventListener;
 use App\Domains\Shared\DomainServiceProvider;
 use App\Domains\Teams\Models\Team;
+use Illuminate\Support\Facades\Event;
 use Laravel\Cashier\Cashier;
+use Laravel\Cashier\Events\WebhookHandled;
+use Laravel\Cashier\Events\WebhookReceived;
 
 final class BillingServiceProvider extends DomainServiceProvider
 {
@@ -16,9 +21,10 @@ final class BillingServiceProvider extends DomainServiceProvider
     {
         parent::register();
 
-        // The Stripe gateway is bound once it exists (Task 4); until then and without a
-        // Stripe key, payments are recorded by the fake.
-        $this->app->singleton(BillingGateway::class, FakeBillingGateway::class);
+        // Without a Stripe secret (local, tests) payments are only recorded by the fake.
+        $this->app->singleton(BillingGateway::class, fn () => config('cashier.secret')
+            ? new StripeGateway
+            : new FakeBillingGateway);
 
         // Cashier's stock migrations assume users; Upentra bills teams (its own migration).
         Cashier::ignoreRoutes();
@@ -33,5 +39,8 @@ final class BillingServiceProvider extends DomainServiceProvider
         parent::boot();
 
         Cashier::useCustomerModel(Team::class);
+
+        Event::listen(WebhookReceived::class, [StripeEventListener::class, 'received']);
+        Event::listen(WebhookHandled::class, [StripeEventListener::class, 'handled']);
     }
 }
