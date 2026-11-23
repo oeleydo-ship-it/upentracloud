@@ -1,4 +1,6 @@
 set -euo pipefail
+# Cached config and views must stay writable by php-fpm (www-data group).
+umask 002
 app=@sh($appPath)
 release=@sh($release)
 cd "$release"

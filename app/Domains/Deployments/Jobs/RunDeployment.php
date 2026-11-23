@@ -155,17 +155,30 @@ final class RunDeployment implements ShouldQueue
         }
     }
 
-    /** Upload the .env and deploy key as root-only files, then install them for upentra. */
+    /**
+     * Upload the env files and deploy key as root-only files, then install them for upentra.
+     * Git apps get one env file per runtime format (see EnvRenderer); marketplace apps one.
+     */
     private function prepare(DeploymentContext $context, SshService $ssh, EnvRenderer $env): void
     {
         $uploads = '/root/.upentra/uploads/'.$context->deployment->ulid;
         $ssh->execute($context->server, 'install -d -m 700 /root/.upentra/uploads');
-        $ssh->upload($context->server, $this->envFile($context, $env), "{$uploads}.env");
+
+        $files = $context->app->isTemplate()
+            ? ['.env' => $this->envFile($context, $env)]
+            : array_combine(array_values(EnvRenderer::FORMATS), array_values($env->formats($context->app)));
+        $envUploads = [];
+
+        foreach ($files as $name => $contents) {
+            $ssh->upload($context->server, $contents, $uploads.$name);
+            $envUploads[$name] = $uploads.$name;
+        }
+
         $ssh->upload($context->server, $context->app->deploy_key_private, "{$uploads}.key");
 
         $context->run('deploy.prepare', [
             'appPath' => $context->app->path(),
-            'envUpload' => "{$uploads}.env",
+            'envUploads' => $envUploads,
             'keyUpload' => "{$uploads}.key",
         ], failure: "Couldn't prepare the app folder on the server.", asRoot: true, timeout: 120);
     }

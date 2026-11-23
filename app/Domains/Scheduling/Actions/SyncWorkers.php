@@ -65,6 +65,7 @@ final class SyncWorkers
             'command='.str_replace('%', '%%', $worker->command),
             "directory={$worker->directory}",
             'user=upentra',
+            'umask=002',
             'environment=HOME="/home/upentra",USER="upentra"',
             "numprocs={$worker->processes}",
             'process_name=%(program_name)s_%(process_num)02d',

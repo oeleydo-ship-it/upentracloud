@@ -5,7 +5,9 @@ set -euo pipefail
 chmod 711 /home/upentra
 install -d -o upentra -g upentra -m 755 /home/upentra/apps
 install -d -o upentra -g upentra -m 755 @sh($appPath) @sh($appPath.'/releases') @sh($appPath.'/shared')
-install -o upentra -g upentra -m 600 @sh($envUpload) @sh($appPath.'/shared/.env')
-rm -f @sh($envUpload)
+@foreach ($envUploads as $name => $upload)
+install -o upentra -g upentra -m 600 @sh($upload) @sh($appPath.'/shared/'.$name)
+rm -f @sh($upload)
+@endforeach
 install -o upentra -g upentra -m 600 @sh($keyUpload) @sh($appPath.'/.deploy_key')
 rm -f @sh($keyUpload)

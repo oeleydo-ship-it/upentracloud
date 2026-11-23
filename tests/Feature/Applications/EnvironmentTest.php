@@ -87,3 +87,41 @@ it('renders a dotenv file that escapes quotes, newlines and dollar signs', funct
         "PLAIN=\"hello\"\nTRICKY=\"a \\\"quoted\\\" \\\$HOME\\nnext line \\\\ end\"\n",
     );
 });
+
+it('writes a dotenv file Node can read without leftover escapes', function () {
+    [, $app] = ownerWithApp();
+    $app->production()->variables()->createMany([
+        ['key' => 'PLAIN', 'value' => 'hello'],
+        ['key' => 'TRICKY', 'value' => "a \"quoted\" \$HOME\nnext \ end"],
+        ['key' => 'APOSTROPHE', 'value' => "it's"],
+        ['key' => 'EVERYTHING', 'value' => "it's \"all\" `here`"],
+    ]);
+
+    $files = app(EnvRenderer::class)->formats($app);
+
+    // Variables come back in key order.
+    expect($files['node'])->toBe("APOSTROPHE=`it's`\nPLAIN='hello'\nTRICKY='a \"quoted\" \$HOME\nnext \ end'\n")
+        ->and(EnvRenderer::unwritable($app, 'node'))->toBe(['EVERYTHING']);
+});
+
+it('writes literal KEY=value lines for docker run, leaving out values with line breaks', function () {
+    [, $app] = ownerWithApp();
+    $app->production()->variables()->createMany([
+        ['key' => 'PLAIN', 'value' => 'hello "world" $HOME'],
+        ['key' => 'MULTI', 'value' => "two\nlines"],
+    ]);
+
+    expect(app(EnvRenderer::class)->formats($app)['docker'])->toBe("PLAIN=hello \"world\" \$HOME\n")
+        ->and(EnvRenderer::unwritable($app, 'docker'))->toBe(['MULTI']);
+});
+
+it('writes compose interpolation values single-quoted, leaving out what compose can not hold', function () {
+    [, $app] = ownerWithApp();
+    $app->production()->variables()->createMany([
+        ['key' => 'PLAIN', 'value' => 'p@ss $word'],
+        ['key' => 'QUOTE', 'value' => "it's"],
+    ]);
+
+    expect(app(EnvRenderer::class)->formats($app)['compose'])->toBe("PLAIN='p@ss \$word'\n")
+        ->and(EnvRenderer::unwritable($app, 'compose'))->toBe(['QUOTE']);
+});

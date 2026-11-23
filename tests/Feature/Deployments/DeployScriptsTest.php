@@ -45,7 +45,7 @@ function deployData(): array
         'reloadFpm' => true,
         'stopMode' => 'node',
         'keepReleases' => ['01JA', '01JB'],
-        'envUpload' => '/root/.upentra/uploads/01JDEPLOY.env',
+        'envUploads' => ['.env' => '/root/.upentra/uploads/01JDEPLOY.env'],
         'keyUpload' => '/root/.upentra/uploads/01JDEPLOY.key',
         'upstreamPort' => 3001,
     ];
@@ -178,3 +178,47 @@ it('renders the marketplace scripts as valid strict bash', function (string $nam
     expect($script)->toStartWith("#!/usr/bin/env bash\nset -euo pipefail\n");
     bashAccepts($script);
 })->with(['write-compose', 'activate-template', 'wait-ready', 'remove-app']);
+
+it('lets php-fpm (www-data) write Laravel storage and the bootstrap cache', function () {
+    $install = deployScript('install-laravel', deployData());
+    $activate = deployScript('activate-laravel', deployData());
+
+    expect($install)->toContain("umask 002\n")
+        ->toContain('chgrp -R www-data "$app/shared/storage" "$release/bootstrap/cache"')
+        ->toContain('chmod -R g+rwX "$app/shared/storage" "$release/bootstrap/cache"')
+        ->toContain('find "$app/shared/storage" "$release/bootstrap/cache" -type d -exec chmod g+s {} +')
+        ->and(strpos($activate, 'umask 002'))->toBeLessThan(strpos($activate, 'php artisan optimize'));
+});
+
+it('gives each app type the env file format it can read', function () {
+    $data = [...deployData(), 'envUploads' => ['.env' => '/root/.upentra/uploads/01J.env', '.env.node' => '/root/.upentra/uploads/01J.env.node']];
+
+    expect(deployScript('prepare', $data))
+        ->toContain("install -o upentra -g upentra -m 600 '/root/.upentra/uploads/01J.env' '/home/upentra/apps/shop/shared/.env'")
+        ->toContain("install -o upentra -g upentra -m 600 '/root/.upentra/uploads/01J.env.node' '/home/upentra/apps/shop/shared/.env.node'")
+        ->and(deployScript('install-node', deployData()))->toContain("ln -sfn '/home/upentra/apps/shop/shared/.env.node' .env")
+        ->and(deployScript('activate-docker', deployData()))
+        ->toContain("--env-file '/home/upentra/apps/shop/shared/.env.docker'")
+        ->toContain("docker compose -p \"\$name\" --env-file '/home/upentra/apps/shop/shared/.env.compose' up -d --build --remove-orphans");
+});
+
+it('refuses compose files that publish a fixed host port instead of ${PORT}', function () {
+    $dir = sys_get_temp_dir().'/compose-'.uniqid();
+    mkdir("{$dir}/bin", 0755, true);
+    file_put_contents("{$dir}/bin/docker", "#!/bin/bash\necho \"docker \$*\"\n");
+    chmod("{$dir}/bin/docker", 0755);
+    $script = deployScript('activate-docker', [...deployData(), 'release' => $dir]);
+    file_put_contents("{$dir}/activate.sh", $script);
+    $run = fn () => Process::env(['PATH' => "{$dir}/bin:".getenv('PATH')])->run(['bash', "{$dir}/activate.sh"]);
+
+    file_put_contents("{$dir}/compose.yaml", "services:\n  web:\n    build: .\n    ports:\n      - \"8080:80\"\n");
+    $fixed = $run();
+    expect($fixed->successful())->toBeFalse()
+        ->and($fixed->output())->toContain('compose.yaml must publish the web port as "${PORT}:<container port>"')
+        ->not->toContain('docker compose');
+
+    file_put_contents("{$dir}/compose.yaml", "services:\n  web:\n    build: .\n    ports:\n      - \"127.0.0.1:\${PORT}:80\"\n");
+    $ok = $run();
+    expect($ok->successful())->toBeTrue($ok->errorOutput())
+        ->and($ok->output())->toContain('docker compose -p shop-green');
+})->skipOnWindows();

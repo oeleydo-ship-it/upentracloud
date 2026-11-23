@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Deployments\Pipeline\Stages;
 
 use App\Domains\Applications\Enums\AppType;
+use App\Domains\Applications\Services\EnvRenderer;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
@@ -48,6 +49,8 @@ final class ActivateStage implements PipelineStage
                 throw new DeploymentFailed('This app has no ports. Delete it and create it again as a Node, Next.js or Docker app.');
             }
 
+            self::ensureEnvWritable($context);
+
             $context->run($context->type === AppType::Docker ? 'deploy.activate-docker' : 'deploy.activate-node', [
                 'appPath' => $app->path(),
                 'release' => $context->releasePath,
@@ -74,6 +77,27 @@ final class ActivateStage implements PipelineStage
 
         $previous = DeploymentContext::marker($result->output, 'previous');
         $context->previousRelease = $previous !== null && $previous !== '' && $previous !== $context->releasePath ? $previous : null;
+    }
+
+    /**
+     * Docker and Node read env files that can't hold every character, so a value that
+     * would be dropped stops the deploy instead of starting the app without it.
+     *
+     * @throws DeploymentFailed
+     */
+    private static function ensureEnvWritable(DeploymentContext $context): void
+    {
+        $format = $context->type === AppType::Docker ? 'docker' : 'node';
+        $keys = EnvRenderer::unwritable($context->app, $format);
+
+        if ($keys === []) {
+            return;
+        }
+
+        $what = $format === 'docker'
+            ? "Docker env files can't hold line breaks"
+            : "Node env files can't hold a value with ', ` and \" all in it";
+        throw new DeploymentFailed(implode(', ', $keys).": {$what}. Change it in the Environment tab, then deploy again.");
     }
 
     /**

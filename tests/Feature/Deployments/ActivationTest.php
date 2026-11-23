@@ -117,3 +117,15 @@ it('fails the first php release cleanly when there is nothing to roll back to', 
     expect($deployment->fresh()->failure_reason)->toBe("The new release didn't pass its health check (no response).")
         ->and(scriptsRun($ssh))->not->toContain('That release is no longer on the server');
 });
+
+it('stops instead of starting a node app without a value its env file can not hold', function () {
+    $ssh = nodeServer();
+    $app = nodeApp();
+    $app->production()->variables()->create(['key' => 'MIXED', 'value' => "it's \"all\" `here`"]);
+
+    $deployment = app(QueueDeployment::class)->handle($app->fresh(), 'manual');
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed)
+        ->and($deployment->fresh()->failure_reason)->toBe("MIXED: Node env files can't hold a value with ', ` and \" all in it. Change it in the Environment tab, then deploy again.")
+        ->and(scriptsRun($ssh))->not->toContain('pm2 start');
+});

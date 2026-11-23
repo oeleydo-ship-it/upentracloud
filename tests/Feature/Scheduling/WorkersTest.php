@@ -44,6 +44,7 @@ it('writes a Supervisor program per worker and reloads Supervisor', function () 
         'command=node worker.js --label=50%%',
         'directory=/home/upentra',
         'user=upentra',
+        'umask=002',
         'environment=HOME="/home/upentra",USER="upentra"',
         'numprocs=3',
         'process_name=%(program_name)s_%(process_num)02d',

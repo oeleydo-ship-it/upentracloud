@@ -1,6 +1,6 @@
 set -euo pipefail
 cd @sh($release)
-ln -sfn @sh($appPath.'/shared/.env') .env
+ln -sfn @sh($appPath.'/shared/.env.node') .env
 @switch ($packageManager)
 @case('pnpm')
 pnpm install --frozen-lockfile
