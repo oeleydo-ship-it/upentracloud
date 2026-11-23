@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domains\Provisioning\Steps;
 
+use App\Domains\Monitoring\Services\AgentInstaller;
 use App\Domains\Provisioning\Exceptions\ProvisioningFailed;
-use App\Domains\Provisioning\ScriptRenderer;
 use App\Domains\Provisioning\TaskRunner;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
-use Illuminate\Support\Str;
 
 /**
  * Issues a fresh agent token ("{server ulid}.{secret}", only the secret's hash is
@@ -25,13 +24,7 @@ final class InstallAgent extends ProvisioningStep
             return;
         }
 
-        $secret = Str::random(40);
-        $server->forceFill(['agent_token_hash' => hash('sha256', $secret)])->save();
-
-        $script = app(ScriptRenderer::class)->render('install-agent', [
-            'agentToken' => "{$server->ulid}.{$secret}",
-            'ingestUrl' => url('/api/agent/metrics'),
-        ]);
+        $script = app(AgentInstaller::class)->script($server);
 
         $task = app(TaskRunner::class)->run($server, 'Install metrics agent', $script, timeout: 300);
 

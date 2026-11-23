@@ -77,6 +77,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('servers/{server}/power-off', [ServerActionController::class, 'powerOff'])->name('servers.power-off');
     Route::post('servers/{server}/power-on', [ServerActionController::class, 'powerOn'])->name('servers.power-on');
     Route::post('servers/{server}/retry', [ServerActionController::class, 'retry'])->name('servers.retry');
+    Route::post('servers/{server}/agent', [ServerActionController::class, 'updateAgent'])->middleware('throttle:10,1')->name('servers.agent.update');
     Route::delete('servers/{server}', [ServerActionController::class, 'destroy'])->name('servers.destroy');
     Route::post('servers/{server}/databases', [DatabaseController::class, 'store'])->middleware('throttle:30,1')->name('servers.databases.store');
     Route::delete('servers/{server}/databases/{database}', [DatabaseController::class, 'destroy'])->scopeBindings()->name('servers.databases.destroy');

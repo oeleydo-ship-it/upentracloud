@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Servers;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Monitoring\Actions\UpdateAgent;
 use App\Domains\Provisioning\ProvisioningPipeline;
 use App\Domains\Servers\Actions\DeleteServer;
 use App\Domains\Servers\Actions\ServerPower;
@@ -12,6 +13,7 @@ use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -61,6 +63,14 @@ class ServerActionController extends Controller
         $audit->record('server.provisioning_retried', $server, ['step' => $server->failed_step]);
 
         return $this->done('Retrying setup.');
+    }
+
+    public function updateAgent(Request $request, Server $server, UpdateAgent $update): RedirectResponse
+    {
+        Gate::authorize('manage', $server);
+        $update->handle($server, $request->user());
+
+        return $this->done('Metrics agent updated.');
     }
 
     public function destroy(Server $server, DeleteServer $deleteServer): RedirectResponse

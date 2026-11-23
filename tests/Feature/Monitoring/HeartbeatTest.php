@@ -1,0 +1,150 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domains\Monitoring\Events\ServerCameOnline;
+use App\Domains\Monitoring\Events\ServerWentOffline;
+use App\Domains\Monitoring\Jobs\CheckHeartbeats;
+use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Models\ServerTask;
+use App\Domains\Ssh\Testing\FakeSshService;
+use App\Domains\Teams\Enums\TeamRole;
+use App\Models\User;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+
+beforeEach(function () {
+    Event::fake([ServerWentOffline::class, ServerCameOnline::class]);
+    Date::setTestNow('2026-11-23 12:00:00');
+});
+
+/** A ready server with an agent that last reported $secondsAgo and has been in its status for 10 minutes. */
+function agentServer(int $secondsAgo, array $attributes = []): array
+{
+    $server = Server::factory()->ready()->create($attributes);
+    $secret = str_repeat('h', 40);
+    $server->forceFill(['agent_token_hash' => hash('sha256', $secret), 'last_seen_at' => now()->subSeconds($secondsAgo)])->save();
+    DB::table('servers')->where('id', $server->id)->update(['updated_at' => now()->subMinutes(10)]);
+
+    return [$server->fresh(), "{$server->ulid}.{$secret}"];
+}
+
+function heartbeat(array $overrides = []): array
+{
+    return [
+        'recorded_at' => now()->toIso8601String(), 'cpu_percent' => 5, 'load1' => 0.1, 'memory_used_mb' => 100,
+        'memory_total_mb' => 1000, 'disk_used_gb' => 1, 'disk_total_gb' => 10, 'net_rx_bytes' => 0, 'net_tx_bytes' => 0, ...$overrides,
+    ];
+}
+
+it('marks a server offline after three minutes without a heartbeat, not before', function () {
+    [$quiet] = agentServer(181);
+    [$recent] = agentServer(170);
+
+    (new CheckHeartbeats)->handle();
+
+    expect($quiet->fresh()->status)->toBe(ServerStatus::Offline)
+        ->and($quiet->fresh()->unreachable_since?->toDateTimeString())->toBe('2026-11-23 12:00:00')
+        ->and($quiet->events()->latest('id')->value('message'))->toBe('No heartbeat for 3 minutes')
+        ->and($recent->fresh()->status)->toBe(ServerStatus::Ready);
+    Event::assertDispatchedTimes(ServerWentOffline::class, 1);
+    Event::assertDispatched(ServerWentOffline::class, fn (ServerWentOffline $e) => $e->serverId === $quiet->id);
+});
+
+it('never marks servers without an agent or never seen as offline', function () {
+    $noAgent = Server::factory()->ready()->create();
+    $noAgent->forceFill(['last_seen_at' => now()->subHour()])->save();
+    [$neverSeen] = agentServer(0);
+    $neverSeen->forceFill(['last_seen_at' => null])->save();
+    DB::table('servers')->update(['updated_at' => now()->subHour()]);
+
+    (new CheckHeartbeats)->handle();
+
+    expect($noAgent->fresh()->status)->toBe(ServerStatus::Ready)
+        ->and($neverSeen->fresh()->status)->toBe(ServerStatus::Ready);
+    Event::assertNotDispatched(ServerWentOffline::class);
+});
+
+it('gives a server three minutes after a status change before judging it', function () {
+    [$server] = agentServer(600);
+    DB::table('servers')->where('id', $server->id)->update(['updated_at' => now()->subMinute()]); // just powered on
+
+    (new CheckHeartbeats)->handle();
+
+    expect($server->fresh()->status)->toBe(ServerStatus::Ready);
+});
+
+it('sends one notification per transition even when the check runs twice', function () {
+    [$server] = agentServer(400);
+
+    (new CheckHeartbeats)->handle();
+    (new CheckHeartbeats)->handle();
+
+    expect($server->fresh()->status)->toBe(ServerStatus::Offline);
+    Event::assertDispatchedTimes(ServerWentOffline::class, 1);
+});
+
+it('brings an unreachable server back on its next metrics post, once', function () {
+    [$server, $token] = agentServer(400);
+    (new CheckHeartbeats)->handle();
+
+    $this->withToken($token)->postJson('/api/agent/metrics', heartbeat())->assertAccepted();
+    $this->withToken($token)->postJson('/api/agent/metrics', heartbeat())->assertAccepted();
+
+    $fresh = $server->fresh();
+    expect($fresh->status)->toBe(ServerStatus::Ready)
+        ->and($fresh->unreachable_since)->toBeNull()
+        ->and($server->events()->latest('id')->value('message'))->toBe('Heartbeat received');
+    Event::assertDispatchedTimes(ServerCameOnline::class, 1);
+});
+
+it('does not revive a server powered off from the panel', function () {
+    [$server, $token] = agentServer(10);
+    $server->transitionTo(ServerStatus::Offline, 'Powered off');
+
+    $this->withToken($token)->postJson('/api/agent/metrics', heartbeat())->assertAccepted();
+
+    expect($server->fresh()->status)->toBe(ServerStatus::Offline);
+    Event::assertNotDispatched(ServerCameOnline::class);
+});
+
+it('stores known service states and drops unknown names and values', function () {
+    [$server, $token] = agentServer(10);
+
+    $this->withToken($token)->postJson('/api/agent/metrics', heartbeat(['services' => [
+        'nginx' => 'active', 'php8.4-fpm' => 'failed', 'mysql' => 'inactive', 'redis-server' => 'active',
+        'supervisor' => 'weird', 'postgresql' => 'inactive', 'sshd' => 'active', '<script>' => 'active',
+    ]]))->assertAccepted();
+
+    expect($server->fresh()->service_status)->toEqual([
+        'nginx' => 'active', 'php8.4-fpm' => 'failed', 'mysql' => 'inactive', 'redis-server' => 'active',
+        'supervisor' => 'unknown', 'postgresql' => 'inactive',
+    ]);
+});
+
+it('keeps accepting samples from agents that do not report services', function () {
+    [$server, $token] = agentServer(10);
+    $server->forceFill(['service_status' => ['nginx' => 'active']])->save();
+
+    $this->withToken($token)->postJson('/api/agent/metrics', heartbeat())->assertAccepted();
+
+    expect($server->fresh()->service_status)->toBe(['nginx' => 'active']);
+});
+
+it('reinstalls the agent with a fresh token as a task', function () {
+    $ssh = FakeSshService::install();
+    $owner = User::factory()->withPersonalTeam()->create();
+    [$server] = agentServer(10, ['team_id' => $owner->current_team_id]);
+    $oldHash = $server->agent_token_hash;
+
+    $this->actingAs($owner)->post("/servers/{$server->ulid}/agent")->assertRedirect()->assertSessionHasNoErrors();
+
+    $script = collect($ssh->scripts)->pluck('script')->implode("\n");
+    expect($server->fresh()->agent_token_hash)->not->toBe($oldHash)
+        ->and(ServerTask::query()->value('name'))->toBe('Update metrics agent')
+        ->and($script)->toContain('systemctl is-active');
+
+    $this->actingAs(serverMember($server, TeamRole::Viewer))->post("/servers/{$server->ulid}/agent")->assertForbidden();
+});

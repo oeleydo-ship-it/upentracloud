@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Monitoring\Jobs\CheckHeartbeats;
 use App\Domains\Monitoring\Jobs\FlushMetrics;
 use App\Domains\Monitoring\Jobs\PruneMetrics;
 use App\Domains\Monitoring\Jobs\RollupMetrics;
@@ -23,6 +24,12 @@ foreach ([ProviderType::DigitalOcean, ProviderType::Hetzner] as $type) {
 Schedule::call(fn () => app()->call([new FlushMetrics, 'handle']))
     ->everyThirtySeconds()
     ->name('Flush buffered metrics')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::call(fn () => (new CheckHeartbeats)->handle())
+    ->everyMinute()
+    ->name('Check server heartbeats')
     ->withoutOverlapping()
     ->onOneServer();
 

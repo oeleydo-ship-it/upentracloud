@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domains\Monitoring\Http;
 
 use App\Domains\Monitoring\Buffers\MetricsBuffer;
+use App\Domains\Monitoring\Events\ServerCameOnline;
 use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Exceptions\StaleServerState;
 use App\Domains\Servers\Models\Server;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +21,8 @@ use Throwable;
 final class AgentMetricsController
 {
     private const CLOCK_SKEW_MINUTES = 5;
+
+    public const SERVICES = ['nginx', 'php8.4-fpm', 'mysql', 'redis-server', 'supervisor', 'postgresql'];
 
     public function __invoke(Request $request, MetricsBuffer $buffer): JsonResponse
     {
@@ -36,6 +40,7 @@ final class AgentMetricsController
             'disk_total_gb' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'net_rx_bytes' => ['required', 'integer', 'min:0'],
             'net_tx_bytes' => ['required', 'integer', 'min:0'],
+            'services' => ['sometimes', 'array', 'max:20'],
         ]);
 
         $buffer->push([
@@ -54,6 +59,18 @@ final class AgentMetricsController
         if ($server->last_seen_at === null || $server->last_seen_at->lt(now()->subSeconds(30))) {
             $server->forceFill(['last_seen_at' => now()])->saveQuietly();
         }
+
+        if (isset($data['services']) && is_array($data['services'])) {
+            $services = self::services($data['services']);
+            $stored = $server->service_status ?? [];
+            ksort($stored); // MySQL reorders JSON keys, so compare sorted
+
+            if ($services !== $stored) {
+                $server->forceFill(['service_status' => $services])->saveQuietly();
+            }
+        }
+
+        self::backOnline($server);
 
         return response()->json(['ok' => true], 202);
     }
@@ -74,6 +91,48 @@ final class AgentMetricsController
         }
 
         return hash_equals($server->agent_token_hash, hash('sha256', $parts[2])) ? $server : null;
+    }
+
+    /**
+     * Only a server marked offline for missing heartbeats comes back: one powered off
+     * in the panel has no unreachable_since and stays offline.
+     */
+    private static function backOnline(Server $server): void
+    {
+        if ($server->status !== ServerStatus::Offline || $server->unreachable_since === null) {
+            return;
+        }
+
+        try {
+            $server->transitionTo(ServerStatus::Ready, 'Heartbeat received');
+        } catch (StaleServerState) {
+            return;
+        }
+
+        $server->forceFill(['unreachable_since' => null])->saveQuietly();
+        ServerCameOnline::dispatch($server->id);
+    }
+
+    /**
+     * Known services only, with states limited to what the agent reports.
+     *
+     * @param  array<mixed>  $reported
+     * @return array<string, string>
+     */
+    private static function services(array $reported): array
+    {
+        $services = [];
+
+        foreach (self::SERVICES as $name) {
+            if (array_key_exists($name, $reported)) {
+                $state = $reported[$name];
+                $services[$name] = is_string($state) && in_array($state, ['active', 'inactive', 'failed'], true) ? $state : 'unknown';
+            }
+        }
+
+        ksort($services);
+
+        return $services;
     }
 
     private static function recordedAt(?string $value): CarbonImmutable
