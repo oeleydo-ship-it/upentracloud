@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Domains\Teams\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Domains\Teams\Mail\TeamInvitationMail;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Models\TeamInvitation;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -37,15 +39,19 @@ final class InviteMember
 
         $plainToken = Str::random(40);
 
-        $invitation = TeamInvitation::query()->updateOrCreate(
-            ['team_id' => $team->id, 'email' => $email],
-            [
-                'invited_by' => $by->id,
-                'role' => $role,
-                'token_hash' => TeamInvitation::hashToken($plainToken),
-                'expires_at' => now()->addDays(TeamInvitation::TTL_DAYS),
-            ],
-        );
+        $invitation = DB::transaction(function () use ($team, $by, $email, $role, $plainToken): TeamInvitation {
+            app(PlanLimitGuard::class)->ensure($team, 'members', $email);
+
+            return TeamInvitation::query()->updateOrCreate(
+                ['team_id' => $team->id, 'email' => $email],
+                [
+                    'invited_by' => $by->id,
+                    'role' => $role,
+                    'token_hash' => TeamInvitation::hashToken($plainToken),
+                    'expires_at' => now()->addDays(TeamInvitation::TTL_DAYS),
+                ],
+            );
+        });
 
         $invitation->setRelation('team', $team);
 

@@ -36,7 +36,7 @@ beforeEach(function () {
     Notification::fake();
     Mail::fake();
     $this->owner = User::factory()->withPersonalTeam()->create();
-    $this->team = Team::query()->findOrFail($this->owner->current_team_id);
+    $this->team = onBusinessPlan(Team::query()->findOrFail($this->owner->current_team_id));
 });
 
 function subscribedEvents(Team $team, User $user): array

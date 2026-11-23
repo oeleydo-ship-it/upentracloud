@@ -32,7 +32,7 @@ it('records team creation, invitations and removals', function () {
     $owner = User::factory()->withPersonalTeam()->create();
 
     $this->actingAs($owner)->post('/teams', ['name' => 'Acme']);
-    $team = Team::query()->where('name', 'Acme')->sole();
+    $team = onBusinessPlan(Team::query()->where('name', 'Acme')->sole());
     $this->actingAs($owner)->post("/teams/{$team->ulid}/invitations", ['email' => 'x@example.com', 'role' => 'viewer']);
     $viewer = User::factory()->withPersonalTeam()->create();
     $team->members()->attach($viewer->id, ['role' => TeamRole::Viewer->value]);

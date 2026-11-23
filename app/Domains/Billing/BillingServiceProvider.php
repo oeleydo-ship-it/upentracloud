@@ -22,6 +22,10 @@ final class BillingServiceProvider extends DomainServiceProvider
 
         // Cashier's stock migrations assume users; Upentra bills teams (its own migration).
         Cashier::ignoreRoutes();
+
+        // An overdue team keeps its plan during the grace period; dunning (not a sudden
+        // drop to Free limits) decides what happens if the payment never arrives.
+        Cashier::keepPastDueSubscriptionsActive();
     }
 
     public function boot(): void

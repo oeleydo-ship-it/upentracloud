@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Deployments\Actions;
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Enums\StageStatus;
 use App\Domains\Deployments\Events\DeploymentStatusChanged;
@@ -12,6 +13,7 @@ use App\Domains\Deployments\Exceptions\StaleDeploymentState;
 use App\Domains\Deployments\Jobs\RunDeployment;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Servers\Events\LiveUpdate;
+use App\Domains\Teams\Models\Team;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -36,6 +38,7 @@ final class QueueDeployment
     ): Deployment {
         [$deployment, $cancelled] = DB::transaction(function () use ($app, $trigger, $by, $sha, $message, $rollbackOf): array {
             Application::withoutTeamScope()->whereKey($app->id)->lockForUpdate()->first();
+            app(PlanLimitGuard::class)->ensure(Team::query()->findOrFail($app->team_id), 'deploys');
 
             $cancelled = [];
 

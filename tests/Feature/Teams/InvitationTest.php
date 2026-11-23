@@ -18,7 +18,7 @@ use Tests\TestCase;
 function teamWithAdmin(): array
 {
     $owner = User::factory()->withPersonalTeam()->create();
-    $team = Team::factory()->for($owner, 'owner')->create(['name' => 'Acme']);
+    $team = onBusinessPlan(Team::factory()->for($owner, 'owner')->create(['name' => 'Acme']));
     $admin = User::factory()->withPersonalTeam()->create();
     $team->members()->attach($admin->id, ['role' => TeamRole::Admin->value]);
 

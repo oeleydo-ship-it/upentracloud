@@ -8,6 +8,7 @@ use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Services\PortAllocator;
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Ssh\KeyGenerator;
@@ -55,6 +56,7 @@ final class CreateApplication
         $type = AppType::from($input['type']);
 
         return DB::transaction(function () use ($team, $by, $input, $server, $type): Application {
+            app(PlanLimitGuard::class)->ensure($team, 'apps');
             [$blue, $green] = $type->needsPorts() ? $this->ports->allocate($server) : [null, null];
             $pair = $this->keys->ed25519("upentra deploy {$input['name']}");
 

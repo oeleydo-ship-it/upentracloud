@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Teams\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Notifications\Services\NotificationChannels;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Models\TeamInvitation;
@@ -53,6 +54,7 @@ final class AcceptInvitation
             $team = $locked->team;
 
             if (! $user->belongsToTeam($team)) {
+                app(PlanLimitGuard::class)->ensure($team, 'joining');
                 $team->members()->attach($user->id, ['role' => $locked->role->value]);
                 app(NotificationChannels::class)->ensureDefaults($team, $user);
             }

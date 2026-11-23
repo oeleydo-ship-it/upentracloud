@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Servers\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Models\ProviderAccount;
@@ -51,7 +52,11 @@ final class CreateServer
             : $this->providerAttributes($team, $mode, $input);
 
         try {
-            $server = DB::transaction(fn (): Server => $this->insert($team, $mode, $input, $attributes));
+            $server = DB::transaction(function () use ($team, $mode, $input, $attributes): Server {
+                app(PlanLimitGuard::class)->ensure($team, 'servers');
+
+                return $this->insert($team, $mode, $input, $attributes);
+            });
         } catch (UniqueConstraintViolationException) {
             // A concurrent submit with the same name won the race (unique team_id + live_name).
             throw ValidationException::withMessages(['name' => 'You already have a server with this name.']);

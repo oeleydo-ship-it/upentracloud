@@ -10,6 +10,7 @@ use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * GitHub push webhooks. Public and CSRF-exempt, so the per-app HMAC signature is the
@@ -53,7 +54,12 @@ class GitHubWebhookController extends Controller
         }
 
         $message = $request->json('head_commit.message');
-        $deployment = $queueDeployment->handle($app, 'push', sha: $sha, message: is_string($message) ? $message : null);
+        try {
+            $deployment = $queueDeployment->handle($app, 'push', sha: $sha, message: is_string($message) ? $message : null);
+        } catch (ValidationException $e) {
+            // Over the plan's monthly deploys: GitHub gets an answer, not an error to retry.
+            return response()->json(['status' => 'skipped', 'skipped' => collect($e->errors())->flatten()->first()], 202);
+        }
 
         return response()->json(['status' => 'queued', 'deployment' => $deployment->ulid], 202);
     }
