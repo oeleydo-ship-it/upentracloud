@@ -8,6 +8,8 @@ use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Databases\Models\DatabaseUser;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Models\ProviderAccount;
+use App\Domains\Scheduling\Models\CronJob;
+use App\Domains\Scheduling\Models\Worker;
 use App\Domains\Servers\Enums\ServerMode;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Events\LiveUpdate;
@@ -54,6 +56,8 @@ use InvalidArgumentException;
  * @property Carbon|null $unreachable_since
  * @property Carbon|null $postgres_installed_at
  * @property array<string, string>|null $service_status
+ * @property Carbon|null $crontab_out_of_sync_at
+ * @property Carbon|null $workers_out_of_sync_at
  * @property Carbon|null $created_at
  * @property-read SshKey|null $sshKey
  * @property-read ProviderAccount|null $providerAccount
@@ -86,6 +90,8 @@ class Server extends Model
             'unreachable_since' => 'datetime',
             'postgres_installed_at' => 'datetime',
             'service_status' => 'array',
+            'crontab_out_of_sync_at' => 'datetime',
+            'workers_out_of_sync_at' => 'datetime',
             'hourly_cost' => 'decimal:5',
             'monthly_cost' => 'decimal:2',
         ];
@@ -176,6 +182,22 @@ class Server extends Model
     public function databaseUsers(): HasMany
     {
         return $this->hasMany(DatabaseUser::class);
+    }
+
+    /**
+     * @return HasMany<CronJob, $this>
+     */
+    public function cronJobs(): HasMany
+    {
+        return $this->hasMany(CronJob::class);
+    }
+
+    /**
+     * @return HasMany<Worker, $this>
+     */
+    public function workers(): HasMany
+    {
+        return $this->hasMany(Worker::class);
     }
 
     /**

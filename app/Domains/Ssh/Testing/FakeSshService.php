@@ -45,6 +45,14 @@ final class FakeSshService implements SshService
         return $this;
     }
 
+    /** Forget canned responses: every command succeeds with no output again. */
+    public function clearResponses(): self
+    {
+        $this->responses = [];
+
+        return $this;
+    }
+
     public function failConnections(): self
     {
         $this->unreachable = true;
