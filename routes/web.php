@@ -6,6 +6,7 @@ use App\Http\Controllers\Apps\DomainController;
 use App\Http\Controllers\Apps\EnvironmentController;
 use App\Http\Controllers\ByoController;
 use App\Http\Controllers\MarketplaceController;
+use App\Http\Controllers\Servers\DatabaseController;
 use App\Http\Controllers\Servers\ServerActionController;
 use App\Http\Controllers\Servers\ServerController;
 use App\Http\Controllers\SourceControl\GitHubOAuthController;
@@ -73,6 +74,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('servers/{server}/power-on', [ServerActionController::class, 'powerOn'])->name('servers.power-on');
     Route::post('servers/{server}/retry', [ServerActionController::class, 'retry'])->name('servers.retry');
     Route::delete('servers/{server}', [ServerActionController::class, 'destroy'])->name('servers.destroy');
+    Route::post('servers/{server}/databases', [DatabaseController::class, 'store'])->middleware('throttle:30,1')->name('servers.databases.store');
+    Route::delete('servers/{server}/databases/{database}', [DatabaseController::class, 'destroy'])->scopeBindings()->name('servers.databases.destroy');
 
     Route::get('teams/create', [TeamController::class, 'create'])->name('teams.create');
     Route::post('teams', [TeamController::class, 'store'])->name('teams.store');

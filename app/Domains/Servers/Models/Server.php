@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Servers\Models;
 
+use App\Domains\Databases\Models\DatabaseInstance;
+use App\Domains\Databases\Models\DatabaseUser;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Models\ProviderAccount;
 use App\Domains\Servers\Enums\ServerMode;
@@ -158,6 +160,22 @@ class Server extends Model
     public function latestMetric(): HasOne
     {
         return $this->hasOne(ServerMetric::class)->latestOfMany('recorded_at');
+    }
+
+    /**
+     * @return HasMany<DatabaseInstance, $this>
+     */
+    public function databases(): HasMany
+    {
+        return $this->hasMany(DatabaseInstance::class);
+    }
+
+    /**
+     * @return HasMany<DatabaseUser, $this>
+     */
+    public function databaseUsers(): HasMany
+    {
+        return $this->hasMany(DatabaseUser::class);
     }
 
     /**
