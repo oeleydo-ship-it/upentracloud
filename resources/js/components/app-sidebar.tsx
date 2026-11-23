@@ -39,7 +39,7 @@ const workItems: Item[] = [
     { title: 'Dashboard', href: dashboard().url, icon: LayoutGrid },
     { title: 'Servers', href: '/servers', icon: Server },
     { title: 'Apps', href: '/apps', icon: AppWindow },
-    { title: 'Databases', href: '#', icon: Database, comingSoon: true },
+    { title: 'Databases', href: '/databases', icon: Database },
     { title: 'Domains', href: '#', icon: Globe, comingSoon: true },
     { title: 'Marketplace', href: '/marketplace', icon: Store },
 ];

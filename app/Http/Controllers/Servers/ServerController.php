@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Servers;
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Models\ProviderAccount;
 use App\Domains\Providers\Models\ProviderRegion;
 use App\Domains\Providers\Models\ProviderSize;
 use App\Domains\Providers\Repositories\ProviderAccountRepository;
+use App\Domains\Scheduling\Services\CronSchedule;
 use App\Domains\Servers\Actions\ByoConnection;
 use App\Domains\Servers\Actions\CreateServer;
 use App\Domains\Servers\Enums\ServerMode;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Presenters\OperatePresenter;
 use App\Domains\Servers\Presenters\ServerPresenter;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Tenancy\CurrentTeam;
@@ -91,18 +94,27 @@ class ServerController extends Controller
         return to_route('servers.show', $server);
     }
 
-    public function show(Server $server): Response
+    public function show(Server $server, OperatePresenter $operate): Response
     {
         Gate::authorize('view', $server);
 
         return Inertia::render('servers/show', [
-            'server' => $this->presenter->detail($server),
+            'server' => [...$this->presenter->detail($server), ...$operate->serverState($server)],
             'steps' => $this->presenter->steps($server),
             'tasks' => $this->presenter->tasks($server),
             'latestMetric' => $this->presenter->latestMetric($server),
             'apps' => Application::query()->where('server_id', $server->id)->orderBy('name')->get(['ulid', 'name', 'type', 'detected_type'])
                 ->map(fn (Application $a) => ['ulid' => $a->ulid, 'name' => $a->name, 'typeLabel' => ($a->detected_type ?? $a->type)->label()])->values()->all(),
-            'can' => ['manage' => Gate::allows('manage', $server)],
+            'databases' => $operate->databases($server),
+            'databaseUsers' => $operate->databaseUsers($server),
+            'cronJobs' => $operate->cronJobs($server),
+            'workers' => $operate->workers($server),
+            'laravelApps' => $operate->laravelApps($server),
+            'cronPresets' => CronSchedule::presets(),
+            'can' => [
+                'manage' => Gate::allows('manage', $server),
+                'manageDatabases' => Gate::allows('create', [DatabaseInstance::class, $server]),
+            ],
         ]);
     }
 

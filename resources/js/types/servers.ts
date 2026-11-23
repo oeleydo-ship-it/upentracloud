@@ -1,4 +1,5 @@
 import type { StepState } from '@/components/upentra/provisioning-steps';
+import type { ServiceState } from '@/types/operate';
 
 export type ServerStatus =
     | 'pending'
@@ -36,6 +37,12 @@ export type ServerDetail = ServerSummary & {
     lastSeenAt: string | null;
     monthlyCost: string | null;
     publicKey: string | null;
+    serviceStatus: Record<string, ServiceState> | null;
+    hasAgent: boolean;
+    unreachableSince: string | null;
+    postgresInstalled: boolean;
+    crontabOutOfSync: boolean;
+    workersOutOfSync: boolean;
 };
 
 export type ServerStep = { key: string; label: string; state: StepState };

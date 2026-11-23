@@ -4,10 +4,24 @@ import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { CronPanel } from '@/components/upentra/cron-panel';
+import { DatabasesPanel } from '@/components/upentra/databases-panel';
 import { ProvisioningSteps } from '@/components/upentra/provisioning-steps';
+import { ServerMetrics } from '@/components/upentra/server-metrics';
 import { ServerStatusDot } from '@/components/upentra/server-status';
+import { ServerTabs, tabFromUrl } from '@/components/upentra/server-tabs';
+import type { ServerTab } from '@/components/upentra/server-tabs';
+import { ServiceStatus } from '@/components/upentra/service-status';
 import { TaskLog } from '@/components/upentra/task-log';
+import { WorkersPanel } from '@/components/upentra/workers-panel';
 import { useClipboard } from '@/hooks/use-clipboard';
+import type {
+    CronJobRow,
+    DatabaseRow,
+    DatabaseUserRow,
+    OneTimePassword,
+    WorkerRow,
+} from '@/types/operate';
 import type {
     ServerDetail,
     ServerMetric,
@@ -34,6 +48,12 @@ export default function ShowServer({
     tasks,
     latestMetric,
     apps,
+    databases,
+    databaseUsers,
+    cronJobs,
+    workers,
+    laravelApps,
+    cronPresets,
     can,
 }: {
     server: ServerDetail;
@@ -41,7 +61,13 @@ export default function ShowServer({
     tasks: ServerTask[];
     latestMetric: ServerMetric | null;
     apps: { ulid: string; name: string; typeLabel: string }[];
-    can: { manage: boolean };
+    databases: DatabaseRow[];
+    databaseUsers: DatabaseUserRow[];
+    cronJobs: CronJobRow[];
+    workers: WorkerRow[];
+    laravelApps: { ulid: string; name: string }[];
+    cronPresets: Record<string, string>;
+    can: { manage: boolean; manageDatabases: boolean };
 }) {
     const page = usePage();
     const errors = page.props.errors as Record<string, string | undefined>;
@@ -55,10 +81,31 @@ export default function ShowServer({
         }
     }, [flashedCommand]);
     const [copied, copy] = useClipboard();
+    // The one-time database password is flashed once; keep it while the page stays open.
+    const flashedPassword = (
+        page.flash as { databasePassword?: OneTimePassword } | undefined
+    )?.databasePassword;
+    const [dbPassword, setDbPassword] = useState<OneTimePassword | null>(
+        flashedPassword ?? null,
+    );
+    useEffect(() => {
+        if (flashedPassword) {
+            setDbPassword(flashedPassword);
+        }
+    }, [flashedPassword]);
+    const [tab, setTab] = useState<ServerTab>(() => tabFromUrl());
+    const changeTab = (next: ServerTab) => {
+        setTab(next);
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', next);
+        window.history.replaceState(window.history.state, '', url);
+    };
+    const [selectedTask, setSelectedTask] = useState<string | null>(null);
     // Live chunks received since `tasks` was last loaded from the server.
     const [live, setLive] = useState<Record<string, string>>({});
     useEffect(() => setLive({}), [tasks]);
     const settingUp = SETTING_UP.includes(server.status);
+    const operating = ['ready', 'offline', 'suspended'].includes(server.status);
     const reloadProps = { only: ['server', 'steps', 'tasks', 'latestMetric'] };
 
     useEcho<{ taskUlid: string; chunk: string }>(
@@ -294,7 +341,165 @@ export default function ShowServer({
                     </section>
                 ) : null}
 
-                <div className="grid max-w-6xl gap-8 lg:grid-cols-[18rem_1fr]">
+                {server.status === 'offline' && server.unreachableSince ? (
+                    <div
+                        role="alert"
+                        className="max-w-4xl rounded-lg border border-halt/40 bg-halt/5 p-4"
+                    >
+                        <p className="font-medium text-halt">No heartbeat</p>
+                        <p className="mt-1">
+                            This server stopped reporting at{' '}
+                            {new Date(server.unreachableSince).toLocaleString()}
+                            . It comes back online on its own as soon as it
+                            reports again.
+                        </p>
+                    </div>
+                ) : null}
+
+                {operating ? (
+                    <ServerTabs value={tab} onChange={changeTab} />
+                ) : null}
+
+                {operating && tab === 'overview' && server.hasAgent ? (
+                    <div className="flex max-w-6xl flex-col gap-8">
+                        <ServiceStatus
+                            services={server.serviceStatus}
+                            canUpdateAgent={
+                                can.manage && server.status === 'ready'
+                            }
+                            onUpdateAgent={() => post('agent')}
+                        />
+                        <ServerMetrics serverUlid={server.ulid} />
+                    </div>
+                ) : null}
+
+                {operating && tab === 'databases' ? (
+                    <div
+                        id="server-panel"
+                        role="tabpanel"
+                        aria-labelledby="tab-databases"
+                    >
+                        <DatabasesPanel
+                            serverUlid={server.ulid}
+                            databases={databases}
+                            users={databaseUsers}
+                            postgresInstalled={server.postgresInstalled}
+                            canManage={
+                                can.manageDatabases && server.status === 'ready'
+                            }
+                            password={dbPassword}
+                        />
+                    </div>
+                ) : null}
+
+                {operating && tab === 'cron' ? (
+                    <div
+                        id="server-panel"
+                        role="tabpanel"
+                        aria-labelledby="tab-cron"
+                    >
+                        <CronPanel
+                            serverUlid={server.ulid}
+                            jobs={cronJobs}
+                            presets={cronPresets}
+                            laravelApps={laravelApps}
+                            outOfSync={server.crontabOutOfSync}
+                            canManage={can.manage}
+                        />
+                    </div>
+                ) : null}
+
+                {operating && tab === 'workers' ? (
+                    <div
+                        id="server-panel"
+                        role="tabpanel"
+                        aria-labelledby="tab-workers"
+                    >
+                        <WorkersPanel
+                            serverUlid={server.ulid}
+                            workers={workers}
+                            laravelApps={laravelApps}
+                            outOfSync={server.workersOutOfSync}
+                            canManage={can.manage}
+                        />
+                    </div>
+                ) : null}
+
+                {operating && tab === 'activity' ? (
+                    <div
+                        id="server-panel"
+                        role="tabpanel"
+                        aria-labelledby="tab-activity"
+                        className="grid max-w-6xl gap-6 lg:grid-cols-[18rem_1fr]"
+                    >
+                        <ul className="flex flex-col divide-y self-start rounded-lg border bg-card">
+                            {tasks.length === 0 ? (
+                                <li className="px-3 py-2 text-muted-foreground">
+                                    Nothing has run on this server yet.
+                                </li>
+                            ) : null}
+                            {tasks.map((task) => (
+                                <li key={task.ulid}>
+                                    <button
+                                        type="button"
+                                        aria-pressed={
+                                            (selectedTask ?? tasks[0]?.ulid) ===
+                                            task.ulid
+                                        }
+                                        onClick={() =>
+                                            setSelectedTask(task.ulid)
+                                        }
+                                        className="flex w-full flex-col items-start px-3 py-2 text-left hover:bg-accent aria-pressed:bg-accent"
+                                    >
+                                        <span className="text-sm font-medium">
+                                            {task.name}
+                                        </span>
+                                        <span className="text-xs text-muted-foreground">
+                                            {task.status === 'finished'
+                                                ? 'Done'
+                                                : task.status === 'running'
+                                                  ? 'Running'
+                                                  : task.status === 'pending'
+                                                    ? 'Waiting'
+                                                    : 'Failed'}
+                                            {task.startedAt
+                                                ? ` · ${new Date(task.startedAt).toLocaleString()}`
+                                                : ''}
+                                        </span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                        {(() => {
+                            const shown = tasks.find(
+                                (t) =>
+                                    t.ulid === (selectedTask ?? tasks[0]?.ulid),
+                            );
+
+                            return shown ? (
+                                <TaskLog
+                                    title={shown.name}
+                                    output={
+                                        shown.output + (live[shown.ulid] ?? '')
+                                    }
+                                    live={shown.status === 'running'}
+                                />
+                            ) : null;
+                        })()}
+                    </div>
+                ) : null}
+
+                <div
+                    hidden={operating && tab !== 'overview'}
+                    {...(operating && tab === 'overview'
+                        ? {
+                              id: 'server-panel',
+                              role: 'tabpanel',
+                              'aria-labelledby': 'tab-overview',
+                          }
+                        : {})}
+                    className="grid max-w-6xl gap-8 lg:grid-cols-[18rem_1fr]"
+                >
                     <section
                         aria-labelledby="setup"
                         className="flex flex-col gap-4"

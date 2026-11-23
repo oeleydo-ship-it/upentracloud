@@ -82,12 +82,18 @@ export default function TeamSettings({
                             ? 'Your personal team. Invite people here to work on your own projects together.'
                             : 'Members and invitations for this team.'}
                     </p>
-                    <p className="mt-2">
+                    <p className="mt-2 flex gap-4">
                         <Link
                             href={`${base}/providers`}
                             className="text-signal underline-offset-4 hover:underline"
                         >
                             Cloud providers
+                        </Link>
+                        <Link
+                            href={`${base}/notifications`}
+                            className="text-signal underline-offset-4 hover:underline"
+                        >
+                            Email notifications
                         </Link>
                     </p>
                 </div>

@@ -5,6 +5,7 @@ use App\Http\Controllers\Apps\DeploymentController;
 use App\Http\Controllers\Apps\DomainController;
 use App\Http\Controllers\Apps\EnvironmentController;
 use App\Http\Controllers\ByoController;
+use App\Http\Controllers\DatabasesController;
 use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\Servers\CronJobController;
 use App\Http\Controllers\Servers\DatabaseController;
@@ -68,6 +69,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps/{app}/deployments/{deployment}/rollback', [DeploymentController::class, 'rollback'])->scopeBindings()->middleware('throttle:30,1')->name('apps.deployments.rollback');
     Route::post('apps/{app}/deployments/{deployment}/redeploy', [DeploymentController::class, 'redeploy'])->scopeBindings()->middleware('throttle:30,1')->name('apps.deployments.redeploy');
 
+    Route::get('databases', [DatabasesController::class, 'index'])->name('databases.index');
     Route::get('servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('servers/create', [ServerController::class, 'create'])->name('servers.create');
     Route::post('servers', [ServerController::class, 'store'])->middleware('throttle:20,1')->name('servers.store');
