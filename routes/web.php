@@ -7,6 +7,7 @@ use App\Http\Controllers\Apps\EnvironmentController;
 use App\Http\Controllers\ByoController;
 use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\Servers\DatabaseController;
+use App\Http\Controllers\Servers\DatabaseUserController;
 use App\Http\Controllers\Servers\ServerActionController;
 use App\Http\Controllers\Servers\ServerController;
 use App\Http\Controllers\SourceControl\GitHubOAuthController;
@@ -76,6 +77,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('servers/{server}', [ServerActionController::class, 'destroy'])->name('servers.destroy');
     Route::post('servers/{server}/databases', [DatabaseController::class, 'store'])->middleware('throttle:30,1')->name('servers.databases.store');
     Route::delete('servers/{server}/databases/{database}', [DatabaseController::class, 'destroy'])->scopeBindings()->name('servers.databases.destroy');
+    Route::post('servers/{server}/database-users', [DatabaseUserController::class, 'store'])->middleware('throttle:30,1')->name('servers.database-users.store');
+    Route::put('servers/{server}/database-users/{databaseUser}', [DatabaseUserController::class, 'update'])->scopeBindings()->name('servers.database-users.update');
+    Route::post('servers/{server}/database-users/{databaseUser}/rotate', [DatabaseUserController::class, 'rotate'])->scopeBindings()->middleware('throttle:30,1')->name('servers.database-users.rotate');
+    Route::delete('servers/{server}/database-users/{databaseUser}', [DatabaseUserController::class, 'destroy'])->scopeBindings()->name('servers.database-users.destroy');
+    Route::post('servers/{server}/postgres', [DatabaseUserController::class, 'installPostgres'])->middleware('throttle:10,1')->name('servers.postgres.install');
 
     Route::get('teams/create', [TeamController::class, 'create'])->name('teams.create');
     Route::post('teams', [TeamController::class, 'store'])->name('teams.store');

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Domains\Databases\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
-use App\Domains\Databases\Enums\DatabaseEngine;
 use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Databases\Services\DatabaseScript;
+use App\Domains\Databases\Services\DatabaseSql;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
@@ -26,14 +26,7 @@ final class DeleteDatabase
         }
 
         $name = $db->name;
-        $applied = match ($db->engine) {
-            DatabaseEngine::MySql => $this->script->mysql($db->server, "Delete database {$name}", [
-                "DROP DATABASE IF EXISTS `{$name}`;",
-            ], $by),
-            DatabaseEngine::PostgreSql => false,
-        };
-
-        if (! $applied) {
+        if (! $this->script->run($db->server, $db->engine, "Delete database {$name}", DatabaseSql::dropDatabase($db->engine, $name), $by)) {
             throw ValidationException::withMessages(['confirm' => "Couldn't delete {$name} on the server. See the activity log for details."]);
         }
 

@@ -9,6 +9,7 @@ use App\Domains\Databases\Enums\DatabaseEngine;
 use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Databases\Services\DatabaseNames;
 use App\Domains\Databases\Services\DatabaseScript;
+use App\Domains\Databases\Services\DatabaseSql;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Models\User;
@@ -36,14 +37,7 @@ final class CreateDatabase
             throw ValidationException::withMessages(['name' => "{$name} already exists on this server."]);
         }
 
-        $applied = match ($engine) {
-            DatabaseEngine::MySql => $this->script->mysql($server, "Create database {$name}", [
-                "CREATE DATABASE IF NOT EXISTS `{$name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;",
-            ], $by),
-            DatabaseEngine::PostgreSql => false,
-        };
-
-        if (! $applied) {
+        if (! $this->script->run($server, $engine, "Create database {$name}", DatabaseSql::createDatabase($engine, $name), $by)) {
             $db->delete();
 
             throw ValidationException::withMessages(['name' => "Couldn't create {$name} on the server. See the activity log for details."]);
