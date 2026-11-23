@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Teams\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Notifications\Services\NotificationChannels;
 use App\Domains\Teams\Contracts\TeamRepository;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Domains\Teams\Exceptions\LastOwnerException;
@@ -36,6 +37,7 @@ final class RemoveMember
             }
 
             $team->members()->detach($member->id);
+            app(NotificationChannels::class)->remove($team, $member);
 
             $this->audit->record('team.member_removed', $member, ['email' => $member->email], $team);
 

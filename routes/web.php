@@ -18,6 +18,7 @@ use App\Http\Controllers\SourceControl\GitHubRepositoryController;
 use App\Http\Controllers\SourceControl\GitHubWebhookController;
 use App\Http\Controllers\Teams\AcceptInvitationController;
 use App\Http\Controllers\Teams\CurrentTeamController;
+use App\Http\Controllers\Teams\NotificationController;
 use App\Http\Controllers\Teams\ProviderAccountController;
 use App\Http\Controllers\Teams\TeamController;
 use App\Http\Controllers\Teams\TeamInvitationController;
@@ -104,6 +105,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::prefix('teams/{team}')->name('teams.')->group(function () {
         Route::get('settings', [TeamController::class, 'show'])->name('show');
+        Route::get('notifications', [NotificationController::class, 'show'])->name('notifications.show');
+        Route::put('notifications', [NotificationController::class, 'update'])->middleware('throttle:30,1')->name('notifications.update');
         Route::delete('/', [TeamController::class, 'destroy'])->name('destroy');
         Route::post('invitations', [TeamInvitationController::class, 'store'])
             ->middleware('throttle:20,1')

@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Domains\Domains\Console;
 
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Notifications\Enums\NotificationEvent;
+use App\Domains\Notifications\Services\Notifier;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Ssh\Contracts\SshService;
+use App\Domains\Teams\Models\Team;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Date;
@@ -20,7 +23,9 @@ final class CheckCertificates extends Command
 
     protected $description = 'Record certificate expiry dates from each server';
 
-    public function handle(SshService $ssh): int
+    private const WARN_DAYS = 14;
+
+    public function handle(SshService $ssh, Notifier $notifier): int
     {
         $serverIds = Domain::withoutTeamScope()
             ->where('certificate_status', 'issued')
@@ -44,7 +49,36 @@ final class CheckCertificates extends Command
             }
         }
 
+        $this->notifyExpiring($notifier);
+
         return self::SUCCESS;
+    }
+
+    /**
+     * Warns once per certificate when it is within 14 days of expiry. A renewal moves the
+     * expiry date out of the window, which clears the marker for the next cycle.
+     */
+    private function notifyExpiring(Notifier $notifier): void
+    {
+        $window = now()->addDays(self::WARN_DAYS);
+
+        Domain::withoutTeamScope()->whereNotNull('expiry_notified_at')
+            ->where('certificate_expires_at', '>', $window)
+            ->update(['expiry_notified_at' => null]);
+
+        $expiring = Domain::withoutTeamScope()->with('application')
+            ->where('certificate_status', 'issued')->whereNull('expiry_notified_at')
+            ->where('certificate_expires_at', '>', now())->where('certificate_expires_at', '<=', $window)
+            ->get();
+
+        foreach ($expiring as $domain) {
+            $domain->forceFill(['expiry_notified_at' => now()])->save();
+            $team = Team::query()->find($domain->team_id);
+
+            if ($team !== null) {
+                $notifier->send($team, NotificationEvent::CertificateExpiring, $domain);
+            }
+        }
     }
 
     /** @return array<string, CarbonInterface> */

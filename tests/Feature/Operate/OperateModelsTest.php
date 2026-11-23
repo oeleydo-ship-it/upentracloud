@@ -60,7 +60,7 @@ it('hides other teams databases, users, cron jobs and workers', function () {
         ->and(DatabaseUser::query()->count())->toBe(0)
         ->and(CronJob::query()->count())->toBe(0)
         ->and(Worker::query()->count())->toBe(0)
-        ->and(NotificationChannel::query()->count())->toBe(0);
+        ->and(NotificationChannel::query()->pluck('user_id')->all())->toBe([$alice->id]);
 });
 
 it('gives tenant rows a public ulid', function () {
@@ -90,13 +90,14 @@ it('keeps one rollup per server, resolution and bucket', function () {
 
 it('subscribes a team member channel to events once', function () {
     $owner = User::factory()->withPersonalTeam()->create();
-    $channel = NotificationChannel::query()->create(['team_id' => $owner->current_team_id, 'type' => 'email', 'user_id' => $owner->id]);
+    $member = User::factory()->create();
+    $channel = NotificationChannel::query()->create(['team_id' => $owner->current_team_id, 'type' => 'email', 'user_id' => $member->id]);
     $channel->subscriptions()->create(['event' => NotificationEvent::DeploymentFailed]);
 
     expect($channel->fresh()->subscriptions->first()?->event)->toBe(NotificationEvent::DeploymentFailed)
         ->and(fn () => NotificationSubscription::query()->create(['notification_channel_id' => $channel->id, 'event' => 'deployment.failed']))
         ->toThrow(UniqueConstraintViolationException::class)
-        ->and(fn () => NotificationChannel::query()->create(['team_id' => $owner->current_team_id, 'type' => 'email', 'user_id' => $owner->id]))
+        ->and(fn () => NotificationChannel::query()->create(['team_id' => $owner->current_team_id, 'type' => 'email', 'user_id' => $member->id]))
         ->toThrow(UniqueConstraintViolationException::class);
 });
 

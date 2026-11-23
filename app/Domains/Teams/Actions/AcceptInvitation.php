@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Teams\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Notifications\Services\NotificationChannels;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Models\TeamInvitation;
 use App\Models\User;
@@ -53,6 +54,7 @@ final class AcceptInvitation
 
             if (! $user->belongsToTeam($team)) {
                 $team->members()->attach($user->id, ['role' => $locked->role->value]);
+                app(NotificationChannels::class)->ensureDefaults($team, $user);
             }
 
             $user->forceFill(['current_team_id' => $team->id])->save();

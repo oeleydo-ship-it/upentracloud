@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Teams\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Notifications\Services\NotificationChannels;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Domains\Teams\Models\Team;
 use App\Models\User;
@@ -24,6 +25,7 @@ final class CreateTeam
             ]);
 
             $team->members()->attach($owner->id, ['role' => TeamRole::Owner->value]);
+            app(NotificationChannels::class)->ensureDefaults($team, $owner);
 
             $owner->forceFill(['current_team_id' => $team->id])->save();
 

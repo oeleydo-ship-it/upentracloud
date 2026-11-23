@@ -6,6 +6,7 @@ use App\Domains\Databases\DatabasesServiceProvider;
 use App\Domains\Domains\DomainsServiceProvider;
 use App\Domains\Marketplace\MarketplaceServiceProvider;
 use App\Domains\Monitoring\MonitoringServiceProvider;
+use App\Domains\Notifications\NotificationsServiceProvider;
 use App\Domains\Platform\PlatformServiceProvider;
 use App\Domains\Providers\ProvidersServiceProvider;
 use App\Domains\Provisioning\ProvisioningServiceProvider;
@@ -28,6 +29,7 @@ return [
     SourceControlServiceProvider::class,
     MarketplaceServiceProvider::class,
     MonitoringServiceProvider::class,
+    NotificationsServiceProvider::class,
     PlatformServiceProvider::class,
     ProvidersServiceProvider::class,
     ProvisioningServiceProvider::class,

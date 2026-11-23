@@ -17,10 +17,13 @@ use App\Domains\Deployments\Pipeline\StageRunner;
 use App\Domains\Deployments\Services\ReleaseHistory;
 use App\Domains\Domains\Jobs\IssueCertificate;
 use App\Domains\Marketplace\Services\ComposeRenderer;
+use App\Domains\Notifications\Enums\NotificationEvent;
+use App\Domains\Notifications\Services\Notifier;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Events\LiveUpdate;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
+use App\Domains\Teams\Models\Team;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -119,6 +122,7 @@ final class RunDeployment implements ShouldQueue
         }
 
         LiveUpdate::send(new DeploymentStatusChanged($app->ulid, $deployment->ulid, DeploymentStatus::Completed->value));
+        self::notify($deployment, NotificationEvent::DeploymentCompleted);
         $this->cleanup($context);
 
         // The site is live now, so verified domains without a certificate can get one.
@@ -205,6 +209,21 @@ final class RunDeployment implements ShouldQueue
         }
 
         LiveUpdate::send(new DeploymentStatusChanged($deployment->application->ulid, $deployment->ulid, DeploymentStatus::Failed->value));
+        self::notify($deployment, NotificationEvent::DeploymentFailed);
+    }
+
+    /** Best-effort: a mail problem must never change the deployment's outcome. */
+    private static function notify(Deployment $deployment, NotificationEvent $event): void
+    {
+        try {
+            $team = Team::query()->find($deployment->application->team_id);
+
+            if ($team !== null) {
+                app(Notifier::class)->send($team, $event, $deployment);
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     private function deployment(): ?Deployment

@@ -30,6 +30,9 @@ abstract class TestCase extends BaseTestCase
 
         // Pages are rendered without the Vite manifest so tests don't depend on a fresh asset build.
         $this->withoutVite();
+
+        // A running Vite dev server (public/hot) would make Inertia try server-side rendering through it.
+        config(['inertia.ssr.enabled' => false]);
     }
 
     protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void
