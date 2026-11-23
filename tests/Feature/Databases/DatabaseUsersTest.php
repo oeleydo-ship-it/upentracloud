@@ -50,8 +50,8 @@ it('creates a MySQL user with access to chosen databases and shows the password 
     expect($password)->toMatch('/^[A-Za-z0-9]{32}$/')
         ->and($user->databases()->pluck('name')->all())->toBe(['shop'])
         ->and(userScripts($this->ssh))
-        ->toContain("CREATE USER IF NOT EXISTS 'shop_app'@'%' IDENTIFIED BY '{$password}';")
-        ->toContain("ALTER USER 'shop_app'@'%' IDENTIFIED BY '{$password}';")
+        ->toContain("CREATE USER 'shop_app'@'%' IDENTIFIED BY '{$password}';")
+        ->not->toContain('IF NOT EXISTS')
         ->toContain("REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'shop_app'@'%';")
         ->toContain("GRANT ALL PRIVILEGES ON `shop`.* TO 'shop_app'@'%';")
         ->not->toContain('ON `blog`')
@@ -95,7 +95,7 @@ it('removes the user row when creating it on the server fails', function () {
     $this->ssh->respondTo('/CREATE USER/', new CommandResult(1, "ERROR 1396\n", false));
 
     $this->actingAs($this->owner)->post("/servers/{$this->server->ulid}/database-users", ['username' => 'shop_app', 'databases' => []])
-        ->assertSessionHasErrors(['username' => "Couldn't create shop_app on the server. See the activity log for details."]);
+        ->assertSessionHasErrors(['username' => "Couldn't create shop_app on the server. It may already exist there; see the activity log for details."]);
 
     expect(DatabaseUser::withoutTeamScope()->count())->toBe(0)
         ->and(flashedPassword($this, $this->owner, $this->server))->toBeNull();
@@ -181,4 +181,13 @@ it('hides other teams users and blocks viewers from every change', function () {
     $this->actingAs($viewer)->delete("{$base}/{$mine->ulid}", ['confirm' => 'shop_app'])->assertForbidden();
 
     expect($this->ssh->scripts)->toBe([]);
+});
+
+it('escapes the underscore wildcard in database grants', function () {
+    $db = DatabaseInstance::factory()->create(['server_id' => $this->server->id, 'team_id' => $this->server->team_id, 'name' => 'a_b']);
+
+    $this->actingAs($this->owner)->post("/servers/{$this->server->ulid}/database-users", ['username' => 'ab_user', 'databases' => [$db->ulid]])
+        ->assertSessionHasNoErrors();
+
+    expect(userScripts($this->ssh))->toContain("GRANT ALL PRIVILEGES ON `a\\_b`.* TO 'ab_user'@'%';");
 });

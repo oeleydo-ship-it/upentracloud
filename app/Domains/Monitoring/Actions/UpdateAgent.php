@@ -30,8 +30,10 @@ final class UpdateAgent
             throw ValidationException::withMessages(['server' => 'The server must be ready to update its agent.']);
         }
 
+        $install = $this->installer->prepare($server);
+
         try {
-            $ok = $this->tasks->run($server, 'Update metrics agent', $this->installer->script($server), $by, 300)->status === ServerTaskStatus::Finished;
+            $ok = $this->tasks->run($server, 'Update metrics agent', $install['script'], $by, 300)->status === ServerTaskStatus::Finished;
         } catch (SshException $e) {
             report($e);
             $ok = false;
@@ -41,6 +43,8 @@ final class UpdateAgent
             throw ValidationException::withMessages(['server' => "Couldn't update the agent. See the activity log for details."]);
         }
 
+        // Only now: until the new script has run, the agent on the server still uses the old token.
+        $server->forceFill(['agent_token_hash' => $install['tokenHash']])->save();
         $this->audit->record('server.agent_updated', $server);
     }
 }

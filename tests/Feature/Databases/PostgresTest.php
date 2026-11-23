@@ -6,6 +6,7 @@ use App\Domains\Audit\Models\AuditLog;
 use App\Domains\Databases\Enums\DatabaseEngine;
 use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Databases\Models\DatabaseUser;
+use App\Domains\Databases\Services\DatabaseSql;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerTask;
 use App\Domains\Ssh\Data\CommandResult;
@@ -74,7 +75,8 @@ it('creates and drops PostgreSQL databases with psql as the postgres user', func
     $db = DatabaseInstance::withoutTeamScope()->sole();
     expect($db->engine)->toBe(DatabaseEngine::PostgreSql)
         ->and(pgScripts($this->ssh))->toContain('sudo -u postgres psql -v ON_ERROR_STOP=1')
-        ->toContain('CREATE DATABASE "shop" OWNER postgres')
+        ->toContain('CREATE DATABASE "shop" OWNER postgres;')
+        ->not->toContain('NOT EXISTS')
         ->toContain('REVOKE ALL ON DATABASE "shop" FROM PUBLIC;');
 
     $this->actingAs($this->owner)->delete("/servers/{$this->server->ulid}/databases/{$db->ulid}", ['confirm' => 'shop'])
@@ -95,8 +97,10 @@ it('creates PostgreSQL roles with grants on chosen databases and their public sc
     $user = DatabaseUser::withoutTeamScope()->sole();
     $script = pgScripts($this->ssh);
     expect($user->engine)->toBe(DatabaseEngine::PostgreSql)
-        ->and($script)->toContain("CREATE ROLE \"shop_app\" LOGIN PASSWORD '{$user->password}'")
-        ->toContain("ALTER ROLE \"shop_app\" LOGIN PASSWORD '{$user->password}'")
+        ->and($script)->toContain('CREATE ROLE "shop_app" LOGIN;')
+        ->toMatch('/ALTER ROLE "shop_app" LOGIN PASSWORD \'SCRAM-SHA-256\$4096:[A-Za-z0-9+\/=]+\$[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+\';/')
+        ->not->toContain($user->password)
+        ->not->toContain('NOT EXISTS')
         ->toContain('GRANT ALL PRIVILEGES ON DATABASE "shop" TO "shop_app";')
         ->toContain('GRANT ALL ON SCHEMA public TO "shop_app";')
         ->toContain('REVOKE ALL PRIVILEGES ON DATABASE "blog" FROM "shop_app";')
@@ -108,9 +112,17 @@ it('rotates and deletes PostgreSQL roles', function () {
     $user = DatabaseUser::factory()->create(['server_id' => $this->server->id, 'team_id' => $this->server->team_id, 'username' => 'shop_app', 'engine' => DatabaseEngine::PostgreSql]);
 
     $this->actingAs($this->owner)->post("/servers/{$this->server->ulid}/database-users/{$user->ulid}/rotate")->assertSessionHasNoErrors();
-    expect(pgScripts($this->ssh))->toContain("ALTER ROLE \"shop_app\" LOGIN PASSWORD '{$user->fresh()->password}';");
+    expect(pgScripts($this->ssh))->toContain('ALTER ROLE "shop_app" LOGIN PASSWORD \'SCRAM-SHA-256$4096:')
+        ->not->toContain($user->fresh()->password);
 
     $this->actingAs($this->owner)->delete("/servers/{$this->server->ulid}/database-users/{$user->ulid}", ['confirm' => 'shop_app'])->assertSessionHasNoErrors();
     expect(pgScripts($this->ssh))->toContain('DROP ROLE IF EXISTS "shop_app";')
         ->and(DatabaseUser::withoutTeamScope()->count())->toBe(0);
+});
+
+it('builds SCRAM verifiers that PostgreSQL can check passwords against', function () {
+    $verifier = DatabaseSql::scramVerifier('pencil', base64_decode('JyCs7WyZzd2W9vvsUdC3fg=='));
+
+    // Known answer: what PostgreSQL 16 itself stored for "pencil" with this salt (pg_authid.rolpassword).
+    expect($verifier)->toBe('SCRAM-SHA-256$4096:JyCs7WyZzd2W9vvsUdC3fg==$5UdEXC9Hb/AzlgGwK14NZ+8W7b0l7gBxqg5HiZ5pFw8=:Ysb4iunbjCDv7y7882Ws+XHuyVM4QRmfJ2guXVW3nZQ=');
 });

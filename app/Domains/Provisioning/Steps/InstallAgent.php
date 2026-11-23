@@ -24,12 +24,14 @@ final class InstallAgent extends ProvisioningStep
             return;
         }
 
-        $script = app(AgentInstaller::class)->script($server);
+        $install = app(AgentInstaller::class)->prepare($server);
 
-        $task = app(TaskRunner::class)->run($server, 'Install metrics agent', $script, timeout: 300);
+        $task = app(TaskRunner::class)->run($server, 'Install metrics agent', $install['script'], timeout: 300);
 
         if ($task->exit_code !== 0) {
             throw new ProvisioningFailed("Installing the metrics agent failed (exit code {$task->exit_code}). Check the output, then retry.");
         }
+
+        $server->forceFill(['agent_token_hash' => $install['tokenHash']])->save();
     }
 }

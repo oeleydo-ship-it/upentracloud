@@ -6,6 +6,7 @@ namespace App\Domains\Monitoring\Http;
 
 use App\Domains\Monitoring\Buffers\MetricsBuffer;
 use App\Domains\Monitoring\Events\ServerCameOnline;
+use App\Domains\Monitoring\Jobs\CheckHeartbeats;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Exceptions\StaleServerState;
 use App\Domains\Servers\Models\Server;
@@ -55,6 +56,8 @@ final class AgentMetricsController
             'net_rx_bytes' => (int) $data['net_rx_bytes'],
             'net_tx_bytes' => (int) $data['net_tx_bytes'],
         ]);
+
+        CheckHeartbeats::recordIngest();
 
         if ($server->last_seen_at === null || $server->last_seen_at->lt(now()->subSeconds(30))) {
             $server->forceFill(['last_seen_at' => now()])->saveQuietly();

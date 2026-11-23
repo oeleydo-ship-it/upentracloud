@@ -40,7 +40,7 @@ final class CreateDatabase
         if (! $this->script->run($server, $engine, "Create database {$name}", DatabaseSql::createDatabase($engine, $name), $by)) {
             $db->delete();
 
-            throw ValidationException::withMessages(['name' => "Couldn't create {$name} on the server. See the activity log for details."]);
+            throw ValidationException::withMessages(['name' => "Couldn't create {$name} on the server. It may already exist there; see the activity log for details."]);
         }
 
         $this->audit->record('database.created', $db, ['name' => $name, 'engine' => $engine->value]);

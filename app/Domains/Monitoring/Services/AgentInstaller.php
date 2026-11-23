@@ -9,21 +9,25 @@ use App\Domains\Servers\Models\Server;
 use Illuminate\Support\Str;
 
 /**
- * Issues a fresh agent token ("{server ulid}.{secret}", only the secret's hash is stored)
- * and renders the script that installs the metrics agent with it.
+ * Renders the script that installs the metrics agent with a fresh token
+ * ("{server ulid}.{secret}"). The caller stores the returned hash only once the
+ * script has succeeded, so a failed reinstall leaves the running agent working.
  */
 final class AgentInstaller
 {
     public function __construct(private readonly ScriptRenderer $scripts) {}
 
-    public function script(Server $server): string
+    /** @return array{script: string, tokenHash: string} */
+    public function prepare(Server $server): array
     {
         $secret = Str::random(40);
-        $server->forceFill(['agent_token_hash' => hash('sha256', $secret)])->save();
 
-        return $this->scripts->render('install-agent', [
-            'agentToken' => "{$server->ulid}.{$secret}",
-            'ingestUrl' => url('/api/agent/metrics'),
-        ]);
+        return [
+            'script' => $this->scripts->render('install-agent', [
+                'agentToken' => "{$server->ulid}.{$secret}",
+                'ingestUrl' => url('/api/agent/metrics'),
+            ]),
+            'tokenHash' => hash('sha256', $secret),
+        ];
     }
 }

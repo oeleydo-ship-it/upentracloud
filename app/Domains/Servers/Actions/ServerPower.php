@@ -50,6 +50,8 @@ final class ServerPower
         $this->ensureStatus($server, [ServerStatus::Ready]);
         $this->call(fn () => $this->provider($server)->powerOff((string) $server->provider_server_id));
         $server->transitionTo(ServerStatus::Offline, 'Powered off');
+        // A deliberate power-off: a late metrics post must not bring it back.
+        $server->forceFill(['unreachable_since' => null])->save();
         $this->audit->record('server.powered_off', $server);
     }
 
@@ -59,6 +61,7 @@ final class ServerPower
         $this->ensureStatus($server, [ServerStatus::Offline]);
         $this->call(fn () => $this->provider($server)->powerOn((string) $server->provider_server_id));
         $server->transitionTo(ServerStatus::Ready, 'Powered on');
+        $server->forceFill(['unreachable_since' => null])->save();
         $this->audit->record('server.powered_on', $server);
     }
 

@@ -6,6 +6,7 @@ namespace App\Domains\Databases\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Databases\Models\DatabaseInstance;
+use App\Domains\Databases\Models\DatabaseUser;
 use App\Domains\Databases\Services\DatabaseScript;
 use App\Domains\Databases\Services\DatabaseSql;
 use App\Models\User;
@@ -26,11 +27,20 @@ final class DeleteDatabase
         }
 
         $name = $db->name;
-        if (! $this->script->run($db->server, $db->engine, "Delete database {$name}", DatabaseSql::dropDatabase($db->engine, $name), $by)) {
+        if (! $this->script->run($db->server, $db->engine, "Delete database {$name}", DatabaseSql::dropDatabase($db->engine, $name, self::usernames($db)), $by)) {
             throw ValidationException::withMessages(['confirm' => "Couldn't delete {$name} on the server. See the activity log for details."]);
         }
 
         $db->delete();
         $this->audit->record('database.deleted', $db, ['name' => $name, 'engine' => $db->engine->value]);
+    }
+
+    /** @return list<string> every user of the database's engine on its server */
+    private static function usernames(DatabaseInstance $db): array
+    {
+        return array_values(DatabaseUser::withoutTeamScope()
+            ->where('server_id', $db->server_id)->where('engine', $db->engine)
+            ->orderBy('username')->get()
+            ->map(fn (DatabaseUser $u) => $u->username)->all());
     }
 }

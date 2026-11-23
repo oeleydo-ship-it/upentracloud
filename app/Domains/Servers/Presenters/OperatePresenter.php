@@ -78,11 +78,13 @@ final class OperatePresenter
             ])->all());
     }
 
-    /** @return list<array{ulid: string, name: string}> */
+    /** @return list<array{ulid: string, name: string, hasScheduler: bool}> */
     public function laravelApps(Server $server): array
     {
+        $scheduled = CronJob::query()->where('server_id', $server->id)->whereNotNull('application_id')->pluck('application_id')->all();
+
         return array_values(Application::query()->where('server_id', $server->id)->where('type', AppType::Laravel)->orderBy('name')->get()
-            ->map(fn (Application $a) => ['ulid' => $a->ulid, 'name' => $a->name])->all());
+            ->map(fn (Application $a) => ['ulid' => $a->ulid, 'name' => $a->name, 'hasScheduler' => in_array($a->id, $scheduled, true)])->all());
     }
 
     /** @return array<string, mixed> */

@@ -52,7 +52,7 @@ final class CreateDatabaseUser
         if (! $this->script->run($server, $engine, "Create database user {$username}", $sql, $by)) {
             $user->delete();
 
-            throw ValidationException::withMessages(['username' => "Couldn't create {$username} on the server. See the activity log for details."]);
+            throw ValidationException::withMessages(['username' => "Couldn't create {$username} on the server. It may already exist there; see the activity log for details."]);
         }
 
         $user->databases()->attach($granted->modelKeys());

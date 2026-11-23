@@ -8,9 +8,11 @@ use App\Domains\Monitoring\Jobs\CheckHeartbeats;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerTask;
+use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Testing\FakeSshService;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -18,6 +20,7 @@ use Illuminate\Support\Facades\Event;
 beforeEach(function () {
     Event::fake([ServerWentOffline::class, ServerCameOnline::class]);
     Date::setTestNow('2026-11-23 12:00:00');
+    CheckHeartbeats::recordIngest(); // the metrics endpoint is receiving samples
 });
 
 /** A ready server with an agent that last reported $secondsAgo and has been in its status for 10 minutes. */
@@ -147,4 +150,61 @@ it('reinstalls the agent with a fresh token as a task', function () {
         ->and($script)->toContain('systemctl is-active');
 
     $this->actingAs(serverMember($server, TeamRole::Viewer))->post("/servers/{$server->ulid}/agent")->assertForbidden();
+});
+
+it('marks nothing offline when no agent has reported to Upentra recently', function () {
+    [$server] = agentServer(600);
+    Cache::forget(CheckHeartbeats::LAST_INGEST);
+
+    (new CheckHeartbeats)->handle();
+    expect($server->fresh()->status)->toBe(ServerStatus::Ready);
+
+    Cache::put(CheckHeartbeats::LAST_INGEST, now()->subMinutes(2)->getTimestamp());
+    (new CheckHeartbeats)->handle();
+    expect($server->fresh()->status)->toBe(ServerStatus::Ready);
+    Event::assertNotDispatched(ServerWentOffline::class);
+});
+
+it('holds back when most servers would go offline at once', function () {
+    $servers = collect(range(1, 6))->map(fn () => agentServer(600)[0]);
+    agentServer(10); // one still reporting
+
+    (new CheckHeartbeats)->handle();
+
+    expect($servers->map(fn (Server $s) => $s->fresh()->status)->unique()->all())->toBe([ServerStatus::Ready]);
+    Event::assertNotDispatched(ServerWentOffline::class);
+});
+
+it('still marks a few quiet servers offline among many healthy ones', function () {
+    [$quiet] = agentServer(600);
+    foreach (range(1, 4) as $i) {
+        agentServer(10);
+    }
+
+    (new CheckHeartbeats)->handle();
+
+    expect($quiet->fresh()->status)->toBe(ServerStatus::Offline);
+});
+
+it('records when the metrics endpoint last received a sample', function () {
+    [, $token] = agentServer(10);
+    Cache::forget(CheckHeartbeats::LAST_INGEST);
+
+    $this->withToken($token)->postJson('/api/agent/metrics', heartbeat())->assertAccepted();
+
+    expect(Cache::get(CheckHeartbeats::LAST_INGEST))->toBe(now()->getTimestamp());
+});
+
+it('keeps the working agent token when updating the agent fails', function () {
+    $ssh = FakeSshService::install();
+    $ssh->respondTo('/upentra-agent/', new CommandResult(1, 'error
+', false));
+    $owner = User::factory()->withPersonalTeam()->create();
+    [$server, $token] = agentServer(10, ['team_id' => $owner->current_team_id]);
+    $oldHash = $server->agent_token_hash;
+
+    $this->actingAs($owner)->post("/servers/{$server->ulid}/agent")->assertSessionHasErrors('server');
+
+    expect($server->fresh()->agent_token_hash)->toBe($oldHash);
+    $this->withToken($token)->postJson('/api/agent/metrics', heartbeat())->assertAccepted();
 });

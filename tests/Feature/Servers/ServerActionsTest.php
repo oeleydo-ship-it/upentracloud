@@ -180,3 +180,15 @@ it('does not re-provision a server whose delete failed', function () {
     Bus::assertNothingDispatched();
     expect($server->fresh()->status)->toBe(ServerStatus::Failed);
 });
+
+it('forgets a missed heartbeat when the server is powered on or off from the panel', function () {
+    [$owner, $server] = readyProviderServer();
+    $server->forceFill(['status' => ServerStatus::Offline, 'unreachable_since' => now()->subMinutes(5)])->save();
+
+    $this->actingAs($owner)->post("/servers/{$server->ulid}/power-on")->assertRedirect();
+    expect($server->fresh()->unreachable_since)->toBeNull();
+
+    $server->forceFill(['unreachable_since' => now()])->save(); // stale marker from an earlier outage
+    $this->actingAs($owner)->post("/servers/{$server->ulid}/power-off")->assertRedirect();
+    expect($server->fresh()->unreachable_since)->toBeNull();
+});

@@ -27,7 +27,7 @@ export function CronPanel({
     serverUlid: string;
     jobs: CronJobRow[];
     presets: Record<string, string>;
-    laravelApps: { ulid: string; name: string }[];
+    laravelApps: { ulid: string; name: string; hasScheduler?: boolean }[];
     outOfSync: boolean;
     canManage: boolean;
 }) {
@@ -118,24 +118,26 @@ export function CronPanel({
                 </ul>
             )}
 
-            {canManage && laravelApps.length > 0 ? (
+            {canManage && laravelApps.some((app) => !app.hasScheduler) ? (
                 <div className="flex flex-wrap gap-2">
-                    {laravelApps.map((app) => (
-                        <Button
-                            key={app.ulid}
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                                router.post(
-                                    base,
-                                    { scheduler_for: app.ulid },
-                                    { preserveScroll: true },
-                                )
-                            }
-                        >
-                            Add Laravel scheduler for {app.name}
-                        </Button>
-                    ))}
+                    {laravelApps
+                        .filter((app) => !app.hasScheduler)
+                        .map((app) => (
+                            <Button
+                                key={app.ulid}
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                    router.post(
+                                        base,
+                                        { scheduler_for: app.ulid },
+                                        { preserveScroll: true },
+                                    )
+                                }
+                            >
+                                Add Laravel scheduler for {app.name}
+                            </Button>
+                        ))}
                     <InputError message={errors.scheduler_for} />
                 </div>
             ) : null}

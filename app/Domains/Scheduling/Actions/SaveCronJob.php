@@ -80,6 +80,11 @@ final class SaveCronJob
             throw ValidationException::withMessages(['scheduler_for' => 'Choose a Laravel app on this server.']);
         }
 
+        // A second schedule:run would run every scheduled task in the app twice.
+        if (CronJob::withoutTeamScope()->where('application_id', $app->id)->exists()) {
+            throw ValidationException::withMessages(['scheduler_for' => "{$app->name} already has the Laravel scheduler."]);
+        }
+
         return [
             'expression' => '* * * * *',
             'command' => "cd /home/upentra/apps/{$app->slug}/current && php artisan schedule:run >> /dev/null 2>&1",

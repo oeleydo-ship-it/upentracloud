@@ -174,3 +174,14 @@ it('hides another team server and blocks viewers', function () {
 
     expect($this->ssh->scripts)->toBe([])->and(CronJob::withoutTeamScope()->count())->toBe(1);
 });
+
+it('adds the Laravel scheduler only once per app', function () {
+    $app = Application::factory()->create(['server_id' => $this->server->id, 'team_id' => $this->server->team_id, 'slug' => 'shop']);
+    $url = "/servers/{$this->server->ulid}/cron-jobs";
+
+    $this->actingAs($this->owner)->post($url, ['scheduler_for' => $app->ulid])->assertSessionHasNoErrors();
+    $this->actingAs($this->owner)->post($url, ['scheduler_for' => $app->ulid])
+        ->assertSessionHasErrors(['scheduler_for' => "{$app->name} already has the Laravel scheduler."]);
+
+    expect(CronJob::withoutTeamScope()->count())->toBe(1);
+});

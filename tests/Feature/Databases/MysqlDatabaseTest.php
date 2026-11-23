@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domains\Audit\Models\AuditLog;
 use App\Domains\Databases\Enums\DatabaseEngine;
 use App\Domains\Databases\Models\DatabaseInstance;
+use App\Domains\Databases\Models\DatabaseUser;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerTask;
@@ -32,7 +33,8 @@ it('creates a MySQL database on the team server as a task', function () {
     expect($db->name)->toBe('shop')
         ->and($db->engine)->toBe(DatabaseEngine::MySql)
         ->and($db->server_id)->toBe($this->server->id)
-        ->and(opsScripts($this->ssh))->toContain('CREATE DATABASE IF NOT EXISTS `shop` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;')
+        ->and(opsScripts($this->ssh))->toContain('CREATE DATABASE `shop` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;')
+        ->not->toContain('IF NOT EXISTS')
         ->toContain('mysql --protocol=socket')
         ->and(ServerTask::query()->where('server_id', $this->server->id)->value('name'))->toBe('Create database shop')
         ->and(AuditLog::query()->where('action', 'database.created')->exists())->toBeTrue();
@@ -80,7 +82,7 @@ it('removes the row and explains when the server task fails', function () {
     $this->ssh->respondTo('/CREATE DATABASE/', new CommandResult(1, "ERROR 1045 (28000): Access denied\n", false));
 
     $this->actingAs($this->owner)->post("/servers/{$this->server->ulid}/databases", ['name' => 'shop'])
-        ->assertSessionHasErrors(['name' => "Couldn't create shop on the server. See the activity log for details."]);
+        ->assertSessionHasErrors(['name' => "Couldn't create shop on the server. It may already exist there; see the activity log for details."]);
 
     expect(DatabaseInstance::withoutTeamScope()->count())->toBe(0);
 });
@@ -125,4 +127,16 @@ it('does not delete another server database through this server', function () {
     $this->actingAs(serverMember($this->server, TeamRole::Viewer))->delete("/servers/{$otherServer->ulid}/databases/{$db->ulid}", ['confirm' => 'shop'])->assertForbidden();
 
     expect($db->fresh())->not->toBeNull();
+});
+
+it('revokes every user\'s access before dropping a database, so a new one with that name starts clean', function () {
+    $db = DatabaseInstance::factory()->create(['server_id' => $this->server->id, 'team_id' => $this->server->team_id, 'name' => 'shop_db']);
+    DatabaseUser::factory()->create(['server_id' => $this->server->id, 'team_id' => $this->server->team_id, 'username' => 'shop_app']);
+    DatabaseUser::factory()->create(['server_id' => $this->server->id, 'team_id' => $this->server->team_id, 'username' => 'other', 'engine' => DatabaseEngine::PostgreSql]);
+
+    $this->actingAs($this->owner)->delete("/servers/{$this->server->ulid}/databases/{$db->ulid}", ['confirm' => 'shop_db'])->assertSessionHasNoErrors();
+
+    expect(opsScripts($this->ssh))
+        ->toContain("REVOKE IF EXISTS ALL PRIVILEGES ON `shop\\_db`.* FROM 'shop_app'@'%' IGNORE UNKNOWN USER;\nDROP DATABASE IF EXISTS `shop_db`;")
+        ->not->toContain("FROM 'other'");
 });

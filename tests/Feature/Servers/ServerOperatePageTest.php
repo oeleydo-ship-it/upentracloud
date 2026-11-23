@@ -45,7 +45,7 @@ it('gives the server page its databases, cron jobs, workers and service state', 
         ->where('cronJobs.0.appName', 'Shop')
         ->where('workers.0.processes', 2)
         ->where('cronPresets.daily', '0 0 * * *')
-        ->where('laravelApps', [['ulid' => $this->shopApp->ulid, 'name' => 'Shop']])
+        ->where('laravelApps', [['ulid' => $this->shopApp->ulid, 'name' => 'Shop', 'hasScheduler' => true]])
         ->where('can.manage', true)
         ->where('can.manageDatabases', true));
 });
