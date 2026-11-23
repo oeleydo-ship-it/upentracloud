@@ -7,6 +7,8 @@ namespace App\Domains\Billing\Listeners;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Events\InvoicePaid;
 use App\Domains\Billing\Events\PaymentFailed;
+use App\Domains\Platform\Enums\PlatformSettingKey;
+use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Teams\Models\Team;
 use Laravel\Cashier\Events\WebhookHandled;
 use Laravel\Cashier\Events\WebhookReceived;
@@ -45,7 +47,7 @@ final class StripeEventListener
         }
 
         $team = self::team($event->payload);
-        $threshold = (int) config('billing.threshold_cents');
+        $threshold = (int) app(PlatformSettings::class)->get(PlatformSettingKey::BillingThresholdCents);
         $current = $event->payload['data']['object']['billing_thresholds']['amount_gte'] ?? null;
 
         // Only when it differs: setting it triggers another subscription.updated webhook.

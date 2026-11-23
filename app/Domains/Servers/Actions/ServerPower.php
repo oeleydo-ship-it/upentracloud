@@ -12,6 +12,7 @@ use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
+use App\Domains\Teams\Models\Team;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -77,6 +78,30 @@ final class ServerPower
         } catch (ProviderException $e) {
             throw ValidationException::withMessages(['server' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * Unpaid bills (dunning): powers a managed server off at the provider and marks it
+     * suspended. A powered-off-by-billing server is never revived by a late heartbeat.
+     *
+     * @throws ValidationException
+     */
+    public function suspend(Server $server): void
+    {
+        $this->ensureStatus($server, [ServerStatus::Ready, ServerStatus::Offline]);
+        $this->call(fn () => $this->provider($server)->powerOff((string) $server->provider_server_id));
+        $server->transitionTo(ServerStatus::Suspended, 'Suspended: unpaid invoice');
+        $server->forceFill(['unreachable_since' => null])->save();
+        $this->audit->record('server.suspended', $server, team: Team::query()->find($server->team_id));
+    }
+
+    /** @throws ValidationException */
+    public function resume(Server $server): void
+    {
+        $this->ensureStatus($server, [ServerStatus::Suspended]);
+        $this->call(fn () => $this->provider($server)->powerOn((string) $server->provider_server_id));
+        $server->transitionTo(ServerStatus::Ready, 'Resumed: invoice paid');
+        $this->audit->record('server.resumed', $server, team: Team::query()->find($server->team_id));
     }
 
     /** @throws ValidationException */

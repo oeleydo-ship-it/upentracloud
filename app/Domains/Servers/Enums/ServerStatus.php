@@ -38,7 +38,7 @@ enum ServerStatus: string
             self::Connecting => [self::Provisioning, self::Failed, self::Deleting],
             self::Provisioning => [self::Ready, self::Failed, self::Deleting],
             self::Ready => [self::Offline, self::Suspended, self::Deleting, self::Provisioning],
-            self::Offline => [self::Ready, self::Deleting],
+            self::Offline => [self::Ready, self::Suspended, self::Deleting],
             self::Suspended => [self::Ready, self::Deleting],
             self::Failed => [self::Creating, self::Connecting, self::Provisioning, self::Deleting],
             self::Deleting => [self::Deleted, self::Failed],

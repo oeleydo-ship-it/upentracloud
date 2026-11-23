@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Billing\Jobs\AccrueManagedUsage;
+use App\Domains\Billing\Jobs\EnforceDunning;
 use App\Domains\Billing\Jobs\RecordBandwidth;
 use App\Domains\Billing\Jobs\ReportUsage;
 use App\Domains\Monitoring\Jobs\CheckHeartbeats;
@@ -56,6 +57,12 @@ Schedule::call(fn () => (new AccrueManagedUsage)->handle())
 Schedule::call(fn () => app()->call([new ReportUsage, 'handle']))
     ->everyFifteenMinutes()
     ->name('Report usage to Stripe')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::call(fn () => (new EnforceDunning)->handle())
+    ->dailyAt('10:00')
+    ->name('Enforce unpaid invoices')
     ->withoutOverlapping()
     ->onOneServer();
 

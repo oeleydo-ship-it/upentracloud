@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Domains\Billing;
 
 use App\Domains\Billing\Contracts\BillingGateway;
+use App\Domains\Billing\Events\InvoicePaid;
+use App\Domains\Billing\Events\PaymentFailed;
 use App\Domains\Billing\Gateways\FakeBillingGateway;
 use App\Domains\Billing\Gateways\StripeGateway;
 use App\Domains\Billing\Listeners\StripeEventListener;
+use App\Domains\Billing\Services\Dunning;
 use App\Domains\Shared\DomainServiceProvider;
 use App\Domains\Teams\Models\Team;
 use Illuminate\Support\Facades\Event;
@@ -42,5 +45,14 @@ final class BillingServiceProvider extends DomainServiceProvider
 
         Event::listen(WebhookReceived::class, [StripeEventListener::class, 'received']);
         Event::listen(WebhookHandled::class, [StripeEventListener::class, 'handled']);
+
+        Event::listen(PaymentFailed::class, function (PaymentFailed $event): void {
+            $team = Team::query()->find($event->teamId);
+            $team === null ?: app(Dunning::class)->paymentFailed($team);
+        });
+        Event::listen(InvoicePaid::class, function (InvoicePaid $event): void {
+            $team = Team::query()->find($event->teamId);
+            $team === null ?: app(Dunning::class)->invoicePaid($team);
+        });
     }
 }
