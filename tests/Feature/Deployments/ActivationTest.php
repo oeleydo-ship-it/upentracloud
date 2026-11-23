@@ -6,6 +6,9 @@ use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Deployments\Enums\DeploymentStatus;
+use App\Domains\Deployments\Models\Deployment;
+use App\Domains\Deployments\Pipeline\DeploymentContext;
+use App\Domains\Deployments\Pipeline\Stages\HealthCheckStage;
 use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Testing\FakeSshService;
 
@@ -128,4 +131,29 @@ it('stops instead of starting a node app without a value its env file can not ho
     expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed)
         ->and($deployment->fresh()->failure_reason)->toBe("MIXED: Node env files can't hold a value with ', ` and \" all in it. Change it in the Environment tab, then deploy again.")
         ->and(scriptsRun($ssh))->not->toContain('pm2 start');
+});
+
+it('records the new live color as soon as traffic switches to it', function () {
+    nodeServer();
+    $app = nodeApp('blue');
+    $deployment = Deployment::factory()->create(['application_id' => $app->id]);
+    $context = DeploymentContext::for($deployment);
+    $context->type = AppType::Node;
+    $context->color = 'green';
+
+    app(HealthCheckStage::class)->run($context);
+
+    expect($app->fresh()->active_color)->toBe('green');
+});
+
+it('still rolls a php app back when the connection drops during its health check', function () {
+    $previous = '/home/upentra/apps/shop/releases/01JOLDRELEASE00000000000000';
+    $ssh = phpServer($previous)->failScriptsMatching('/http_code/');
+    $app = Application::factory()->type(AppType::Laravel)->create(['slug' => 'shop', 'name' => 'shop']);
+
+    $deployment = app(QueueDeployment::class)->handle($app, 'manual');
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed)
+        ->and($deployment->fresh()->failure_reason)->toStartWith('Lost the connection to the server')
+        ->and(scriptsRun($ssh))->toContain("release='{$previous}'");
 });

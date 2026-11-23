@@ -30,6 +30,9 @@ final class FakeSshService implements SshService
 
     private bool $unreachable = false;
 
+    /** @var list<string> scripts matching these patterns lose the connection */
+    private array $dropping = [];
+
     public static function install(): self
     {
         $fake = new self;
@@ -49,6 +52,14 @@ final class FakeSshService implements SshService
     public function clearResponses(): self
     {
         $this->responses = [];
+
+        return $this;
+    }
+
+    /** Scripts matching $pattern throw an SshException, as if the connection dropped mid-run. */
+    public function failScriptsMatching(string $pattern): self
+    {
+        $this->dropping[] = $pattern;
 
         return $this;
     }
@@ -73,6 +84,12 @@ final class FakeSshService implements SshService
         $this->guard($server);
         $script = self::expand($script);
         $this->scripts[] = ['server' => $server->id, 'script' => $script];
+
+        foreach ($this->dropping as $pattern) {
+            if (preg_match($pattern, $script) === 1) {
+                throw new SshException("The connection to {$server->ipv4} dropped.");
+            }
+        }
 
         return $this->respond($script, $onOutput);
     }

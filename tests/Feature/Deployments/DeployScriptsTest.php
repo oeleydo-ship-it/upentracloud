@@ -222,3 +222,20 @@ it('refuses compose files that publish a fixed host port instead of ${PORT}', fu
     expect($ok->successful())->toBeTrue($ok->errorOutput())
         ->and($ok->output())->toContain('docker compose -p shop-green');
 })->skipOnWindows();
+
+it('waits for a slow app to start answering before judging it', function () {
+    $dir = sys_get_temp_dir().'/health-'.uniqid();
+    mkdir("{$dir}/bin", 0755, true);
+    // curl answers 000 (nothing listening) five times, then 200.
+    file_put_contents("{$dir}/bin/curl", "#!/bin/bash\nn=\$(cat {$dir}/n 2>/dev/null || echo 0); n=\$((n+1)); echo \$n > {$dir}/n\nif [ \$n -le 5 ]; then printf 000; exit 7; fi\nprintf 200\n");
+    file_put_contents("{$dir}/bin/sleep", "#!/bin/bash\nexit 0\n");
+    chmod("{$dir}/bin/curl", 0755);
+    chmod("{$dir}/bin/sleep", 0755);
+    file_put_contents("{$dir}/check.sh", deployScript('health-check', [...deployData(), 'hostHeader' => null]));
+
+    $result = Process::env(['PATH' => "{$dir}/bin:".getenv('PATH')])->run(['bash', "{$dir}/check.sh"]);
+
+    expect($result->successful())->toBeTrue($result->output())
+        ->and($result->output())->toContain('Waiting for the app to start')
+        ->toContain('::http:: 200');
+})->skipOnWindows();

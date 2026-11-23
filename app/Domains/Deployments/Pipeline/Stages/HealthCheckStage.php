@@ -10,10 +10,11 @@ use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
 use App\Domains\Deployments\Services\SiteConfig;
+use App\Domains\Ssh\Exceptions\SshException;
 use Throwable;
 
 /**
- * Checks the new release answers (3 tries, 2xx/3xx). Proxied: on the idle color's port,
+ * Checks the new release answers (after up to 60 s for it to start, 3 tries, 2xx/3xx). Proxied: on the idle color's port,
  * then nginx is pointed at it and the old color stopped. PHP/static: through nginx with
  * the internal hostname; a failure re-points `current` at the previous release.
  * A failed check never leaves traffic on the broken release.
@@ -60,34 +61,59 @@ final class HealthCheckStage implements PipelineStage
             ], failure: 'nginx rejected the site configuration.', asRoot: true, timeout: 120);
             $context->run('deploy.switch-upstream', ['slug' => $app->slug, 'upstreamPort' => $port], failure: "nginx didn't accept the switch to the new release.", timeout: 120);
 
-            if ($app->active_color !== null && $app->active_color !== $context->color) {
-                $this->stopColor($context, $app->active_color);
+            // Traffic is on the new color now: record it before anything else can fail, so a
+            // deploy that dies here never treats the live color as idle next time.
+            $previousColor = $app->active_color;
+            $app->forceFill(['active_color' => $context->color])->save();
+
+            if ($previousColor !== null && $previousColor !== $context->color) {
+                $this->stopColor($context, $previousColor);
             }
 
             return;
         }
 
-        $code = $this->check($context, "http://127.0.0.1{$path}", SiteConfig::internalHostname($app));
+        try {
+            $code = $this->check($context, "http://127.0.0.1{$path}", SiteConfig::internalHostname($app));
+        } catch (SshException $e) {
+            // `current` already points at the unchecked release: try to switch back anyway.
+            try {
+                $this->rollBack($context);
+            } catch (Throwable $rollback) {
+                report($rollback);
+            }
+
+            throw $e;
+        }
 
         if ($code === null) {
             return;
         }
 
-        if ($context->previousRelease !== null) {
-            $context->run('deploy.rollback', [
-                'appPath' => $app->path(),
-                'release' => $context->previousRelease,
-                'reloadFpm' => $context->type === AppType::Laravel,
-            ], failure: "The new release didn't pass its health check and switching back failed. Roll back from the deployments list.", timeout: 120);
-        }
+        $this->rollBack($context);
 
         throw new DeploymentFailed($this->failure($code, $context->previousRelease !== null));
+    }
+
+    /** PHP and static apps: point `current` back at the previous release, if there is one. */
+    private function rollBack(DeploymentContext $context): void
+    {
+        if ($context->previousRelease === null) {
+            return;
+        }
+
+        $context->run('deploy.rollback', [
+            'appPath' => $context->app->path(),
+            'release' => $context->previousRelease,
+            'reloadFpm' => $context->type === AppType::Laravel,
+        ], failure: "The new release didn't pass its health check and switching back failed. Roll back from the deployments list.", timeout: 120);
     }
 
     /** @return string|null the failing HTTP code ('000' for no response), or null when healthy */
     private function check(DeploymentContext $context, string $url, ?string $host): ?string
     {
-        $result = $context->attempt('deploy.health-check', ['url' => $url, 'hostHeader' => $host], timeout: 120);
+        // Up to 60 s waiting for the app to answer, then three tries.
+        $result = $context->attempt('deploy.health-check', ['url' => $url, 'hostHeader' => $host], timeout: 200);
 
         if ($result->successful() && ! $result->timedOut) {
             return null;
