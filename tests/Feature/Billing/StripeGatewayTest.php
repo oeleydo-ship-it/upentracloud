@@ -7,6 +7,7 @@ use App\Domains\Billing\Gateways\StripeGateway;
 use App\Domains\Billing\Models\Plan;
 use App\Domains\Teams\Models\Team;
 use App\Models\User;
+use Illuminate\Support\Facades\Date;
 use Stripe\ApiRequestor;
 use Stripe\HttpClient\ClientInterface;
 
@@ -51,11 +52,11 @@ it('is used once a Stripe secret is configured', function () {
 });
 
 it('reports usage units to the meter with the record ulid as identifier', function () {
-    (new StripeGateway)->reportUsage($this->team, 42, '01JUSAGE');
+    (new StripeGateway)->reportUsage($this->team, 42, '01JUSAGE', Date::parse('2026-11-30 23:00:00'));
 
     $call = collect($this->stripe->requests)->last();
     expect($call['url'])->toContain('/v2/billing/meter_events')
-        ->and($call['params'])->toMatchArray(['event_name' => 'upentra_managed_usage', 'identifier' => '01JUSAGE'])
+        ->and($call['params'])->toMatchArray(['event_name' => 'upentra_managed_usage', 'identifier' => '01JUSAGE', 'timestamp' => '2026-11-30T23:59:59Z'])
         ->and($call['params']['payload'])->toBe(['stripe_customer_id' => 'cus_1', 'value' => '42']);
 });
 
@@ -84,8 +85,39 @@ it('sets the billing threshold on the subscription', function () {
     $subscriptionId = $this->team->subscription('default')->stripe_id;
     $this->stripe->responses = ["subscriptions/{$subscriptionId}" => ['id' => $subscriptionId, 'object' => 'subscription', 'status' => 'active']];
 
-    (new StripeGateway)->setThreshold($this->team, 10000);
+    (new StripeGateway)->setThreshold($this->team, 10000, $subscriptionId);
 
     $update = collect($this->stripe->requests)->first(fn ($r) => $r['method'] === 'post');
     expect($update['params']['billing_thresholds'])->toBe(['amount_gte' => 10000, 'reset_billing_cycle_anchor' => 'false']); // the SDK form-encodes booleans
 });
+
+it('counts a card only together with a valid subscription carrying the usage item', function () {
+    $this->team->forceFill(['pm_type' => 'card', 'pm_last_four' => '4242'])->save();
+    expect((new StripeGateway)->hasPaymentMethod($this->team->fresh()))->toBeFalse();
+
+    onPlan($this->team, 'price_free');
+    expect((new StripeGateway)->hasPaymentMethod($this->team->fresh()))->toBeTrue();
+});
+
+it('accepts a usage price of 0.001 cents per unit on the configured meter', function () {
+    $this->stripe->responses = [
+        'prices/price_usage' => ['id' => 'price_usage', 'object' => 'price', 'currency' => 'usd', 'unit_amount_decimal' => '0.001', 'recurring' => ['usage_type' => 'metered', 'meter' => 'mtr_1', 'interval' => 'month']],
+        'billing/meters/mtr_1' => ['id' => 'mtr_1', 'object' => 'billing.meter', 'event_name' => 'upentra_managed_usage'],
+    ];
+
+    expect((new StripeGateway)->usagePriceProblem())->toBeNull();
+});
+
+it('names what is wrong with the usage price', function (array $price, string $eventName, string $problem) {
+    $this->stripe->responses = [
+        'prices/price_usage' => ['id' => 'price_usage', 'object' => 'price', 'currency' => 'usd', 'unit_amount_decimal' => '0.001', 'recurring' => ['usage_type' => 'metered', 'meter' => 'mtr_1', 'interval' => 'month'], ...$price],
+        'billing/meters/mtr_1' => ['id' => 'mtr_1', 'object' => 'billing.meter', 'event_name' => $eventName],
+    ];
+
+    expect((new StripeGateway)->usagePriceProblem())->toBe($problem);
+})->with([
+    'whole cents' => [['unit_amount_decimal' => '1'], 'upentra_managed_usage', 'The usage price (price_usage) must cost 0.001 cents per unit; it costs 1.'],
+    'not metered' => [['recurring' => ['usage_type' => 'licensed', 'interval' => 'month']], 'upentra_managed_usage', 'The usage price (price_usage) must be metered, on the meter for upentra_managed_usage.'],
+    'other meter' => [[], 'other_event', 'The usage price (price_usage) is on the meter for other_event; usage is reported as upentra_managed_usage.'],
+    'currency' => [['currency' => 'eur'], 'upentra_managed_usage', 'The usage price (price_usage) must be in USD.'],
+]);

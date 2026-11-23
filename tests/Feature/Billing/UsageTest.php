@@ -23,6 +23,7 @@ beforeEach(function () {
     $owner = User::factory()->withPersonalTeam()->create();
     $this->team = Team::query()->findOrFail($owner->current_team_id);
     $this->team->forceFill(['stripe_id' => 'cus_1'])->save();
+    onPlan($this->team, 'price_free'); // usage is only reported for subscribed teams
 });
 
 /** A managed server at $6.00/month, created at $createdAt. */
@@ -103,7 +104,7 @@ it('reports each charge once with its ulid, retrying failures', function () {
     (new ReportUsage)->handle(app(BillingGateway::class));
     (new ReportUsage)->handle(app(BillingGateway::class));
 
-    expect($this->billing->reported)->toBe([['team' => $this->team->id, 'units' => 822, 'identifier' => $first->ulid]])
+    expect($this->billing->reported)->toBe([['team' => $this->team->id, 'units' => 822, 'identifier' => $first->ulid, 'at' => '2026-11-23 09:00:00']])
         ->and($first->fresh()->reported_at)->not->toBeNull()
         ->and($second->fresh()->reported_at)->toBeNull();
 
@@ -149,4 +150,39 @@ it('summarises this month for the billing page', function () {
     expect(app(UsageMeter::class)->currentMonth($this->team))->toBe([
         'managed' => '0.02', 'servers' => 1, 'apps' => 1, 'deploys' => 0, 'members' => 1, 'bandwidthBytes' => 0,
     ]);
+});
+
+it('reports usage only for teams with a valid subscription, keeping the rest for later', function () {
+    $other = Team::factory()->create(['stripe_id' => 'cus_2']); // a customer with no subscription
+    managed($other, '2026-11-23 08:00:00');
+    accrue('2026-11-23 09:00:00');
+
+    (new ReportUsage)->handle(app(BillingGateway::class));
+
+    expect($this->billing->reported)->toBe([])
+        ->and(UsageRecord::withoutTeamScope()->whereNull('reported_at')->count())->toBe(1);
+});
+
+it('catches up on hours missed while the scheduler was down, up to two days back', function () {
+    $server = managed($this->team, '2026-11-20 00:00:00');
+    Date::setTestNow('2026-11-23 12:05:00');
+
+    (new AccrueManagedUsage)->handle();
+
+    $hours = UsageRecord::withoutTeamScope()->where('server_id', $server->id)->orderBy('hour_at')->pluck('hour_at');
+    expect($hours)->toHaveCount(48)
+        ->and($hours->first()->format('Y-m-d H:i'))->toBe('2026-11-21 12:00')
+        ->and($hours->last()->format('Y-m-d H:i'))->toBe('2026-11-23 11:00');
+});
+
+it('starts the catch-up after the last hour it finished', function () {
+    $server = managed($this->team, '2026-11-20 00:00:00');
+    Date::setTestNow('2026-11-23 12:05:00');
+    (new AccrueManagedUsage)->handle();
+    UsageRecord::withoutTeamScope()->where('server_id', $server->id)->where('hour_at', '<', '2026-11-23 11:00:00')->delete();
+
+    Date::setTestNow('2026-11-23 13:05:00');
+    (new AccrueManagedUsage)->handle();
+
+    expect(units($server))->toBe([822, 822]);
 });

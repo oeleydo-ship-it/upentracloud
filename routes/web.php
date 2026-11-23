@@ -25,6 +25,7 @@ use App\Http\Controllers\Teams\ProviderAccountController;
 use App\Http\Controllers\Teams\TeamController;
 use App\Http\Controllers\Teams\TeamInvitationController;
 use App\Http\Controllers\Teams\TeamMemberController;
+use App\Http\Middleware\RequireStripeWebhookSecret;
 use Illuminate\Support\Facades\Route;
 use Laravel\Cashier\Http\Controllers\WebhookController as CashierWebhookController;
 
@@ -41,7 +42,8 @@ Route::middleware('throttle:20,1')->group(function () {
 });
 
 // Stripe webhooks: verified by Cashier's signature middleware (STRIPE_WEBHOOK_SECRET).
-Route::post('webhooks/stripe', [CashierWebhookController::class, 'handleWebhook'])->middleware('throttle:120,1')->name('cashier.webhook');
+Route::post('webhooks/stripe', [CashierWebhookController::class, 'handleWebhook'])
+    ->middleware(['throttle:120,1', RequireStripeWebhookSecret::class])->name('cashier.webhook');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('billing', [BillingController::class, 'current'])->name('billing');

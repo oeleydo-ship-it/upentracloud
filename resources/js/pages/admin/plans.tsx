@@ -145,7 +145,7 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
 export default function AdminPlans({
     plans,
     settings,
-    usagePriceConfigured,
+    usagePriceProblem,
 }: {
     plans: AdminPlan[];
     settings: {
@@ -153,7 +153,7 @@ export default function AdminPlans({
         deleteAfterDays: number;
         thresholdDollars: string;
     };
-    usagePriceConfigured: boolean;
+    usagePriceProblem: string | null;
 }) {
     const form = useForm({
         grace_days: settings.graceDays,
@@ -175,14 +175,14 @@ export default function AdminPlans({
                         has a Stripe price.
                     </p>
                 </div>
-                {!usagePriceConfigured ? (
+                {usagePriceProblem ? (
                     <div
                         role="alert"
                         className="max-w-3xl rounded-lg border border-caution/50 bg-caution/10 p-4"
                     >
-                        STRIPE_USAGE_PRICE isn&apos;t set, so nobody can check
-                        out yet. Create the metered price (0.001 cents per unit)
-                        and add it to the environment.
+                        {usagePriceProblem} Nobody can check out until it&apos;s
+                        fixed: STRIPE_USAGE_PRICE must be a USD metered price of
+                        0.001 cents per unit on the usage meter.
                     </div>
                 ) : null}
                 <div className="flex max-w-4xl flex-col gap-4">

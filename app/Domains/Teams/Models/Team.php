@@ -26,6 +26,7 @@ use Laravel\Cashier\Billable;
  * @property Carbon|null $past_due_since
  * @property Carbon|null $suspended_at
  * @property string|null $dunning_step grace|suspended|deleted
+ * @property string|null $dunning_reason payment|no_subscription
  * @property-read User $owner
  */
 class Team extends Model

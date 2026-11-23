@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Models\Plan;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
@@ -34,7 +35,7 @@ class PlanController extends Controller
                 'deleteAfterDays' => (int) $settings->get(PlatformSettingKey::BillingDeleteAfterDays),
                 'thresholdDollars' => number_format((int) $settings->get(PlatformSettingKey::BillingThresholdCents) / 100, 2, '.', ''),
             ],
-            'usagePriceConfigured' => config('billing.metered_price_id') !== null,
+            'usagePriceProblem' => app(BillingGateway::class)->usagePriceProblem(),
         ]);
     }
 
@@ -53,6 +54,7 @@ class PlanController extends Controller
             throw ValidationException::withMessages(['is_active' => 'Free is where teams without a subscription land; it stays active.']);
         }
 
+        $previousPrice = $plan->stripe_price_id;
         $plan->fill([
             'name' => $data['name'],
             'max_servers' => $data['max_servers'] ?? null,
@@ -63,6 +65,8 @@ class PlanController extends Controller
             'stripe_price_id' => $data['stripe_price_id'] ?? null,
             'is_active' => (bool) $data['is_active'],
         ])->save();
+        $plan->rememberOldPrice($previousPrice);
+
         $audit->record('billing.plan_edited', $plan, $plan->getChanges());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$plan->name} saved."]);

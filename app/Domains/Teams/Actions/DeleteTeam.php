@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Teams\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Services\TeamBilling;
 use App\Domains\Teams\Contracts\TeamRepository;
 use App\Domains\Teams\Models\Team;
 use App\Models\User;
@@ -27,6 +28,8 @@ final class DeleteTeam
         if ($team->personal_team) {
             throw new InvalidArgumentException('Personal teams cannot be deleted.');
         }
+
+        TeamBilling::ensureDeletable($team);
 
         DB::transaction(function () use ($team): void {
             User::query()->where('current_team_id', $team->id)->each(function (User $user): void {

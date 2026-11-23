@@ -7,8 +7,12 @@ namespace App\Domains\Billing\Gateways;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Models\Plan;
 use App\Domains\Teams\Models\Team;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Cashier\Cashier;
+use Laravel\Cashier\Subscription;
 use RuntimeException;
+use Stripe\Exception\ApiErrorException;
 
 /** Stripe through Cashier. Bound when a Stripe secret is configured. */
 final class StripeGateway implements BillingGateway
@@ -38,26 +42,103 @@ final class StripeGateway implements BillingGateway
         $subscription->swap([(string) $plan->stripe_price_id, self::meteredPrice()]);
     }
 
-    /** Checkout stores the card on the subscription, so a valid subscription counts too. */
+    /**
+     * A card only counts together with a valid subscription that carries the usage item:
+     * without it, managed-server usage would be reported but never billed.
+     */
     public function hasPaymentMethod(Team $team): bool
     {
-        return $team->hasDefaultPaymentMethod() || $team->subscription('default')?->valid() === true;
+        $subscription = $team->subscription('default');
+
+        return $subscription !== null && $subscription->valid() && $subscription->hasPrice(self::meteredPrice());
     }
 
-    public function reportUsage(Team $team, int $units, string $identifier): void
+    public function hasUnpaidInvoices(Team $team): bool
+    {
+        if (! $team->hasStripeId()) {
+            return false;
+        }
+
+        $invoices = Cashier::stripe()->invoices->all(['customer' => (string) $team->stripeId(), 'status' => 'open', 'limit' => 20]);
+
+        foreach ($invoices->data as $invoice) {
+            if (($invoice->attempt_count ?? 0) > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function reportUsage(Team $team, int $units, string $identifier, CarbonInterface $hour): void
     {
         Cashier::stripe()->v2->billing->meterEvents->create([
             'event_name' => (string) config('billing.meter_event'),
             'payload' => ['stripe_customer_id' => (string) $team->stripeId(), 'value' => (string) $units],
             'identifier' => $identifier,
+            // The hour's last second: inside the hour, and inside its billing period.
+            'timestamp' => $hour->copy()->utc()->startOfHour()->addSeconds(3599)->format('Y-m-d\TH:i:s\Z'),
         ]);
     }
 
-    public function setThreshold(Team $team, int $cents): void
+    public function cancelNow(Team $team, string $subscriptionId): void
     {
-        $team->subscription('default')?->updateStripeSubscription([
+        self::subscription($team, $subscriptionId)?->cancelNow();
+    }
+
+    public function setThreshold(Team $team, int $cents, string $subscriptionId): void
+    {
+        self::subscription($team, $subscriptionId)?->updateStripeSubscription([
             'billing_thresholds' => ['amount_gte' => $cents, 'reset_billing_cycle_anchor' => false],
         ]);
+    }
+
+    /**
+     * Usage is reported in units of $0.00001 to the configured meter event, so the price must
+     * be a USD metered price of 0.001 cents per unit on that meter; anything else bills wrong.
+     * A good answer is cached for ten minutes; problems are re-checked on every call.
+     */
+    public function usagePriceProblem(): ?string
+    {
+        $priceId = config('billing.metered_price_id');
+        if (! is_string($priceId) || $priceId === '') {
+            return 'STRIPE_USAGE_PRICE isn\'t set.';
+        }
+
+        $event = (string) config('billing.meter_event');
+        $key = "billing:usage-price-ok:{$priceId}:{$event}";
+        if (Cache::get($key) === true) {
+            return null;
+        }
+
+        try {
+            $price = Cashier::stripe()->prices->retrieve($priceId);
+            $meterId = $price->recurring->meter ?? null;
+            $meterEvent = is_string($meterId) && $meterId !== '' ? (string) Cashier::stripe()->billing->meters->retrieve($meterId)->event_name : null;
+        } catch (ApiErrorException $e) {
+            return "Couldn't check the usage price ({$priceId}) with Stripe: {$e->getMessage()}";
+        }
+
+        $problem = match (true) {
+            strtolower((string) $price->currency) !== 'usd' => "The usage price ({$priceId}) must be in USD.",
+            ($price->recurring->usage_type ?? null) !== 'metered' || $meterEvent === null => "The usage price ({$priceId}) must be metered, on the meter for {$event}.",
+            $meterEvent !== $event => "The usage price ({$priceId}) is on the meter for {$meterEvent}; usage is reported as {$event}.",
+            ! is_numeric($amount = (string) $price->unit_amount_decimal) || bccomp($amount, '0.001', 12) !== 0 => "The usage price ({$priceId}) must cost 0.001 cents per unit; it costs {$price->unit_amount_decimal}.",
+            default => null,
+        };
+
+        if ($problem === null) {
+            Cache::put($key, true, now()->addMinutes(10));
+        }
+
+        return $problem;
+    }
+
+    private static function subscription(Team $team, string $stripeId): ?Subscription
+    {
+        $subscription = $team->subscriptions()->where('stripe_id', $stripeId)->first();
+
+        return $subscription instanceof Subscription ? $subscription : null;
     }
 
     private static function meteredPrice(): string

@@ -6,6 +6,7 @@ namespace App\Domains\Billing\Services;
 
 use App\Domains\Billing\Models\Plan;
 use App\Domains\Teams\Models\Team;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The plan a team is on: the one whose Stripe price is on its valid `default`
@@ -20,7 +21,9 @@ final class TeamPlan
 
         if ($subscription !== null && $subscription->valid()) {
             $prices = $subscription->items()->pluck('stripe_price')->all();
-            $plan = Plan::query()->whereIn('stripe_price_id', $prices)->orderByDesc('sort')->first();
+            // Current prices, then earlier ones: re-pricing a plan keeps existing subscribers on it.
+            $plan = Plan::query()->whereIn('stripe_price_id', $prices)->orderByDesc('sort')->first()
+                ?? Plan::query()->whereIn('id', DB::table('plan_prices')->whereIn('stripe_price_id', $prices)->select('plan_id'))->orderByDesc('sort')->first();
 
             if ($plan !== null) {
                 return $plan;

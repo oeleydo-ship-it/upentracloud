@@ -6,6 +6,7 @@ namespace App\Domains\Billing\Models;
 
 use App\Domains\Shared\Concerns\HasPublicUlid;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A subscription plan (spec §9.1). Limits of null mean unlimited. A plan can be bought
@@ -57,5 +58,13 @@ class Plan extends Model
     public static function free(): self
     {
         return self::query()->where('slug', self::FREE)->firstOrFail();
+    }
+
+    /** Keeps a replaced Stripe price mapped to this plan: its existing subscribers stay on it. */
+    public function rememberOldPrice(?string $priceId): void
+    {
+        if ($priceId !== null && $priceId !== '' && $priceId !== $this->stripe_price_id) {
+            DB::table('plan_prices')->insertOrIgnore(['plan_id' => $this->id, 'stripe_price_id' => $priceId, 'created_at' => now(), 'updated_at' => now()]);
+        }
     }
 }

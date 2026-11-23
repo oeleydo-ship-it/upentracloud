@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Domains\Billing\Gateways\FakeBillingGateway;
 use App\Domains\Billing\Models\MarkupRule;
 use App\Domains\Billing\Models\Plan;
 use App\Domains\Billing\Models\UsageRecord;
+use App\Domains\Billing\Services\TeamPlan;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
@@ -96,4 +98,23 @@ it('shows this month revenue, provider cost and margin from Upentra records', fu
     $this->actingAs($this->admin)->get('/admin/revenue')->assertInertia(fn (AssertableInertia $page) => $page
         ->component('admin/revenue')
         ->where('revenue', ['subscriptions' => '29.00', 'managed' => '0.08', 'providerCost' => '0.07', 'margin' => '0.01', 'activeSubscriptions' => 1, 'managedServers' => 1]));
+});
+
+it('keeps subscribers on a plan after the admin moves it to a new Stripe price', function () {
+    $pro = Plan::query()->where('slug', 'pro')->firstOrFail();
+    $pro->forceFill(['stripe_price_id' => 'price_pro_old'])->save();
+    $team = onPlan(Team::factory()->create(), 'price_pro_old');
+
+    $this->actingAs($this->admin)->put("/admin/plans/{$pro->ulid}", ['name' => 'Pro', 'max_servers' => 15, 'stripe_price_id' => 'price_pro_new', 'is_active' => true])
+        ->assertSessionHasNoErrors();
+
+    expect(TeamPlan::for($team->fresh())->slug)->toBe('pro');
+});
+
+it('tells the admin what is wrong with the Stripe usage price', function () {
+    $fake = FakeBillingGateway::install();
+    $fake->usagePriceProblem = 'The usage price must cost 0.001 cents per unit.';
+
+    $this->actingAs($this->admin)->get('/admin/plans')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('usagePriceProblem', 'The usage price must cost 0.001 cents per unit.'));
 });

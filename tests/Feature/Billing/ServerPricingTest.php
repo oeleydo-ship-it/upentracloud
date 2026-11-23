@@ -108,3 +108,15 @@ it('shows managed sizes at the customer price on the create page', function () {
     $this->actingAs($this->owner)->get('/servers/create')->assertInertia(fn (AssertableInertia $page) => $page
         ->where('catalog.fake.sizes.0.managedPriceMonthly', '6.00'));
 });
+
+it('refuses new managed servers while an invoice is unpaid', function () {
+    markup('global', 'percent', '20');
+    $this->team->forceFill(['dunning_step' => 'grace', 'past_due_since' => now()])->save();
+
+    try {
+        managedServer($this->team->fresh(), $this->owner);
+        $this->fail('expected a validation error');
+    } catch (ValidationException $e) {
+        expect($e->errors()['payment'][0])->toBe('Pay the overdue invoice in Billing before creating managed servers.');
+    }
+});

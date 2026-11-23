@@ -26,12 +26,14 @@ final class ReportUsage
             ->each(function (UsageRecord $record) use ($gateway): void {
                 $team = Team::query()->find($record->team_id);
 
-                if ($team === null) {
+                // Without a valid subscription there's no usage item: Stripe would accept the
+                // event but never bill it. Keep it until the team subscribes again.
+                if ($team === null || $record->hour_at === null || $team->subscription('default')?->valid() !== true) {
                     return;
                 }
 
                 try {
-                    $gateway->reportUsage($team, $record->amount, $record->ulid);
+                    $gateway->reportUsage($team, $record->amount, $record->ulid, $record->hour_at);
                 } catch (Throwable $e) {
                     report($e);
 

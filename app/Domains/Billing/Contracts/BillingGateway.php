@@ -6,6 +6,7 @@ namespace App\Domains\Billing\Contracts;
 
 use App\Domains\Billing\Models\Plan;
 use App\Domains\Teams\Models\Team;
+use Carbon\CarbonInterface;
 
 /**
  * Everything Upentra asks of the payment provider (spec §2: Stripe at launch, Paddle
@@ -26,10 +27,20 @@ interface BillingGateway
 
     /**
      * Reports managed-server usage in units of $0.00001. `$identifier` makes the report
-     * idempotent: the provider ignores a second report with the same identifier.
+     * idempotent: the provider ignores a second report with the same identifier. `$hour`
+     * is the hour the usage belongs to, so a late report still lands in that hour's invoice.
      */
-    public function reportUsage(Team $team, int $units, string $identifier): void;
+    public function reportUsage(Team $team, int $units, string $identifier, CarbonInterface $hour): void;
 
-    /** Charges early once accrued usage reaches this amount. */
-    public function setThreshold(Team $team, int $cents): void;
+    /** Whether the team has an invoice whose payment failed and that is still open. */
+    public function hasUnpaidInvoices(Team $team): bool;
+
+    /** Charges early once accrued usage reaches this amount, on that Stripe subscription. */
+    public function setThreshold(Team $team, int $cents, string $subscriptionId): void;
+
+    /** Why the metered usage price can't bill reported usage correctly, or null when it can. */
+    public function usagePriceProblem(): ?string;
+
+    /** Cancels this Stripe subscription immediately (a duplicate from a second checkout). */
+    public function cancelNow(Team $team, string $subscriptionId): void;
 }

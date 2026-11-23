@@ -146,6 +146,10 @@ final class CreateServer
         // card must be on file. The price is snapshotted so later changes never reprice it.
         $price = app(ServerPricing::class)->quote($size);
 
+        if ($team->dunning_step !== null && $team->dunning_step !== 'deleted') {
+            throw ValidationException::withMessages(['payment' => 'Pay the overdue invoice in Billing before creating managed servers.']);
+        }
+
         if (! app(BillingGateway::class)->hasPaymentMethod($team)) {
             throw ValidationException::withMessages(['payment' => 'Add a card in Billing before creating a managed server.']);
         }

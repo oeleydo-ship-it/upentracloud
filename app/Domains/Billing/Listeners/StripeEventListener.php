@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Billing\Listeners;
 
+use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Events\InvoicePaid;
 use App\Domains\Billing\Events\PaymentFailed;
@@ -12,6 +13,7 @@ use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Teams\Models\Team;
 use Laravel\Cashier\Events\WebhookHandled;
 use Laravel\Cashier\Events\WebhookReceived;
+use Laravel\Cashier\Subscription;
 
 /**
  * Reacts to signature-verified Stripe webhooks. Unknown customers are ignored. Stripe
@@ -47,13 +49,34 @@ final class StripeEventListener
         }
 
         $team = self::team($event->payload);
+        $object = $event->payload['data']['object'];
+        $subscriptionId = (string) ($object['id'] ?? '');
+
+        if ($team === null || $subscriptionId === '' || in_array($object['status'] ?? null, ['canceled', 'incomplete_expired'], true)) {
+            return;
+        }
+
+        // A second checkout (two tabs, a back button) would bill plan and usage twice.
+        if ($type === 'customer.subscription.created' && self::otherValidDefault($team, $subscriptionId)) {
+            $this->gateway->cancelNow($team, $subscriptionId);
+            app(AuditLogger::class)->record('billing.duplicate_subscription_cancelled', $team, ['subscription' => $subscriptionId], $team);
+
+            return;
+        }
+
         $threshold = (int) app(PlatformSettings::class)->get(PlatformSettingKey::BillingThresholdCents);
-        $current = $event->payload['data']['object']['billing_thresholds']['amount_gte'] ?? null;
+        $current = $object['billing_thresholds']['amount_gte'] ?? null;
 
         // Only when it differs: setting it triggers another subscription.updated webhook.
-        if ($team !== null && $current !== $threshold) {
-            $this->gateway->setThreshold($team, $threshold);
+        if ($current !== $threshold) {
+            $this->gateway->setThreshold($team, $threshold, $subscriptionId);
         }
+    }
+
+    private static function otherValidDefault(Team $team, string $subscriptionId): bool
+    {
+        return $team->subscriptions()->where('type', 'default')->where('stripe_id', '!=', $subscriptionId)->get()
+            ->contains(fn ($subscription) => $subscription instanceof Subscription && $subscription->valid());
     }
 
     /** @param  array<string, mixed>  $payload */

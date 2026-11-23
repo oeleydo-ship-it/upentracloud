@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domains\Applications\Models\Application;
 use App\Domains\Billing\Events\InvoicePaid;
 use App\Domains\Billing\Events\PaymentFailed as PaymentFailedEvent;
+use App\Domains\Billing\Gateways\FakeBillingGateway;
 use App\Domains\Billing\Jobs\EnforceDunning;
 use App\Domains\Billing\Notifications\PaymentFailed;
 use App\Domains\Billing\Notifications\ServersDeletedForNonPayment;
@@ -36,6 +37,8 @@ beforeEach(function () {
     Date::setTestNow('2026-11-01 09:00:00');
     $this->owner = User::factory()->withPersonalTeam()->create();
     $this->team = onBusinessPlan(Team::query()->findOrFail($this->owner->current_team_id));
+    $this->billing = FakeBillingGateway::install();
+    $this->billing->unpaid = true;
     $this->account = ProviderAccount::query()->create(['team_id' => null, 'type' => ProviderType::Fake, 'name' => 'Platform', 'credentials' => ['token' => 't']]);
 });
 
@@ -112,6 +115,7 @@ it('stops during grace when the invoice is paid', function () {
     $managed = dunningServer($this->team, $this->account);
     PaymentFailedEvent::dispatch($this->team->id);
 
+    $this->billing->unpaid = false;
     InvoicePaid::dispatch($this->team->id);
     runDunning('2026-11-20 10:00:00');
 
@@ -126,6 +130,7 @@ it('powers suspended servers back on when paid, emailing once even on replay', f
     PaymentFailedEvent::dispatch($this->team->id);
     runDunning('2026-11-08 10:00:00');
 
+    $this->billing->unpaid = false;
     InvoicePaid::dispatch($this->team->id);
     InvoicePaid::dispatch($this->team->id);
 
@@ -147,4 +152,66 @@ it('uses the durations the super admin set', function () {
 
     runDunning('2026-11-06 09:00:02');
     expect($this->team->fresh()->dunning_step)->toBe('deleted');
+});
+
+it('ignores a payment failure that arrives after the invoice was paid', function () {
+    $this->billing->unpaid = false; // Stripe says nothing is unpaid any more
+
+    PaymentFailedEvent::dispatch($this->team->id);
+
+    expect($this->team->fresh()->dunning_step)->toBeNull();
+    Notification::assertNothingSent();
+});
+
+it('checks with Stripe before powering anything off, and stops if the bill was settled', function () {
+    $managed = dunningServer($this->team, $this->account);
+    PaymentFailedEvent::dispatch($this->team->id);
+    $this->billing->unpaid = false; // paid, but the invoice.paid webhook never arrived
+
+    runDunning('2026-11-08 10:00:00');
+
+    expect($managed->fresh()->status)->toBe(ServerStatus::Ready)
+        ->and($this->team->fresh()->dunning_step)->toBeNull();
+});
+
+it('keeps going when a different invoice is paid but another is still unpaid', function () {
+    PaymentFailedEvent::dispatch($this->team->id);
+
+    InvoicePaid::dispatch($this->team->id); // e.g. a threshold invoice; Stripe still reports an unpaid one
+
+    expect($this->team->fresh()->dunning_step)->toBe('grace');
+});
+
+it('powers off managed servers created or still provisioning after suspension, and deletes them all at the end', function () {
+    $first = dunningServer($this->team, $this->account);
+    PaymentFailedEvent::dispatch($this->team->id);
+    runDunning('2026-11-08 10:00:00');
+    $later = dunningServer($this->team, $this->account); // slipped through, e.g. was provisioning
+    $provisioning = dunningServer($this->team, $this->account);
+    $provisioning->forceFill(['status' => ServerStatus::Provisioning])->save();
+
+    runDunning('2026-11-09 10:00:00');
+    expect($later->fresh()->status)->toBe(ServerStatus::Suspended);
+
+    runDunning('2026-11-23 10:00:00');
+    foreach ([$first, $later, $provisioning] as $server) {
+        expect(Server::withoutTeamScope()->withTrashed()->find($server->id)->status)->toBeIn([ServerStatus::Deleting, ServerStatus::Deleted]);
+    }
+});
+
+it('starts the same process when a subscription ends while managed servers still run, and stops on resubscribing', function () {
+    $team = Team::factory()->create(['owner_id' => $this->owner->id]);
+    $team->members()->syncWithoutDetaching([$this->owner->id => ['role' => 'owner']]);
+    $managed = dunningServer($team, $this->account);
+    $this->billing->unpaid = false;
+
+    runDunning('2026-11-02 10:00:00');
+    expect($team->fresh()->dunning_step)->toBe('grace')->and($team->fresh()->dunning_reason)->toBe('no_subscription');
+
+    runDunning('2026-11-09 10:00:01');
+    expect($managed->fresh()->status)->toBe(ServerStatus::Suspended);
+
+    onPlan($team, 'price_business_test');
+    runDunning('2026-11-10 10:00:00');
+    expect($team->fresh()->dunning_step)->toBeNull()->and($managed->fresh()->status)->toBe(ServerStatus::Ready);
 });

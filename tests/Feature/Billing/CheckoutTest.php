@@ -128,3 +128,49 @@ it('sets the billing threshold when a subscription starts or changes, unless it 
     stripeWebhook($subscription(5000))->assertOk();
     expect($this->billing->thresholds)->toBe([]);
 });
+
+it('refuses every Stripe webhook when no webhook secret is configured, even unsigned ones', function () {
+    config(['cashier.webhook.secret' => null]);
+    Event::fake([PaymentFailed::class]);
+
+    $this->call('POST', '/webhooks/stripe', [], [], [], ['CONTENT_TYPE' => 'application/json'],
+        json_encode(['type' => 'invoice.payment_failed', 'data' => ['object' => ['customer' => 'cus_known']]]))
+        ->assertForbidden();
+
+    Event::assertNotDispatched(PaymentFailed::class);
+});
+
+it('cancels a second subscription at once so the team is never billed twice', function () {
+    onPlan($this->team, 'price_free');
+    $payload = ['id' => 'evt_dup', 'type' => 'customer.subscription.created', 'data' => ['object' => [
+        'id' => 'sub_second', 'customer' => 'cus_known', 'status' => 'active', 'metadata' => ['type' => 'default'],
+        'billing_thresholds' => null,
+        'items' => ['data' => [['id' => 'si_x', 'price' => ['id' => 'price_pro', 'product' => 'prod_pro'], 'quantity' => 1]]],
+    ]]];
+
+    stripeWebhook($payload)->assertOk();
+
+    expect($this->billing->cancelled)->toBe(['sub_second'])
+        ->and($this->billing->thresholds)->toBe([])
+        ->and(AuditLog::query()->where('action', 'billing.duplicate_subscription_cancelled')->exists())->toBeTrue();
+});
+
+it('sets the threshold on the subscription the webhook is about', function () {
+    $payload = ['id' => 'evt_t', 'type' => 'customer.subscription.updated', 'data' => ['object' => [
+        'id' => 'sub_named', 'customer' => 'cus_known', 'status' => 'active', 'billing_thresholds' => null,
+        'items' => ['data' => [['id' => 'si_y', 'price' => ['id' => 'price_pro', 'product' => 'prod_pro'], 'quantity' => 1]]],
+    ]]];
+
+    stripeWebhook($payload)->assertOk();
+
+    expect($this->billing->thresholdSubscriptions)->toBe(['sub_named']);
+});
+
+it('refuses checkout while the Stripe usage price is set up wrong', function () {
+    $this->billing->usagePriceProblem = 'The usage price must cost 0.001 cents per unit.';
+
+    $this->actingAs($this->owner)->post("/teams/{$this->team->ulid}/billing/checkout", ['plan' => 'pro'])
+        ->assertSessionHasErrors(['plan' => "Billing isn't set up yet."]);
+
+    expect($this->billing->checkouts)->toBe([]);
+});

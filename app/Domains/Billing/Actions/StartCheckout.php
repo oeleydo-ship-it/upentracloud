@@ -47,7 +47,7 @@ final class StartCheckout
             throw ValidationException::withMessages(['plan' => "This plan isn't available yet."]);
         }
 
-        if (config('billing.metered_price_id') === null) {
+        if (config('billing.metered_price_id') === null || app(BillingGateway::class)->usagePriceProblem() !== null) {
             throw ValidationException::withMessages(['plan' => "Billing isn't set up yet."]);
         }
     }

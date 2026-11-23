@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Teams\Actions;
 
+use App\Domains\Billing\Services\TeamBilling;
 use App\Domains\Teams\Contracts\TeamRepository;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Domains\Teams\Models\Team;
@@ -31,6 +32,11 @@ final class DeleteUserAccount
     public function ensureDeletable(User $user, string $errorKey = 'password'): void
     {
         foreach ($user->teams()->get() as $team) {
+            // Teams deleted with the account (the personal one, solo teams) must not be billed.
+            if ($team->owner_id === $user->id && $team->members()->whereKeyNot($user->id)->doesntExist()) {
+                TeamBilling::ensureDeletable($team, $errorKey);
+            }
+
             if ($team->personal_team && $team->owner_id === $user->id) {
                 continue;
             }

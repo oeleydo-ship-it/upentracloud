@@ -51,7 +51,7 @@ Schedule::call(fn () => (new PruneMetrics)->handle())
 Schedule::call(fn () => (new AccrueManagedUsage)->handle())
     ->hourlyAt(5)
     ->name('Accrue managed-server usage')
-    ->withoutOverlapping()
+    ->withoutOverlapping(30)
     ->onOneServer();
 
 Schedule::call(fn () => app()->call([new ReportUsage, 'handle']))

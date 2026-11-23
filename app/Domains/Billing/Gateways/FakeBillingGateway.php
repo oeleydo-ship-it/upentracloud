@@ -7,6 +7,7 @@ namespace App\Domains\Billing\Gateways;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Models\Plan;
 use App\Domains\Teams\Models\Team;
+use Carbon\CarbonInterface;
 use RuntimeException;
 
 /** Records what would be sent to Stripe. Used in tests and when no Stripe key is set. */
@@ -18,13 +19,24 @@ final class FakeBillingGateway implements BillingGateway
     /** @var list<array{team: int, plan: string}> */
     public array $swaps = [];
 
-    /** @var list<array{team: int, units: int, identifier: string}> */
+    /** @var list<array{team: int, units: int, identifier: string, at: string}> */
     public array $reported = [];
 
     /** @var array<int, int> team id => cents */
     public array $thresholds = [];
 
+    /** @var list<string> subscriptions the threshold was set on */
+    public array $thresholdSubscriptions = [];
+
+    /** @var list<string> */
+    public array $cancelled = [];
+
     public bool $paymentMethod = true;
+
+    public ?string $usagePriceProblem = null;
+
+    /** What Stripe would say about open, failed invoices. */
+    public bool $unpaid = true;
 
     /** @var list<string> identifiers whose report fails, as if Stripe were unreachable */
     public array $failing = [];
@@ -59,17 +71,33 @@ final class FakeBillingGateway implements BillingGateway
         return $this->paymentMethod;
     }
 
-    public function reportUsage(Team $team, int $units, string $identifier): void
+    public function reportUsage(Team $team, int $units, string $identifier, CarbonInterface $hour): void
     {
         if (in_array($identifier, $this->failing, true)) {
             throw new RuntimeException('Stripe is unreachable.');
         }
 
-        $this->reported[] = ['team' => $team->id, 'units' => $units, 'identifier' => $identifier];
+        $this->reported[] = ['team' => $team->id, 'units' => $units, 'identifier' => $identifier, 'at' => $hour->format('Y-m-d H:i:s')];
     }
 
-    public function setThreshold(Team $team, int $cents): void
+    public function hasUnpaidInvoices(Team $team): bool
+    {
+        return $this->unpaid;
+    }
+
+    public function setThreshold(Team $team, int $cents, string $subscriptionId): void
     {
         $this->thresholds[$team->id] = $cents;
+        $this->thresholdSubscriptions[] = $subscriptionId;
+    }
+
+    public function usagePriceProblem(): ?string
+    {
+        return $this->usagePriceProblem;
+    }
+
+    public function cancelNow(Team $team, string $subscriptionId): void
+    {
+        $this->cancelled[] = $subscriptionId;
     }
 }
