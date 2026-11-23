@@ -9,6 +9,7 @@ use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\Servers\CronJobController;
 use App\Http\Controllers\Servers\DatabaseController;
 use App\Http\Controllers\Servers\DatabaseUserController;
+use App\Http\Controllers\Servers\MetricsController;
 use App\Http\Controllers\Servers\ServerActionController;
 use App\Http\Controllers\Servers\ServerController;
 use App\Http\Controllers\Servers\WorkerController;
@@ -88,6 +89,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('servers/{server}/cron-jobs/sync', [CronJobController::class, 'sync'])->middleware('throttle:10,1')->name('servers.cron-jobs.sync');
     Route::put('servers/{server}/cron-jobs/{cronJob}', [CronJobController::class, 'update'])->scopeBindings()->middleware('throttle:30,1')->name('servers.cron-jobs.update');
     Route::delete('servers/{server}/cron-jobs/{cronJob}', [CronJobController::class, 'destroy'])->scopeBindings()->middleware('throttle:30,1')->name('servers.cron-jobs.destroy');
+    Route::get('servers/{server}/metrics', MetricsController::class)->middleware('throttle:60,1')->name('servers.metrics');
     Route::get('servers/{server}/workers/status', [WorkerController::class, 'status'])->middleware('throttle:30,1')->name('servers.workers.status');
     Route::post('servers/{server}/workers', [WorkerController::class, 'store'])->middleware('throttle:30,1')->name('servers.workers.store');
     Route::post('servers/{server}/workers/sync', [WorkerController::class, 'sync'])->middleware('throttle:10,1')->name('servers.workers.sync');
