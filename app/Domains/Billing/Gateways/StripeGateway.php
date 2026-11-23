@@ -44,11 +44,11 @@ final class StripeGateway implements BillingGateway
         return $team->hasDefaultPaymentMethod() || $team->subscription('default')?->valid() === true;
     }
 
-    public function reportUsage(Team $team, int $cents, string $identifier): void
+    public function reportUsage(Team $team, int $units, string $identifier): void
     {
         Cashier::stripe()->v2->billing->meterEvents->create([
             'event_name' => (string) config('billing.meter_event'),
-            'payload' => ['stripe_customer_id' => (string) $team->stripeId(), 'value' => (string) $cents],
+            'payload' => ['stripe_customer_id' => (string) $team->stripeId(), 'value' => (string) $units],
             'identifier' => $identifier,
         ]);
     }

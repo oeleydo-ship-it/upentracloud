@@ -92,7 +92,9 @@ return new class extends Migration
             $table->char('period', 7);
             $table->dateTime('hour_at')->nullable();
             $table->unsignedBigInteger('quantity');
-            $table->unsignedInteger('amount_cents')->default(0);
+            // Managed usage in units of $0.00001 (the precision of servers.hourly_price), so
+            // hours are charged exactly; the Stripe metered price is 0.001 cents per unit.
+            $table->unsignedBigInteger('amount')->default(0);
             $table->timestamp('reported_at')->nullable();
             $table->timestamps();
 

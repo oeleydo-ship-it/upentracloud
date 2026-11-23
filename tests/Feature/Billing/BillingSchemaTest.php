@@ -53,7 +53,7 @@ it('stores customer prices next to provider costs on servers', function () {
 
 it('records each server hour once', function () {
     $server = Server::factory()->create();
-    $row = ['team_id' => $server->team_id, 'server_id' => $server->id, 'kind' => 'managed_hour', 'period' => '2026-11', 'hour_at' => '2026-11-23 10:00:00', 'quantity' => 1, 'amount_cents' => 2];
+    $row = ['team_id' => $server->team_id, 'server_id' => $server->id, 'kind' => 'managed_hour', 'period' => '2026-11', 'hour_at' => '2026-11-23 10:00:00', 'quantity' => 1, 'amount' => 822];
     UsageRecord::query()->create($row);
 
     expect(fn () => UsageRecord::query()->create($row))->toThrow(UniqueConstraintViolationException::class);

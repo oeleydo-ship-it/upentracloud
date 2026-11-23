@@ -9,6 +9,7 @@ use App\Domains\Billing\Actions\StartCheckout;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Models\Plan;
 use App\Domains\Billing\Services\TeamPlan;
+use App\Domains\Billing\Services\UsageMeter;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Tenancy\CurrentTeam;
 use App\Http\Controllers\Controller;
@@ -31,7 +32,7 @@ class BillingController extends Controller
         return to_route('teams.billing.show', $team);
     }
 
-    public function show(Team $team): Response
+    public function show(Team $team, UsageMeter $meter): Response
     {
         Gate::authorize('view', $team);
         $plan = TeamPlan::for($team);
@@ -42,7 +43,7 @@ class BillingController extends Controller
             'plans' => Plan::query()->where('is_active', true)->orderBy('sort')->get()->map(fn (Plan $p) => self::plan($p))->values()->all(),
             'subscribed' => $team->subscription('default')?->valid() === true,
             'pastDue' => $team->past_due_since !== null,
-            'usage' => [],
+            'usage' => $meter->currentMonth($team),
             'can' => ['manageBilling' => Gate::allows('manageBilling', $team)],
         ]);
     }

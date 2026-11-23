@@ -18,7 +18,7 @@ final class FakeBillingGateway implements BillingGateway
     /** @var list<array{team: int, plan: string}> */
     public array $swaps = [];
 
-    /** @var list<array{team: int, cents: int, identifier: string}> */
+    /** @var list<array{team: int, units: int, identifier: string}> */
     public array $reported = [];
 
     /** @var array<int, int> team id => cents */
@@ -59,13 +59,13 @@ final class FakeBillingGateway implements BillingGateway
         return $this->paymentMethod;
     }
 
-    public function reportUsage(Team $team, int $cents, string $identifier): void
+    public function reportUsage(Team $team, int $units, string $identifier): void
     {
         if (in_array($identifier, $this->failing, true)) {
             throw new RuntimeException('Stripe is unreachable.');
         }
 
-        $this->reported[] = ['team' => $team->id, 'cents' => $cents, 'identifier' => $identifier];
+        $this->reported[] = ['team' => $team->id, 'units' => $units, 'identifier' => $identifier];
     }
 
     public function setThreshold(Team $team, int $cents): void

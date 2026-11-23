@@ -1,5 +1,8 @@
 <?php
 
+use App\Domains\Billing\Jobs\AccrueManagedUsage;
+use App\Domains\Billing\Jobs\RecordBandwidth;
+use App\Domains\Billing\Jobs\ReportUsage;
 use App\Domains\Monitoring\Jobs\CheckHeartbeats;
 use App\Domains\Monitoring\Jobs\FlushMetrics;
 use App\Domains\Monitoring\Jobs\PruneMetrics;
@@ -42,6 +45,23 @@ Schedule::call(fn () => (new RollupMetrics)->handle())
 Schedule::call(fn () => (new PruneMetrics)->handle())
     ->dailyAt('04:00')
     ->name('Prune old metrics')
+    ->onOneServer();
+
+Schedule::call(fn () => (new AccrueManagedUsage)->handle())
+    ->hourlyAt(5)
+    ->name('Accrue managed-server usage')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::call(fn () => app()->call([new ReportUsage, 'handle']))
+    ->everyFifteenMinutes()
+    ->name('Report usage to Stripe')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::call(fn () => (new RecordBandwidth)->handle())
+    ->dailyAt('01:10')
+    ->name('Record bandwidth')
     ->onOneServer();
 
 Schedule::command('certificates:check')

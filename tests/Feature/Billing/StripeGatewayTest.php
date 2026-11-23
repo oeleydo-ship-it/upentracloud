@@ -50,7 +50,7 @@ it('is used once a Stripe secret is configured', function () {
     expect(app(BillingGateway::class))->toBeInstanceOf(StripeGateway::class);
 });
 
-it('reports usage in cents to the meter with the record ulid as identifier', function () {
+it('reports usage units to the meter with the record ulid as identifier', function () {
     (new StripeGateway)->reportUsage($this->team, 42, '01JUSAGE');
 
     $call = collect($this->stripe->requests)->last();

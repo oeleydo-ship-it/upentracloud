@@ -10,8 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * Billable or tracked usage. `managed_hour`: one row per managed server per hour, in
- * cents, reported to Stripe once. `bandwidth`: bytes per server per day, tracked only.
+ * Billable or tracked usage. `managed_hour`: one row per managed server per hour, the
+ * amount in units of $0.00001 (UNITS_PER_DOLLAR), reported to Stripe once. `bandwidth`:
+ * bytes per server per day, tracked only.
  *
  * @property int $id
  * @property string $ulid
@@ -21,7 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $period YYYY-MM
  * @property Carbon|null $hour_at
  * @property int $quantity
- * @property int $amount_cents
+ * @property int $amount units of $0.00001
  * @property Carbon|null $reported_at
  */
 class UsageRecord extends Model
@@ -32,7 +33,10 @@ class UsageRecord extends Model
 
     public const BANDWIDTH = 'bandwidth';
 
-    protected $fillable = ['team_id', 'server_id', 'kind', 'period', 'hour_at', 'quantity', 'amount_cents', 'reported_at'];
+    /** Usage amounts are in hundred-thousandths of a dollar. */
+    public const UNITS_PER_DOLLAR = 100000;
+
+    protected $fillable = ['team_id', 'server_id', 'kind', 'period', 'hour_at', 'quantity', 'amount', 'reported_at'];
 
     protected function casts(): array
     {
@@ -40,7 +44,7 @@ class UsageRecord extends Model
             'hour_at' => 'datetime',
             'reported_at' => 'datetime',
             'quantity' => 'integer',
-            'amount_cents' => 'integer',
+            'amount' => 'integer',
         ];
     }
 }
