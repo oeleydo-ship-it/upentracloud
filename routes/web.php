@@ -11,6 +11,7 @@ use App\Http\Controllers\Servers\DatabaseController;
 use App\Http\Controllers\Servers\DatabaseUserController;
 use App\Http\Controllers\Servers\ServerActionController;
 use App\Http\Controllers\Servers\ServerController;
+use App\Http\Controllers\Servers\WorkerController;
 use App\Http\Controllers\SourceControl\GitHubOAuthController;
 use App\Http\Controllers\SourceControl\GitHubRepositoryController;
 use App\Http\Controllers\SourceControl\GitHubWebhookController;
@@ -87,6 +88,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('servers/{server}/cron-jobs/sync', [CronJobController::class, 'sync'])->middleware('throttle:10,1')->name('servers.cron-jobs.sync');
     Route::put('servers/{server}/cron-jobs/{cronJob}', [CronJobController::class, 'update'])->scopeBindings()->middleware('throttle:30,1')->name('servers.cron-jobs.update');
     Route::delete('servers/{server}/cron-jobs/{cronJob}', [CronJobController::class, 'destroy'])->scopeBindings()->middleware('throttle:30,1')->name('servers.cron-jobs.destroy');
+    Route::get('servers/{server}/workers/status', [WorkerController::class, 'status'])->middleware('throttle:30,1')->name('servers.workers.status');
+    Route::post('servers/{server}/workers', [WorkerController::class, 'store'])->middleware('throttle:30,1')->name('servers.workers.store');
+    Route::post('servers/{server}/workers/sync', [WorkerController::class, 'sync'])->middleware('throttle:10,1')->name('servers.workers.sync');
+    Route::put('servers/{server}/workers/{worker}', [WorkerController::class, 'update'])->scopeBindings()->middleware('throttle:30,1')->name('servers.workers.update');
+    Route::delete('servers/{server}/workers/{worker}', [WorkerController::class, 'destroy'])->scopeBindings()->middleware('throttle:30,1')->name('servers.workers.destroy');
+    Route::post('servers/{server}/workers/{worker}/{action}', [WorkerController::class, 'control'])->scopeBindings()->whereIn('action', ['start', 'stop', 'restart'])->middleware('throttle:30,1')->name('servers.workers.control');
 
     Route::get('teams/create', [TeamController::class, 'create'])->name('teams.create');
     Route::post('teams', [TeamController::class, 'store'])->name('teams.store');
