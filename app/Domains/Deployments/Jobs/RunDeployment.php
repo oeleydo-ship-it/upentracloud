@@ -25,7 +25,6 @@ use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
 use App\Domains\Teams\Models\Team;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -41,16 +40,29 @@ final class RunDeployment implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public int $tries = 1;
+    /** While another deploy of the app runs, the job goes back on the queue this often. */
+    public const RETRY_SECONDS = 15;
 
     public int $timeout = 3600;
 
     public bool $failOnTimeout = true;
 
+    /** Releases while waiting for the lock are free; any real exception fails the job. */
+    public int $maxExceptions = 1;
+
+    /** When the job was queued, to give up waiting for the lock after `deployments.lock_wait`. */
+    public readonly int $queuedAt;
+
     public function __construct(public readonly int $deploymentId)
     {
+        $this->queuedAt = now()->getTimestamp();
         $this->onConnection((string) config('queue.long_connection'));
         $this->onQueue('deployments');
+    }
+
+    public function retryUntil(): \DateTimeInterface
+    {
+        return now()->addSeconds((int) config('deployments.lock_wait') + 2 * self::RETRY_SECONDS);
     }
 
     public function handle(StageRunner $runner, PipelineFactory $pipeline, SshService $ssh, EnvRenderer $env): void
@@ -61,11 +73,23 @@ final class RunDeployment implements ShouldQueue
             return;
         }
 
+        // Never wait inside the job: that would hold a shared deploy worker and eat into the timeout.
+        $lock = Cache::lock("deploy:app:{$deployment->application_id}", $this->timeout + 60);
+
+        if (! $lock->get()) {
+            if (now()->getTimestamp() - $this->queuedAt >= (int) config('deployments.lock_wait')) {
+                $this->fail_($deployment, 'Another deploy of this app is still running. Deploy again when it finishes.');
+            } else {
+                $this->release(self::RETRY_SECONDS);
+            }
+
+            return;
+        }
+
         try {
-            Cache::lock("deploy:app:{$deployment->application_id}", $this->timeout + 60)
-                ->block((int) config('deployments.lock_wait'), fn () => $this->deploy($runner, $pipeline, $ssh, $env));
-        } catch (LockTimeoutException) {
-            $this->fail_($deployment, 'Another deploy of this app is still running. Deploy again when it finishes.');
+            $this->deploy($runner, $pipeline, $ssh, $env);
+        } finally {
+            $lock->release();
         }
     }
 

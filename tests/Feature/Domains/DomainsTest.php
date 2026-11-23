@@ -98,9 +98,9 @@ it('rejects hostnames that are not public domain names', function (string $hostn
     'internal name' => ['shop.upentra.internal'],
 ]);
 
-it('refuses a hostname already connected to any app', function () {
+it('refuses a hostname another app has verified', function () {
     $taken = Application::factory()->create();
-    Domain::query()->forceCreate(['ulid' => (string) Str::ulid(), 'team_id' => $taken->team_id, 'application_id' => $taken->id, 'hostname' => 'shop.example.com', 'kind' => 'custom']);
+    Domain::query()->forceCreate(['ulid' => (string) Str::ulid(), 'team_id' => $taken->team_id, 'application_id' => $taken->id, 'hostname' => 'shop.example.com', 'kind' => 'custom', 'verified_at' => now()]);
     $app = Application::factory()->create();
 
     $this->actingAs(domainOwner($app))->post("/apps/{$app->ulid}/domains", ['hostname' => 'shop.example.com'])
@@ -187,4 +187,25 @@ it('uses Cloudflare only when a token is configured', function () {
     app()->forgetInstance(DnsProvider::class);
     config(['domains.dns_driver' => 'cloudflare', 'domains.cloudflare.token' => 't', 'domains.cloudflare.zone_id' => 'z']);
     expect(app(DnsProvider::class))->toBeInstanceOf(CloudflareDns::class);
+});
+
+it('lets the real owner take over a hostname someone else claimed but never verified', function () {
+    $squatter = Application::factory()->create();
+    $claim = Domain::query()->forceCreate(['ulid' => (string) Str::ulid(), 'team_id' => $squatter->team_id, 'application_id' => $squatter->id, 'hostname' => 'shop.example.com', 'kind' => 'custom']);
+    $app = Application::factory()->create();
+
+    $this->actingAs(domainOwner($app))->post("/apps/{$app->ulid}/domains", ['hostname' => 'shop.example.com'])->assertSessionHasNoErrors();
+
+    $domain = Domain::withoutTeamScope()->where('hostname', 'shop.example.com')->sole();
+    expect($domain->application_id)->toBe($app->id)
+        ->and($domain->id)->not->toBe($claim->id)
+        ->and(AuditLog::query()->where('action', 'domain.claim_replaced')->exists())->toBeTrue();
+});
+
+it('still refuses adding the same hostname twice to one app', function () {
+    $app = Application::factory()->create();
+    Domain::query()->forceCreate(['ulid' => (string) Str::ulid(), 'team_id' => $app->team_id, 'application_id' => $app->id, 'hostname' => 'shop.example.com', 'kind' => 'custom']);
+
+    $this->actingAs(domainOwner($app))->post("/apps/{$app->ulid}/domains", ['hostname' => 'shop.example.com'])
+        ->assertSessionHasErrors(['hostname' => 'This app already has that domain.']);
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Servers\Actions;
 
+use App\Domains\Applications\Models\Application;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Servers\Enums\ServerMode;
 use App\Domains\Servers\Enums\ServerStatus;
@@ -31,6 +32,16 @@ final class DeleteServer
     {
         if (! $server->status->canTransitionTo(ServerStatus::Deleting)) {
             throw ValidationException::withMessages(['server' => 'This server is already being deleted.']);
+        }
+
+        // Each app's free address is a DNS record pointing at this IP. Once the provider hands
+        // the IP to someone else, a leftover record would let them serve that address.
+        $apps = Application::withoutTeamScope()->where('server_id', $server->id)->count();
+
+        if ($apps > 0) {
+            throw ValidationException::withMessages(['server' => $apps === 1
+                ? 'Delete the 1 app on this server first. Deleting an app also removes its DNS record.'
+                : "Delete the {$apps} apps on this server first. Deleting an app also removes its DNS record."]);
         }
 
         $server->transitionTo(ServerStatus::Deleting, 'Deleting');

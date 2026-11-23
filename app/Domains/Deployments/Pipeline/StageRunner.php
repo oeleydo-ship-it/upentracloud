@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Pipeline;
 
+use App\Domains\Applications\Models\Application;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Enums\StageStatus;
 use App\Domains\Deployments\Events\DeploymentOutput;
@@ -28,6 +29,11 @@ final class StageRunner
      */
     public function run(DeploymentContext $context, PipelineStage $stage): void
     {
+        // Deleting an app doesn't wait for its deploy; the deploy stops here instead.
+        if (Application::withTrashed()->withoutGlobalScopes()->whereKey($context->app->id)->whereNotNull('deleted_at')->exists()) {
+            throw new DeploymentFailed('The app was deleted.');
+        }
+
         $row = DeploymentStage::query()->firstOrCreate(
             ['deployment_id' => $context->deployment->id, 'stage' => $stage->name()],
             ['status' => StageStatus::Pending, 'output' => ''],

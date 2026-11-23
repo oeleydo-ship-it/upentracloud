@@ -8,6 +8,7 @@ use App\Domains\Applications\Models\Application;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Deployments\Scripts\NginxSite;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Teams\Models\Team;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -26,8 +27,21 @@ final class AddDomain
         $this->validate($app, $hostname);
 
         $domain = DB::transaction(function () use ($app, $hostname): Domain {
-            if (Domain::withoutTeamScope()->where('hostname', $hostname)->lockForUpdate()->exists()) {
+            $existing = Domain::withoutTeamScope()->where('hostname', $hostname)->lockForUpdate()->first();
+
+            if ($existing !== null && $existing->application_id === $app->id) {
+                throw ValidationException::withMessages(['hostname' => 'This app already has that domain.']);
+            }
+
+            // Only a verified domain is exclusive. An unverified claim proves nothing (anyone can
+            // type a hostname), so the next claim replaces it; its app never served it.
+            if ($existing !== null && $existing->verified_at !== null) {
                 throw ValidationException::withMessages(['hostname' => 'This domain is already connected to an app.']);
+            }
+
+            if ($existing !== null) {
+                $existing->delete();
+                $this->audit->record('domain.claim_replaced', $app, ['hostname' => $hostname], team: Team::query()->find($existing->team_id));
             }
 
             $domain = new Domain(['team_id' => $app->team_id, 'application_id' => $app->id, 'hostname' => $hostname, 'kind' => 'custom']);

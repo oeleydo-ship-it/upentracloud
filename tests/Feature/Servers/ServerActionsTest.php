@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Domains\Applications\Models\Application;
 use App\Domains\Audit\Models\AuditLog;
 use App\Domains\Providers\Data\CreateServerData;
 use App\Domains\Providers\Drivers\FakeProvider;
@@ -191,4 +192,14 @@ it('forgets a missed heartbeat when the server is powered on or off from the pan
     $server->forceFill(['unreachable_since' => now()])->save(); // stale marker from an earlier outage
     $this->actingAs($owner)->post("/servers/{$server->ulid}/power-off")->assertRedirect();
     expect($server->fresh()->unreachable_since)->toBeNull();
+});
+
+it('refuses to delete a server that still has apps, so their DNS records are not left behind', function () {
+    [$owner, $server] = readyProviderServer();
+    Application::factory()->create(['server_id' => $server->id, 'team_id' => $server->team_id, 'name' => 'shop']);
+
+    $this->actingAs($owner)->delete("/servers/{$server->ulid}")
+        ->assertSessionHasErrors(['server' => 'Delete the 1 app on this server first. Deleting an app also removes its DNS record.']);
+
+    expect($server->fresh()->status)->toBe(ServerStatus::Ready);
 });

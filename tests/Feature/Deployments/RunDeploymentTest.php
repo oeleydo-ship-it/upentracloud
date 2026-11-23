@@ -2,14 +2,19 @@
 
 declare(strict_types=1);
 
+use App\Domains\Applications\Actions\DeleteApplication;
 use App\Domains\Applications\Enums\AppType;
+use App\Domains\Applications\Jobs\RemoveAppFromServer;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Enums\StageStatus;
+use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Jobs\RunDeployment;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Models\DeploymentStage;
+use App\Domains\Deployments\Pipeline\DeploymentContext;
+use App\Domains\Deployments\Pipeline\StageRunner;
 use App\Domains\Deployments\Pipeline\Stages\BuildStage;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
@@ -100,21 +105,49 @@ it('does nothing for a deploy cancelled while it waited', function () {
     expect($ssh->scripts)->toBe([])->and($deployment->fresh()->status)->toBe(DeploymentStatus::Cancelled);
 });
 
-it('never runs two deploys of the same app at once', function () {
+it('puts the job back on the queue instead of waiting while another deploy of the app runs', function () {
     Queue::fake();
-    config(['deployments.lock_wait' => 0]);
     $ssh = FakeSshService::install();
     $app = laravelApp();
     $deployment = app(QueueDeployment::class)->handle($app, 'manual');
     $lock = Cache::lock("deploy:app:{$app->id}", 60);
     $lock->get();
 
-    app()->call([new RunDeployment($deployment->id), 'handle']);
+    $job = (new RunDeployment($deployment->id))->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
 
+    $job->assertReleased(delay: RunDeployment::RETRY_SECONDS);
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Queued)
+        ->and($ssh->scripts)->toBe([]);
+    $lock->release();
+});
+
+it('gives up with a clear reason once it has waited too long for the other deploy', function () {
+    Queue::fake();
+    config(['deployments.lock_wait' => 60]);
+    $ssh = FakeSshService::install();
+    $app = laravelApp();
+    $deployment = app(QueueDeployment::class)->handle($app, 'manual');
+    $job = new RunDeployment($deployment->id);
+    $lock = Cache::lock("deploy:app:{$app->id}", 600);
+    $lock->get();
+
+    $this->travel(61)->seconds();
+    $job->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
+
+    $job->assertNotReleased();
     expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed)
         ->and($deployment->fresh()->failure_reason)->toBe('Another deploy of this app is still running. Deploy again when it finishes.')
         ->and($ssh->scripts)->toBe([]);
     $lock->release();
+});
+
+it('retries only for the lock, never after a real exception', function () {
+    $job = new RunDeployment(1);
+
+    expect($job->maxExceptions)->toBe(1)
+        ->and($job->retryUntil()->getTimestamp())->toBeGreaterThan(now()->addSeconds((int) config('deployments.lock_wait'))->getTimestamp());
 });
 
 it('fails at the stage that failed and keeps the reason', function () {
@@ -206,4 +239,45 @@ it('fails the deploy with a clear reason when something unexpected breaks', func
 
     expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed)
         ->and($deployment->fresh()->failure_reason)->toBe("Something went wrong on Upentra's side. Deploy again, and contact support if it keeps happening.");
+});
+
+it('stops a running deploy before its next stage once the app is deleted', function () {
+    laravelServer();
+    $app = laravelApp();
+    $deployment = Deployment::factory()->create(['application_id' => $app->id, 'status' => DeploymentStatus::Queued]);
+    $context = DeploymentContext::for($deployment);
+    $app->delete();
+
+    expect(fn () => app(StageRunner::class)->run($context, app(BuildStage::class)))
+        ->toThrow(DeploymentFailed::class, 'The app was deleted.');
+    expect($deployment->stages()->count())->toBe(0);
+});
+
+it('removes a deleted app from the server only after its running deploy lets go', function () {
+    Queue::fake();
+    $ssh = FakeSshService::install();
+    $app = laravelApp(['slug' => 'shop']);
+    $lock = Cache::lock("deploy:app:{$app->id}", 60);
+    $lock->get();
+
+    app(DeleteApplication::class)->handle($app, appOwner($app));
+
+    $job = null;
+    Queue::assertPushed(RemoveAppFromServer::class, function ($pushed) use (&$job) {
+        $job = $pushed;
+
+        return true;
+    });
+    expect(collect($ssh->scripts)->pluck('script')->implode("\n"))->not->toContain('remove-app');
+
+    $job->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
+    $job->assertReleased();
+    expect($ssh->scripts)->toBe([]);
+
+    $lock->release();
+    $job = unserialize(serialize($job))->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
+    $job->assertNotReleased();
+    expect(collect($ssh->scripts)->pluck('script')->implode("\n"))->toContain("'/home/upentra/apps/shop'");
 });

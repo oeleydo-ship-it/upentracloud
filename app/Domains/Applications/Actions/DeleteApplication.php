@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Applications\Actions;
 
+use App\Domains\Applications\Jobs\RemoveAppFromServer;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Deployments\Enums\DeploymentStatus;
@@ -11,11 +12,8 @@ use App\Domains\Deployments\Exceptions\StaleDeploymentState;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Domains\Actions\RemoveDomain;
 use App\Domains\Domains\Models\Domain;
-use App\Domains\Provisioning\ScriptRenderer;
 use App\Domains\SourceControl\Services\GitHubAccounts;
-use App\Domains\Ssh\Contracts\SshService;
 use App\Models\User;
-use Throwable;
 
 /**
  * Deletes an app: stops queued deploys, removes its domains (and the free address's DNS
@@ -28,8 +26,6 @@ final class DeleteApplication
     public function __construct(
         private readonly RemoveDomain $removeDomain,
         private readonly GitHubAccounts $github,
-        private readonly SshService $ssh,
-        private readonly ScriptRenderer $scripts,
         private readonly AuditLogger $audit,
     ) {}
 
@@ -53,16 +49,11 @@ final class DeleteApplication
 
         $this->removeGitHubHooks($app, $by);
 
-        try {
-            $this->ssh->runScript($app->server, $this->scripts->render('deploy.remove-app', [
-                'slug' => $app->slug,
-                'appPath' => $app->path(),
-                'certificates' => $certificates,
-                'project' => $app->isTemplate() ? $app->composeProject() : null,
-            ]), timeout: 300);
-        } catch (Throwable $e) {
-            report($e);
-        }
+        // Queued behind any running deploy of this app (it holds the app's deploy lock).
+        RemoveAppFromServer::dispatch(
+            $app->id, $app->server_id, $app->slug, $app->path(), array_values($certificates),
+            $app->isTemplate() ? $app->composeProject() : null,
+        );
     }
 
     private function removeGitHubHooks(Application $app, User $by): void
