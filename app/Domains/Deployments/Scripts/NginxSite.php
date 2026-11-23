@@ -18,6 +18,10 @@ final class NginxSite
 {
     public const HOSTNAME = '/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/';
 
+    public const ORIGIN_CERTIFICATE = '/etc/upentra/certs/cloudflare-origin.pem';
+
+    public const ORIGIN_KEY = '/etc/upentra/certs/cloudflare-origin.key';
+
     private const SLUG = '/^[a-z0-9]([a-z0-9-]{0,58}[a-z0-9])?$/';
 
     private const WEB_DIRECTORY = '/^(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9._\/-]{0,99}$/';
@@ -27,14 +31,18 @@ final class NginxSite
      * HTTPS server with the Let's Encrypt certificate stored under that hostname, and
      * their plain-HTTP requests are redirected. The others are served over HTTP.
      *
-     * @param  array{slug: string, mode: 'php'|'static'|'proxy', serverNames: list<string>, webDirectory?: string|null, spa?: bool, certificates?: list<string>}  $site
+     * Hostnames listed in `origin` are free addresses behind the Cloudflare proxy: HTTPS
+     * with the platform's Cloudflare origin certificate, plain HTTP redirected.
+     *
+     * @param  array{slug: string, mode: 'php'|'static'|'proxy', serverNames: list<string>, webDirectory?: string|null, spa?: bool, certificates?: list<string>, origin?: list<string>}  $site
      */
     public static function render(array $site): string
     {
         $slug = self::check($site['slug'], self::SLUG, 'app slug');
         $names = array_values(array_unique(array_map(fn (string $name) => self::check(strtolower($name), self::HOSTNAME, 'hostname'), $site['serverNames'])));
         $secure = array_values(array_intersect($names, array_map(strtolower(...), $site['certificates'] ?? [])));
-        $plain = array_values(array_diff($names, $secure));
+        $origin = array_values(array_diff(array_intersect($names, array_map(strtolower(...), $site['origin'] ?? [])), $secure));
+        $plain = array_values(array_diff($names, $secure, $origin));
 
         if ($names === []) {
             throw new InvalidArgumentException('An nginx site needs at least one hostname.');
@@ -59,8 +67,13 @@ final class NginxSite
             $config .= "server {\n    listen 80;\n    listen [::]:80;\n    server_name ".implode(' ', $plain).";\n{$logs}\n{$acme}\n{$body}}\n";
         }
 
-        if ($secure !== []) {
-            $config .= "\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name ".implode(' ', $secure).";\n\n{$acme}\n    location / {\n        return 301 https://\$host\$request_uri;\n    }\n}\n";
+        if ([...$secure, ...$origin] !== []) {
+            $config .= "\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name ".implode(' ', [...$secure, ...$origin]).";\n\n{$acme}\n    location / {\n        return 301 https://\$host\$request_uri;\n    }\n}\n";
+        }
+
+        if ($origin !== []) {
+            $config .= "\nserver {\n    listen 443 ssl http2;\n    listen [::]:443 ssl http2;\n    server_name ".implode(' ', $origin).";\n"
+                .'    ssl_certificate '.self::ORIGIN_CERTIFICATE.";\n    ssl_certificate_key ".self::ORIGIN_KEY.";\n{$logs}\n{$body}}\n";
         }
 
         foreach ($secure as $host) {

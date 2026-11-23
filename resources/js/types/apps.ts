@@ -69,7 +69,7 @@ export type AppDomain = {
     hostname: string;
     kind: 'platform' | 'custom';
     verified: boolean;
-    certificateStatus: 'none' | 'pending' | 'issued' | 'failed';
+    certificateStatus: 'none' | 'pending' | 'issued' | 'failed' | 'cloudflare';
     certificateExpiresAt: string | null;
     failureReason: string | null;
 };

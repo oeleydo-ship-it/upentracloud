@@ -38,11 +38,9 @@ final class SiteRefresher
         }
 
         $activePort = $app->active_color === 'green' ? $app->port_green : $app->port_blue;
-        $result = $this->ssh->runScript($app->server, $this->scripts->render('deploy.install-site', [
-            'slug' => $app->slug,
-            'config' => $this->site->render($app, $type),
-            'upstreamPort' => $type->isProxied() ? $activePort : null,
-        ]), timeout: 120);
+        $result = $this->ssh->runScript($app->server, $this->scripts->render('deploy.install-site',
+            $this->site->installData($app, $type, null, $type->isProxied() ? $activePort : null),
+        ), timeout: 120);
 
         if (! $result->successful()) {
             throw new RuntimeException("nginx rejected the site configuration for {$app->slug}: ".trim(substr($result->output, -500)));

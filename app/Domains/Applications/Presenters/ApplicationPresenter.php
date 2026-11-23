@@ -139,8 +139,8 @@ final class ApplicationPresenter
 
     private function url(Application $app): ?string
     {
-        $domain = $app->domains()->whereNotNull('verified_at')->orderByRaw("kind = 'custom' desc")->orderByRaw("certificate_status = 'issued' desc")->orderBy('id')->first();
+        $domain = $app->domains()->whereNotNull('verified_at')->orderByRaw("kind = 'custom' desc")->orderByRaw("certificate_status in ('issued', 'cloudflare') desc")->orderBy('id')->first();
 
-        return $domain === null ? null : ($domain->certificate_status === 'issued' ? 'https://' : 'http://').$domain->hostname;
+        return $domain === null ? null : (in_array($domain->certificate_status, ['issued', 'cloudflare'], true) ? 'https://' : 'http://').$domain->hostname;
     }
 }

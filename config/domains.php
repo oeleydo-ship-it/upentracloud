@@ -12,6 +12,10 @@ return [
     'cloudflare' => [
         'token' => env('CLOUDFLARE_API_TOKEN'),
         'zone_id' => env('CLOUDFLARE_ZONE_ID'),
+        // Proxy free addresses through Cloudflare (its edge certificate covers them all;
+        // servers use a Cloudflare origin certificate). Run `domains:use-cloudflare-proxy`
+        // once to get the origin certificate and move existing addresses.
+        'proxy' => (bool) env('CLOUDFLARE_PROXY', true),
     ],
 
     // Contact address Let's Encrypt sends expiry notices to.

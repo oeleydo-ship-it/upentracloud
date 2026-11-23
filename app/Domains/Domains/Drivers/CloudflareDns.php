@@ -11,14 +11,14 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
-/** A records in the platform's Cloudflare zone (DNS only, not proxied: certbot needs the origin). */
+/** A records in the platform's Cloudflare zone, proxied when free addresses go through Cloudflare. */
 final class CloudflareDns implements DnsProvider
 {
     public function __construct(private readonly string $token, private readonly string $zoneId) {}
 
-    public function upsertA(string $name, string $ipv4): void
+    public function upsertA(string $name, string $ipv4, bool $proxied = false): void
     {
-        $record = ['type' => 'A', 'name' => $name, 'content' => $ipv4, 'ttl' => 1, 'proxied' => false];
+        $record = ['type' => 'A', 'name' => $name, 'content' => $ipv4, 'ttl' => 1, 'proxied' => $proxied];
         $existing = $this->find($name);
 
         $existing === null

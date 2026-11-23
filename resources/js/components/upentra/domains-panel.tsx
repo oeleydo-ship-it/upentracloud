@@ -16,6 +16,8 @@ function certificate(domain: AppDomain): {
     }
 
     switch (domain.certificateStatus) {
+        case 'cloudflare':
+            return { label: 'HTTPS through Cloudflare', tone: 'ready' };
         case 'issued':
             return {
                 label: domain.certificateExpiresAt
@@ -68,7 +70,7 @@ export function DomainsPanel({
                             <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2">
                                     <a
-                                        href={`${domain.certificateStatus === 'issued' ? 'https' : 'http'}://${domain.hostname}`}
+                                        href={`${['issued', 'cloudflare'].includes(domain.certificateStatus) ? 'https' : 'http'}://${domain.hostname}`}
                                         target="_blank"
                                         rel="noreferrer"
                                         className="truncate font-mono text-sm hover:underline"

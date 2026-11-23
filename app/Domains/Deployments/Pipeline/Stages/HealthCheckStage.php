@@ -54,11 +54,8 @@ final class HealthCheckStage implements PipelineStage
                 throw new DeploymentFailed($this->failure($code, $app->active_color !== null));
             }
 
-            $context->run('deploy.install-site', [
-                'slug' => $app->slug,
-                'config' => $this->site->render($app, $context->type, $context->package),
-                'upstreamPort' => $port,
-            ], failure: 'nginx rejected the site configuration.', asRoot: true, timeout: 120);
+            $context->run('deploy.install-site', $this->site->installData($app, $context->type, $context->package, $port),
+                failure: 'nginx rejected the site configuration.', asRoot: true, timeout: 120);
             $context->run('deploy.switch-upstream', ['slug' => $app->slug, 'upstreamPort' => $port], failure: "nginx didn't accept the switch to the new release.", timeout: 120);
 
             // Traffic is on the new color now: record it before anything else can fail, so a

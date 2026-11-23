@@ -10,6 +10,7 @@ use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Domains\Actions\CreatePlatformDomain;
 use App\Domains\Domains\Actions\VerifyDomain;
 use App\Domains\Domains\Console\CheckCertificates;
+use App\Domains\Domains\Console\UseCloudflareProxy;
 use App\Domains\Domains\Contracts\DnsProvider;
 use App\Domains\Domains\Contracts\DnsResolver;
 use App\Domains\Domains\Drivers\CloudflareDns;
@@ -54,7 +55,7 @@ final class DomainsServiceProvider extends DomainServiceProvider
         parent::boot();
 
         if ($this->app->runningInConsole()) {
-            $this->commands([CheckCertificates::class]);
+            $this->commands([CheckCertificates::class, UseCloudflareProxy::class]);
         }
     }
 }

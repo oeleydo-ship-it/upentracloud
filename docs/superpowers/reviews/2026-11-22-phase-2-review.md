@@ -1,6 +1,6 @@
 # Phase 2 review — outcome
 
-A fresh whole-branch review of phase 2 (33db5e2..1df6723). The product owner deferred the fix pass on 2026-11-22 to start phase 3, then asked for it on 2026-11-23 after phase 4. Each fix below came with a test that failed first. I10 waits on a product decision.
+A fresh whole-branch review of phase 2 (33db5e2..1df6723). The product owner deferred the fix pass on 2026-11-22 to start phase 3, then asked for it on 2026-11-23 after phase 4. Each fix below came with a test that failed first.
 
 ## Fixed
 
@@ -39,12 +39,17 @@ A fresh whole-branch review of phase 2 (33db5e2..1df6723). The product owner def
 - **I9 — An SSH drop during the PHP or static health check skipped the rollback.**
   - The rollback is still attempted (best-effort) before the deploy fails.
 
-## Open: product decision
-
-- **I10 — Let's Encrypt limits will cap new apps.**
-  - Every app's free address gets its own certificate under one registered domain. Let's Encrypt allows about 50 new certificates per registered domain per week.
-  - **Option 1:** a wildcard certificate for the platform domain, through Cloudflare DNS-01. This needs a Cloudflare API token with DNS edit rights on the server that issues it, or issuing centrally and distributing the certificate.
-  - **Option 2:** list the platform domain on the Public Suffix List. Free, but it takes weeks to land and affects cookies across subdomains.
+- **I10 — Let's Encrypt limits would cap new apps.** Every free address had its own certificate, and Let's Encrypt allows about 50 new certificates per registered domain per week.
+  - **Decision (product owner, 2026-11-23): free addresses go through the Cloudflare proxy.** A shared wildcard certificate was rejected: its key would sit on every customer server, where customers have root, and browsers trust it for every free address.
+  - **What browsers see:** Cloudflare's edge certificate covers every free address. Their DNS records are created proxied.
+  - **What servers use:** a Cloudflare origin certificate for the platform domain, which only Cloudflare trusts. It is issued once by Upentra, stored with the key encrypted, and installed with each site (key `0600 root`). The zone is set to Full (strict).
+  - **Custom domains** still get Let's Encrypt certificates.
+  - **Switching over:** `php artisan domains:use-cloudflare-proxy` gets the origin certificate and moves existing free addresses behind the proxy. It is safe to run again.
+  - **Cloudflare token permissions:** Zone DNS Edit, Zone Settings Edit, and SSL and Certificates Edit.
+  - **Not yet done:**
+    - nginx doesn't restore visitors' real IPs from `CF-Connecting-IP` (app logs show Cloudflare's addresses).
+    - Free-address traffic is subject to the Cloudflare plan's request-size and timeout limits.
+    - Not tried against a real Cloudflare account: the API calls are tested with recorded responses only.
 
 ## Minor (deferred)
 

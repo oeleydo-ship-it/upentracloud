@@ -114,20 +114,14 @@ final class ActivateStage implements PipelineStage
             'release' => $context->releasePath,
             'project' => $app->composeProject(),
         ], failure: "The app's containers didn't start. See the Deploying output.", timeout: 1800);
-        $context->run('deploy.install-site', [
-            'slug' => $app->slug,
-            'config' => $this->site->render($app, AppType::Docker),
-            'upstreamPort' => $port,
-        ], failure: 'nginx rejected the site configuration.', asRoot: true, timeout: 120);
+        $context->run('deploy.install-site', $this->site->installData($app, AppType::Docker, null, $port),
+            failure: 'nginx rejected the site configuration.', asRoot: true, timeout: 120);
         $context->run('deploy.switch-upstream', ['slug' => $app->slug, 'upstreamPort' => $port], failure: "nginx didn't accept the app's port.", timeout: 120);
     }
 
     private function installSite(DeploymentContext $context): void
     {
-        $context->run('deploy.install-site', [
-            'slug' => $context->app->slug,
-            'config' => $this->site->render($context->app, $context->type, $context->package),
-            'upstreamPort' => null,
-        ], failure: 'nginx rejected the site configuration.', asRoot: true, timeout: 120);
+        $context->run('deploy.install-site', $this->site->installData($context->app, $context->type, $context->package, null),
+            failure: 'nginx rejected the site configuration.', asRoot: true, timeout: 120);
     }
 }

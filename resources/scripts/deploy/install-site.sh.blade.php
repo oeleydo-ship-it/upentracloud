@@ -12,6 +12,17 @@ if [ ! -s "$upstream" ]; then
     printf 'server 127.0.0.1:%s;\n' @sh((string) $upstreamPort) > "$upstream"
 fi
 @endif
+@if (($originCertificate ?? null) !== null && ($originKey ?? null) !== null)
+# Cloudflare origin certificate for free addresses (trusted by Cloudflare only). Not printed.
+install -d -m 755 /etc/upentra/certs
+cert_tmp=$(mktemp)
+key_tmp=$(mktemp)
+printf '%s' @sh($originCertificate) | base64 -d > "$cert_tmp"
+printf '%s' @sh($originKey) | base64 -d > "$key_tmp"
+install -m 644 -o root -g root "$cert_tmp" /etc/upentra/certs/cloudflare-origin.pem
+install -m 600 -o root -g root "$key_tmp" /etc/upentra/certs/cloudflare-origin.key
+rm -f "$cert_tmp" "$key_tmp"
+@endif
 backup=$(mktemp)
 if [ -f "$site" ]; then cp "$site" "$backup"; fi
 printf '%s' @sh(base64_encode($config ?? '')) | base64 -d > "$site.next"
