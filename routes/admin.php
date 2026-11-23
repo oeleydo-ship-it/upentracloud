@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Controllers\Admin\MarkupRuleController;
+use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\PlatformProviderController;
 use App\Http\Controllers\Admin\PlatformSettingsController;
+use App\Http\Controllers\Admin\RevenueController;
 use App\Http\Controllers\Admin\TemplateController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,3 +26,12 @@ Route::post('templates', [TemplateController::class, 'store'])->name('templates.
 Route::get('templates/{template}/edit', [TemplateController::class, 'edit'])->name('templates.edit');
 Route::put('templates/{template}', [TemplateController::class, 'update'])->name('templates.update');
 Route::post('templates/{template}/toggle', [TemplateController::class, 'toggle'])->name('templates.toggle');
+
+Route::get('plans', [PlanController::class, 'index'])->name('plans.index');
+Route::put('plans/settings', [PlanController::class, 'settings'])->name('plans.settings');
+Route::put('plans/{plan}', [PlanController::class, 'update'])->name('plans.update');
+Route::get('markup', [MarkupRuleController::class, 'index'])->name('markup.index');
+Route::post('markup', [MarkupRuleController::class, 'store'])->name('markup.store');
+Route::put('markup/{rule}', [MarkupRuleController::class, 'update'])->name('markup.update');
+Route::delete('markup/{rule}', [MarkupRuleController::class, 'destroy'])->name('markup.destroy');
+Route::get('revenue', RevenueController::class)->name('revenue');

@@ -1,5 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
+    CreditCard,
+    Layers,
+    Percent,
+    TrendingUp,
     Database,
     Globe,
     LayoutGrid,
@@ -90,6 +94,11 @@ export function AppSidebar() {
         ...(currentTeam
             ? [
                   {
+                      title: 'Billing',
+                      href: `/teams/${currentTeam.ulid}/billing`,
+                      icon: CreditCard,
+                  },
+                  {
                       title: 'Team settings',
                       href: `/teams/${currentTeam.ulid}/settings`,
                       icon: Settings,
@@ -112,6 +121,21 @@ export function AppSidebar() {
                       title: 'Marketplace templates',
                       href: '/admin/templates',
                       icon: Store,
+                  },
+                  {
+                      title: 'Plans',
+                      href: '/admin/plans',
+                      icon: Layers,
+                  },
+                  {
+                      title: 'Markup',
+                      href: '/admin/markup',
+                      icon: Percent,
+                  },
+                  {
+                      title: 'Revenue',
+                      href: '/admin/revenue',
+                      icon: TrendingUp,
                   },
               ]
             : []),
