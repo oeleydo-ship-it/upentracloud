@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
+use Laravel\Cashier\Billable;
 
 /**
  * @property int $id
@@ -21,18 +22,38 @@ use Illuminate\Support\Carbon;
  * @property bool $personal_team
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property string|null $stripe_id
+ * @property Carbon|null $past_due_since
+ * @property Carbon|null $suspended_at
+ * @property string|null $dunning_step grace|suspended|deleted
  * @property-read User $owner
  */
 class Team extends Model
 {
     /** @use HasFactory<TeamFactory> */
-    use HasFactory, HasPublicUlid;
+    use Billable, HasFactory, HasPublicUlid;
 
     protected $fillable = ['name', 'owner_id', 'personal_team'];
 
     protected function casts(): array
     {
-        return ['personal_team' => 'boolean'];
+        return [
+            'personal_team' => 'boolean',
+            'trial_ends_at' => 'datetime',
+            'past_due_since' => 'datetime',
+            'suspended_at' => 'datetime',
+        ];
+    }
+
+    /** Stripe receipts and invoices go to the team owner. */
+    public function stripeEmail(): ?string
+    {
+        return $this->owner()->value('email');
+    }
+
+    public function stripeName(): ?string
+    {
+        return $this->name;
     }
 
     /**
