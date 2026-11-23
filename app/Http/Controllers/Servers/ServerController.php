@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Servers;
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Billing\Services\ServerPricing;
 use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
@@ -155,6 +156,8 @@ class ServerController extends Controller
                     'memoryMb' => $s->memory_mb,
                     'diskGb' => $s->disk_gb,
                     'priceMonthly' => $s->price_monthly,
+                    // What a managed server of this size costs the customer (null: not priced yet).
+                    'managedPriceMonthly' => app(ServerPricing::class)->monthlyOrNull($s),
                     'currency' => $s->currency,
                     'regions' => $s->regions,
                 ])->values()->all(),

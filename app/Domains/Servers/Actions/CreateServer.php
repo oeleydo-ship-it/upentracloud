@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domains\Servers\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Services\PlanLimitGuard;
+use App\Domains\Billing\Services\ServerPricing;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Models\ProviderAccount;
@@ -127,7 +129,7 @@ final class CreateServer
         $region = (string) ($input['region'] ?? '');
         $size = $this->size($account->type, $region, (string) ($input['size'] ?? ''));
 
-        return [
+        $attributes = [
             'provider_account_id' => $account->id,
             'provider_type' => $account->type,
             'region' => $region,
@@ -135,6 +137,20 @@ final class CreateServer
             'hourly_cost' => $size->price_hourly,
             'monthly_cost' => $size->price_monthly,
         ];
+
+        if ($mode !== ServerMode::Managed) {
+            return $attributes;
+        }
+
+        // Managed servers are billed to the team: priced first (no markup, no sale), then a
+        // card must be on file. The price is snapshotted so later changes never reprice it.
+        $price = app(ServerPricing::class)->quote($size);
+
+        if (! app(BillingGateway::class)->hasPaymentMethod($team)) {
+            throw ValidationException::withMessages(['payment' => 'Add a card in Billing before creating a managed server.']);
+        }
+
+        return [...$attributes, 'hourly_price' => $price['hourly'], 'monthly_cap' => $price['monthly']];
     }
 
     private function platformAccount(string $type): ProviderAccount

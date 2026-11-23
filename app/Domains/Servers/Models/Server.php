@@ -51,6 +51,8 @@ use InvalidArgumentException;
  * @property string|null $failure_reason
  * @property string|null $hourly_cost
  * @property string|null $monthly_cost
+ * @property string|null $hourly_price customer price of a managed server (snapshot)
+ * @property string|null $monthly_cap customer monthly cap of a managed server (snapshot)
  * @property Carbon|null $provisioned_at
  * @property Carbon|null $last_seen_at
  * @property Carbon|null $unreachable_since
@@ -70,7 +72,7 @@ class Server extends Model
 
     protected $fillable = [
         'team_id', 'provider_account_id', 'mode', 'provider_type', 'provider_server_id', 'name',
-        'region', 'size', 'status', 'ipv4', 'ipv6', 'ssh_port', 'hourly_cost', 'monthly_cost',
+        'region', 'size', 'status', 'ipv4', 'ipv6', 'ssh_port', 'hourly_cost', 'monthly_cost', 'hourly_price', 'monthly_cap',
     ];
 
     protected $hidden = ['agent_token_hash', 'byo_token_hash', 'host_key_fingerprint'];
@@ -94,6 +96,8 @@ class Server extends Model
             'workers_out_of_sync_at' => 'datetime',
             'hourly_cost' => 'decimal:5',
             'monthly_cost' => 'decimal:2',
+            'hourly_price' => 'decimal:5',
+            'monthly_cap' => 'decimal:2',
         ];
     }
 

@@ -18,6 +18,8 @@ type Size = {
     memoryMb: number;
     diskGb: number;
     priceMonthly: string;
+    /** Customer price of a managed server of this size; null until markup is set. */
+    managedPriceMonthly: string | null;
     currency: string;
     regions: string[];
 };
@@ -86,6 +88,8 @@ export default function CreateServer({
         ssh_port: '22',
     });
     const { data, setData, errors, processing } = form;
+    // Billing errors (plan limit, missing card) come back on keys outside the form.
+    const billingErrors = errors as Record<string, string | undefined>;
 
     const available = modeCards.filter((card) => modes[card.key]);
     const providerType =
@@ -389,16 +393,47 @@ export default function CreateServer({
                                                             {s.diskGb} GB
                                                         </td>
                                                         <td className="px-3 py-2 text-right">
-                                                            {money(
-                                                                s.priceMonthly,
-                                                                s.currency,
-                                                            )}
+                                                            {data.mode ===
+                                                            'managed'
+                                                                ? s.managedPriceMonthly ===
+                                                                  null
+                                                                    ? 'Not priced yet'
+                                                                    : money(
+                                                                          s.managedPriceMonthly,
+                                                                          s.currency,
+                                                                      )
+                                                                : money(
+                                                                      s.priceMonthly,
+                                                                      s.currency,
+                                                                  )}
                                                         </td>
                                                     </tr>
                                                 ))}
                                             </tbody>
                                         </table>
                                         <InputError message={errors.size} />
+                                        {billingErrors.payment ? (
+                                            <p className="text-sm text-halt">
+                                                {billingErrors.payment}{' '}
+                                                <a
+                                                    href="/billing"
+                                                    className="underline"
+                                                >
+                                                    Go to Billing
+                                                </a>
+                                            </p>
+                                        ) : null}
+                                        {billingErrors.plan ? (
+                                            <p className="text-sm text-halt">
+                                                {billingErrors.plan}{' '}
+                                                <a
+                                                    href="/billing"
+                                                    className="underline"
+                                                >
+                                                    See plans
+                                                </a>
+                                            </p>
+                                        ) : null}
                                     </fieldset>
                                 ) : null}
                             </>
