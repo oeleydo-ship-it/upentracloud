@@ -38,3 +38,6 @@ Route::delete('markup/{rule}', [MarkupRuleController::class, 'destroy'])->name('
 Route::get('revenue', RevenueController::class)->name('revenue');
 
 Route::get('users', [UserController::class, 'index'])->name('users.index');
+Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
+Route::post('users/{user}/suspend', [UserController::class, 'suspend'])->name('users.suspend');
+Route::post('users/{user}/unsuspend', [UserController::class, 'unsuspend'])->name('users.unsuspend');

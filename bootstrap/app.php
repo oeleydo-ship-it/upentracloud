@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -34,9 +35,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Called with curl from customers' servers; protected by the single-use token instead.
         $middleware->validateCsrfTokens(except: ['byo/*', 'webhooks/*']);
 
-        $middleware->api(append: [ResolveCurrentTeam::class]);
+        $middleware->api(append: [EnsureAccountActive::class, ResolveCurrentTeam::class]);
 
         $middleware->web(append: [
+            EnsureAccountActive::class,
             ResolveCurrentTeam::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,

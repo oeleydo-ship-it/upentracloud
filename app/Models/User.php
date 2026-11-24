@@ -37,6 +37,8 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string|null $remember_token
  * @property int|null $current_team_id
  * @property bool $is_super_admin
+ * @property Carbon|null $suspended_at
+ * @property string|null $suspension_reason
  * @property-read Team|null $currentTeam
  * @property-read TeamMember $membership Pivot, present when loaded through Team::members()
  * @property Carbon|null $created_at
@@ -68,7 +70,14 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'is_super_admin' => 'boolean',
+            'suspended_at' => 'datetime',
         ];
+    }
+
+    /** Suspended by a super admin: can't sign in or use API tokens. */
+    public function isSuspended(): bool
+    {
+        return $this->suspended_at !== null;
     }
 
     /**

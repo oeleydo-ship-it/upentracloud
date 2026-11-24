@@ -21,9 +21,13 @@ final class RecordAuthSecurityEvents
     {
         $email = $event->credentials['email'] ?? null;
 
+        // Fortify's custom sign-in callback raises Failed without the user, so find it by email.
+        $user = $event->user instanceof User ? $event->user
+            : (is_string($email) ? User::query()->where('email', $email)->first() : null);
+
         $this->recorder->record(
             'login.failed',
-            $event->user instanceof User ? $event->user : null,
+            $user,
             is_string($email) ? ['email' => $email] : [],
         );
     }
