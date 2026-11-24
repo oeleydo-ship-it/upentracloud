@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domains\Audit\Models\AuditLog;
 use App\Domains\Audit\Models\SecurityEvent;
+use App\Domains\Billing\Models\Plan;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
 use App\Models\User;
@@ -125,4 +126,28 @@ it('never sends secrets on the user page', function () {
         ->not->toContain('"password"')
         ->not->toContain('remember_token')
         ->not->toContain('two_factor_secret');
+});
+
+it('records suspensions as platform actions, not under the admin team', function () {
+    $this->actingAs($this->admin)->post("/admin/users/{$this->user->ulid}/suspend", ['reason' => 'Abuse']);
+    $this->actingAs($this->admin)->post("/admin/users/{$this->user->ulid}/unsuspend");
+
+    expect(AuditLog::query()->whereIn('action', ['admin.user_suspended', 'admin.user_unsuspended'])->pluck('team_id')->all())->toBe([null, null]);
+});
+
+it('records plan edits and platform settings as platform actions', function () {
+    $pro = Plan::query()->where('slug', 'pro')->firstOrFail();
+    $this->actingAs($this->admin)->put("/admin/plans/{$pro->ulid}", ['name' => 'Pro', 'is_active' => true]);
+    $this->actingAs($this->admin)->put('/admin/settings', ['managed' => false, 'own_provider' => true, 'byo' => true]);
+
+    expect(AuditLog::query()->whereIn('action', ['billing.plan_edited', 'platform.setting_changed'])->whereNotNull('team_id')->count())->toBe(0)
+        ->and(AuditLog::query()->whereIn('action', ['billing.plan_edited', 'platform.setting_changed'])->count())->toBeGreaterThan(0);
+});
+
+it('sends a suspended user saving a form to the sign-in page with the message', function () {
+    $this->actingAs($this->user);
+    $this->user->forceFill(['suspended_at' => now()])->save();
+
+    $this->withHeaders(['X-Inertia' => 'true'])->patch('/settings/profile', ['name' => 'X', 'email' => $this->user->email])
+        ->assertStatus(303)->assertRedirect('/login')->assertSessionHasErrors(['email' => SUSPENDED_MESSAGE]);
 });

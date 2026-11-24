@@ -43,7 +43,7 @@ final class SuspendUser
             DB::table((string) config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
         }
 
-        $this->audit->record('admin.user_suspended', $user, ['reason' => $reason]);
+        $this->audit->recordPlatform('admin.user_suspended', $user, ['reason' => $reason]);
         $this->security->record('account.suspended', $user, ['by' => $admin->email]);
     }
 }

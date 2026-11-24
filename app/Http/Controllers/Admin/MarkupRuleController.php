@@ -82,7 +82,7 @@ class MarkupRuleController extends Controller
             throw ValidationException::withMessages(['scope' => 'There is already a rule for this scope. Edit that one instead.']);
         }
 
-        $audit->record('billing.markup_created', $rule, ['scope' => $rule->scope, 'type' => $rule->type, 'value' => $rule->value]);
+        $audit->recordPlatform('billing.markup_created', $rule, ['scope' => $rule->scope, 'type' => $rule->type, 'value' => $rule->value]);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Markup rule added.']);
 
         return back();
@@ -96,7 +96,7 @@ class MarkupRuleController extends Controller
         ]);
 
         $rule->fill($data)->save();
-        $audit->record('billing.markup_changed', $rule, $rule->getChanges());
+        $audit->recordPlatform('billing.markup_changed', $rule, $rule->getChanges());
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Markup rule saved. Existing servers keep their price.']);
 
         return back();
@@ -105,7 +105,7 @@ class MarkupRuleController extends Controller
     public function destroy(MarkupRule $rule, AuditLogger $audit): RedirectResponse
     {
         $rule->delete();
-        $audit->record('billing.markup_deleted', $rule, ['scope' => $rule->scope]);
+        $audit->recordPlatform('billing.markup_deleted', $rule, ['scope' => $rule->scope]);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Markup rule removed.']);
 
         return back();

@@ -26,12 +26,29 @@ final class AuditLogger
      */
     public function record(string $action, ?Model $subject = null, array $changes = [], ?Team $team = null): AuditLog
     {
+        return $this->write(($team ?? $this->currentTeam->get())?->id, $action, $subject, $changes);
+    }
+
+    /**
+     * Record a super-admin action on the whole platform. It belongs to no team, whichever
+     * team the admin happens to have selected, so no team's owner ever sees it.
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    public function recordPlatform(string $action, ?Model $subject = null, array $changes = []): AuditLog
+    {
+        return $this->write(null, $action, $subject, $changes);
+    }
+
+    /** @param  array<string, mixed>  $changes */
+    private function write(?int $teamId, string $action, ?Model $subject, array $changes): AuditLog
+    {
         // Resolve the request at call time: this service may outlive the request it was built in.
         $request = request();
         $userId = $request->user()?->getAuthIdentifier();
 
         return AuditLog::query()->create([
-            'team_id' => ($team ?? $this->currentTeam->get())?->id,
+            'team_id' => $teamId,
             'user_id' => is_int($userId) ? $userId : null,
             'action' => $action,
             'subject_type' => $subject?->getMorphClass(),

@@ -67,7 +67,7 @@ class PlanController extends Controller
         ])->save();
         $plan->rememberOldPrice($previousPrice);
 
-        $audit->record('billing.plan_edited', $plan, $plan->getChanges());
+        $audit->recordPlatform('billing.plan_edited', $plan, $plan->getChanges());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$plan->name} saved."]);
 

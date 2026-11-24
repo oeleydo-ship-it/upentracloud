@@ -44,7 +44,7 @@ final class PlatformSettings
         Cache::forever(self::cacheKey($key), ['value' => $value]);
 
         if ($before !== $value) {
-            $this->audit->record('platform.setting_changed', null, [$key->value => [$before, $value]]);
+            $this->audit->recordPlatform('platform.setting_changed', null, [$key->value => [$before, $value]]);
         }
     }
 

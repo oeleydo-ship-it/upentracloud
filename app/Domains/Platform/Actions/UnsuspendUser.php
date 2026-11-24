@@ -20,7 +20,7 @@ final class UnsuspendUser
     {
         $user->forceFill(['suspended_at' => null, 'suspension_reason' => null])->save();
 
-        $this->audit->record('admin.user_unsuspended', $user);
+        $this->audit->recordPlatform('admin.user_unsuspended', $user);
         $this->security->record('account.unsuspended', $user, ['by' => $admin->email]);
     }
 }
