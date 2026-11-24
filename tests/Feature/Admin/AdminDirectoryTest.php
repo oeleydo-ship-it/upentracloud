@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Audit\Models\AuditLog;
 use App\Domains\Billing\Models\Plan;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Models\Deployment;
@@ -209,4 +210,51 @@ it('links to the Stripe customer', function () {
 
     $this->actingAs($this->admin)->get('/admin/subscriptions')->assertInertia(fn (AssertableInertia $page) => $page
         ->where('subscriptions.data.0.stripeUrl', 'https://dashboard.stripe.com/customers/cus_9'));
+});
+
+it('shows audit logs from every team, filtered by action prefix and team', function () {
+    $team = Team::factory()->create(['name' => 'Acme']);
+    $actor = User::factory()->create(['email' => 'ops@acme.test']);
+    AuditLog::query()->create(['action' => 'billing.plan_edited', 'user_id' => $this->admin->id, 'changes' => ['name' => 'Pro'], 'ip' => '203.0.113.1']);
+    AuditLog::query()->create(['action' => 'team.member_role_changed', 'team_id' => $team->id, 'user_id' => $actor->id, 'subject_type' => Team::class, 'subject_id' => $team->id, 'changes' => ['role' => ['developer', 'admin']]]);
+    AuditLog::query()->create(['action' => 'billingx.other']);
+
+    $this->actingAs($this->admin)->get('/admin/logs')->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('admin/logs')
+        ->where('tab', 'audit')
+        ->has('rows.data', AuditLog::query()->count())); // includes team.created from the factory
+
+    $this->actingAs($this->admin)->get('/admin/logs?q=billing.')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('rows.data', 1)
+        ->where('rows.data.0.action', 'billing.plan_edited')
+        ->where('rows.data.0.team', null)
+        ->where('rows.data.0.user', $this->admin->email)
+        ->where('rows.data.0.changes', ['name' => 'Pro']));
+
+    $this->actingAs($this->admin)->get("/admin/logs?team={$team->ulid}")->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('rows.data', 1)
+        ->where('rows.data.0.action', 'team.member_role_changed')
+        ->where('rows.data.0.team', 'Acme')
+        ->where('rows.data.0.subject', "Team #{$team->id}"));
+
+    $this->actingAs($this->admin)->get('/admin/logs?q=ops@acme')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('rows.data', 1)
+        ->where('rows.data.0.user', 'ops@acme.test'));
+
+    $this->actingAs($this->admin)->get('/admin/logs?team=01UNKNOWNTEAM')->assertInertia(fn (AssertableInertia $page) => $page->has('rows.data', 0));
+});
+
+it('shows security events, including failed logins without a user', function () {
+    $this->post('/login', ['email' => 'nobody@example.com', 'password' => 'hunter2-secret']);
+    $this->actingAs($this->admin);
+
+    $this->get('/admin/logs?tab=security')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('tab', 'security')
+        ->where('rows.data.0.type', 'login.failed')
+        ->where('rows.data.0.user', null)
+        ->where('rows.data.0.meta', ['email' => 'nobody@example.com']));
+
+    expect(json_encode($this->get('/admin/logs?tab=security')->viewData('page')['props']))->not->toContain('hunter2-secret');
+
+    $this->get('/admin/logs?tab=other')->assertSessionHasErrors('tab');
 });

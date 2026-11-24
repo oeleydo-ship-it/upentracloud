@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\DeploymentController;
+use App\Http\Controllers\Admin\LogController;
 use App\Http\Controllers\Admin\MarkupRuleController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\PlatformProviderController;
@@ -47,3 +48,4 @@ Route::post('users/{user}/unsuspend', [UserController::class, 'unsuspend'])->nam
 Route::get('servers', [ServerController::class, 'index'])->name('servers.index');
 Route::get('deployments', [DeploymentController::class, 'index'])->name('deployments.index');
 Route::get('subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');
+Route::get('logs', [LogController::class, 'index'])->name('logs.index');
