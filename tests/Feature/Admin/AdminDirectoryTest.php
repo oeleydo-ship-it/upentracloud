@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Billing\Models\Plan;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Servers\Enums\ServerMode;
@@ -164,4 +165,48 @@ it('lists deployments from every team, failed ones with their reason', function 
         ->where('deployments.data.0.duration', 90));
 
     $this->actingAs($this->admin)->get('/admin/deployments?q=Initech')->assertInertia(fn (AssertableInertia $page) => $page->has('deployments.data', 2));
+});
+
+it('lists subscriptions with plan, status and dunning', function () {
+    Plan::query()->where('slug', 'pro')->update(['stripe_price_id' => 'price_pro']);
+    $active = onPlan(Team::factory()->create(['name' => 'Active Co']), 'price_pro');
+    $pastDue = onPlan(Team::factory()->create(['name' => 'Late Co']), 'price_pro', 'past_due');
+    $dunning = Team::factory()->create(['name' => 'Gone Co']);
+    $dunning->forceFill(['dunning_step' => 'grace', 'dunning_reason' => 'no_subscription', 'past_due_since' => '2026-11-20 10:00:00'])->save();
+    Team::factory()->create(['name' => 'Never paid']);
+
+    $this->actingAs($this->admin)->get('/admin/subscriptions')->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('admin/subscriptions')
+        ->has('subscriptions.data', 3)
+        ->where('counts', ['active' => 1, 'pastDue' => 1, 'dunning' => 1]));
+
+    $this->actingAs($this->admin)->get('/admin/subscriptions?state=active')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('subscriptions.data', 1)
+        ->where('subscriptions.data.0.team', ['ulid' => $active->ulid, 'name' => 'Active Co'])
+        ->where('subscriptions.data.0.owner', $active->owner->email)
+        ->where('subscriptions.data.0.plan', 'Pro')
+        ->where('subscriptions.data.0.status', 'active')
+        ->where('subscriptions.data.0.dunning', null));
+
+    $this->actingAs($this->admin)->get('/admin/subscriptions?state=past_due')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('subscriptions.data', 1)
+        ->where('subscriptions.data.0.team.ulid', $pastDue->ulid));
+
+    $this->actingAs($this->admin)->get('/admin/subscriptions?state=dunning')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('subscriptions.data', 1)
+        ->where('subscriptions.data.0.team.ulid', $dunning->ulid)
+        ->where('subscriptions.data.0.plan', 'Free')
+        ->where('subscriptions.data.0.status', null)
+        ->where('subscriptions.data.0.dunning.step', 'grace')
+        ->where('subscriptions.data.0.dunning.reason', 'no_subscription'));
+
+    $this->actingAs($this->admin)->get('/admin/subscriptions?state=bogus')->assertSessionHasErrors('state');
+});
+
+it('links to the Stripe customer', function () {
+    $team = onPlan(Team::factory()->create(), 'price_free');
+    $team->forceFill(['stripe_id' => 'cus_9'])->save();
+
+    $this->actingAs($this->admin)->get('/admin/subscriptions')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('subscriptions.data.0.stripeUrl', 'https://dashboard.stripe.com/customers/cus_9'));
 });
