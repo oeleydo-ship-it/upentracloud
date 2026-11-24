@@ -2,6 +2,13 @@
 
 namespace App\Providers;
 
+use App\Domains\Platform\Health\Checks\DatabaseCheck;
+use App\Domains\Platform\Health\Checks\FailedJobsCheck;
+use App\Domains\Platform\Health\Checks\HorizonCheck;
+use App\Domains\Platform\Health\Checks\RedisCheck;
+use App\Domains\Platform\Health\Checks\ReverbCheck;
+use App\Domains\Platform\Health\Checks\SchedulerCheck;
+use App\Domains\Platform\Health\SystemHealth;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +22,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Order is the order on the admin health page.
+        $this->app->tag([
+            DatabaseCheck::class,
+            RedisCheck::class,
+            HorizonCheck::class,
+            SchedulerCheck::class,
+            ReverbCheck::class,
+            FailedJobsCheck::class,
+        ], SystemHealth::TAG);
     }
 
     /**

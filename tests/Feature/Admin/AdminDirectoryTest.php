@@ -31,7 +31,7 @@ it('keeps every admin directory page for super admins only', function () {
     $this->actingAs($user)->post("/admin/users/{$target->ulid}/unsuspend")->assertForbidden();
 
     expect($target->fresh()->suspended_at)->toBeNull();
-})->todo();
+});
 
 it('lists users newest first with their team count, 50 per page', function () {
     foreach (range(1, 51) as $i) {

@@ -8,6 +8,7 @@ use App\Domains\Monitoring\Jobs\CheckHeartbeats;
 use App\Domains\Monitoring\Jobs\FlushMetrics;
 use App\Domains\Monitoring\Jobs\PruneMetrics;
 use App\Domains\Monitoring\Jobs\RollupMetrics;
+use App\Domains\Platform\Health\Checks\SchedulerCheck;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Jobs\SyncProviderCatalog;
 use Illuminate\Foundation\Inspiring;
@@ -74,4 +75,9 @@ Schedule::call(fn () => (new RecordBandwidth)->handle())
 Schedule::command('certificates:check')
     ->dailyAt('05:00')
     ->name('Record certificate expiry dates')
+    ->onOneServer();
+
+Schedule::call(fn () => SchedulerCheck::beat())
+    ->everyMinute()
+    ->name('Scheduler heartbeat')
     ->onOneServer();

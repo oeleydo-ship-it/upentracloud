@@ -24,7 +24,7 @@ export function AdminNav() {
     return (
         <nav
             aria-label="Admin"
-            className="flex gap-1 overflow-x-auto border-b px-4 lg:px-6"
+            className="flex [scrollbar-width:none] gap-1 overflow-x-auto border-b px-4 lg:px-6"
         >
             {items.map((item) => {
                 const active =
