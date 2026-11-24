@@ -152,3 +152,34 @@ export function formatDateTime(iso: string | null): string {
         minute: '2-digit',
     });
 }
+
+/** A native select for one list filter; the empty option clears it. */
+export function FilterSelect({
+    label,
+    value,
+    options,
+    allLabel,
+    onChange,
+}: {
+    label: string;
+    value: string | null;
+    options: { value: string; label: string }[];
+    allLabel: string;
+    onChange: (value: string) => void;
+}) {
+    return (
+        <select
+            aria-label={label}
+            value={value ?? ''}
+            onChange={(e) => onChange(e.target.value)}
+            className="h-9 rounded-md border bg-transparent px-2 text-sm shadow-xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+            <option value="">{allLabel}</option>
+            {options.map((option) => (
+                <option key={option.value} value={option.value}>
+                    {option.label}
+                </option>
+            ))}
+        </select>
+    );
+}

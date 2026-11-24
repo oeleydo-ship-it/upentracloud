@@ -2,6 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Domains\Applications\Models\Application;
+use App\Domains\Deployments\Enums\DeploymentStatus;
+use App\Domains\Deployments\Models\Deployment;
+use App\Domains\Servers\Enums\ServerMode;
+use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Models\SshKey;
 use App\Domains\Teams\Models\Team;
 use App\Models\User;
 use Illuminate\Support\Facades\Date;
@@ -74,4 +81,87 @@ it('never sends password or two-factor secrets in user rows', function () {
         ->not->toContain('"password"')
         ->not->toContain('two_factor_secret');
     $response->assertInertia(fn (AssertableInertia $page) => $page->where('users.data.0.twoFactor', true));
+});
+
+it('lists servers from every team with filters', function () {
+    $acme = Team::factory()->create(['name' => 'Acme']);
+    $globex = Team::factory()->create(['name' => 'Globex']);
+    $managed = Server::factory()->ready()->create(['team_id' => $acme->id, 'mode' => ServerMode::Managed, 'name' => 'web-1']);
+    $managed->forceFill(['monthly_cap' => '6.00'])->save();
+    $failed = Server::factory()->byo()->create(['team_id' => $globex->id, 'name' => 'old-box', 'status' => ServerStatus::Failed]);
+
+    $this->actingAs($this->admin)->get('/admin/servers')->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('admin/servers')
+        ->has('servers.data', 2)
+        ->has('statuses')
+        ->has('modes'));
+
+    $this->actingAs($this->admin)->get('/admin/servers?status=failed')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('servers.data', 1)
+        ->where('servers.data.0.ulid', $failed->ulid)
+        ->where('servers.data.0.team', ['ulid' => $globex->ulid, 'name' => 'Globex'])
+        ->where('servers.data.0.owner', $globex->owner->email)
+        ->where('servers.data.0.status', 'failed'));
+
+    $this->actingAs($this->admin)->get('/admin/servers?mode=managed')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('servers.data', 1)
+        ->where('servers.data.0.ulid', $managed->ulid)
+        ->where('servers.data.0.monthlyPrice', '6.00'));
+
+    $this->actingAs($this->admin)->get('/admin/servers?q=Acme')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('servers.data', 1)
+        ->where('servers.data.0.ulid', $managed->ulid));
+
+    $this->actingAs($this->admin)->get('/admin/servers?status=bogus')->assertSessionHasErrors('status');
+});
+
+it('shows deleted servers only when asked for', function () {
+    $server = Server::factory()->ready()->create(['team_id' => Team::factory()->create()->id]);
+    $server->forceFill(['status' => ServerStatus::Deleted])->save();
+    $server->delete();
+
+    $this->actingAs($this->admin)->get('/admin/servers')->assertInertia(fn (AssertableInertia $page) => $page->has('servers.data', 0));
+    $this->actingAs($this->admin)->get('/admin/servers?status=deleted')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('servers.data', 1)
+        ->where('servers.data.0.ulid', $server->ulid));
+});
+
+it('never sends server secrets', function () {
+    $server = Server::factory()->ready()->create(['team_id' => Team::factory()->create()->id]);
+    $server->forceFill(['agent_token_hash' => 'AGENTHASH123', 'byo_token_hash' => 'BYOHASH123'])->save();
+    SshKey::query()->create(['server_id' => $server->id, 'public_key' => 'ssh-ed25519 PUBLICKEY', 'private_key' => 'PRIVATEKEY123', 'fingerprint' => 'SHA256:x']);
+
+    $props = json_encode($this->actingAs($this->admin)->get('/admin/servers')->viewData('page')['props']);
+
+    expect($props)->not->toContain('AGENTHASH123')
+        ->not->toContain('BYOHASH123')
+        ->not->toContain('PRIVATEKEY123');
+});
+
+it('lists deployments from every team, failed ones with their reason', function () {
+    $team = Team::factory()->create(['name' => 'Initech']);
+    $server = Server::factory()->ready()->create(['team_id' => $team->id, 'name' => 'app-box']);
+    $app = Application::factory()->create(['team_id' => $team->id, 'server_id' => $server->id, 'name' => 'Storefront']);
+    $failed = Deployment::factory()->create([
+        'team_id' => $team->id, 'application_id' => $app->id, 'status' => DeploymentStatus::Failed,
+        'failure_reason' => 'Build failed', 'commit_sha' => 'abcdef1234567890', 'branch' => 'main',
+        'started_at' => '2026-11-24 10:00:00', 'finished_at' => '2026-11-24 10:01:30',
+    ]);
+    Deployment::factory()->create(['team_id' => $team->id, 'application_id' => $app->id, 'status' => DeploymentStatus::Completed]);
+
+    $this->actingAs($this->admin)->get('/admin/deployments')->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('admin/deployments')
+        ->has('deployments.data', 2));
+
+    $this->actingAs($this->admin)->get('/admin/deployments?status=failed')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('deployments.data', 1)
+        ->where('deployments.data.0.ulid', $failed->ulid)
+        ->where('deployments.data.0.application', 'Storefront')
+        ->where('deployments.data.0.server', 'app-box')
+        ->where('deployments.data.0.team', 'Initech')
+        ->where('deployments.data.0.commit', 'abcdef1')
+        ->where('deployments.data.0.failureReason', 'Build failed')
+        ->where('deployments.data.0.duration', 90));
+
+    $this->actingAs($this->admin)->get('/admin/deployments?q=Initech')->assertInertia(fn (AssertableInertia $page) => $page->has('deployments.data', 2));
 });

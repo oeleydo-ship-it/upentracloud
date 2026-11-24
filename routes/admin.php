@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Controllers\Admin\DeploymentController;
 use App\Http\Controllers\Admin\MarkupRuleController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\PlatformProviderController;
 use App\Http\Controllers\Admin\PlatformSettingsController;
 use App\Http\Controllers\Admin\RevenueController;
+use App\Http\Controllers\Admin\ServerController;
 use App\Http\Controllers\Admin\TemplateController;
 use App\Http\Controllers\Admin\UserController;
 use Illuminate\Support\Facades\Route;
@@ -41,3 +43,5 @@ Route::get('users', [UserController::class, 'index'])->name('users.index');
 Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
 Route::post('users/{user}/suspend', [UserController::class, 'suspend'])->name('users.suspend');
 Route::post('users/{user}/unsuspend', [UserController::class, 'unsuspend'])->name('users.unsuspend');
+Route::get('servers', [ServerController::class, 'index'])->name('servers.index');
+Route::get('deployments', [DeploymentController::class, 'index'])->name('deployments.index');
