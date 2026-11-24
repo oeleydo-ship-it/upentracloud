@@ -1,9 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     CreditCard,
-    Layers,
-    Percent,
-    TrendingUp,
     Database,
     Globe,
     LayoutGrid,
@@ -13,7 +10,6 @@ import {
     ShieldCheck,
     Store,
     AppWindow,
-    Cloud,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavUser } from '@/components/nav-user';
@@ -109,33 +105,8 @@ export function AppSidebar() {
             ? [
                   {
                       title: 'Super admin',
-                      href: '/admin/settings',
+                      href: '/admin',
                       icon: ShieldCheck,
-                  },
-                  {
-                      title: 'Platform providers',
-                      href: '/admin/providers',
-                      icon: Cloud,
-                  },
-                  {
-                      title: 'Marketplace templates',
-                      href: '/admin/templates',
-                      icon: Store,
-                  },
-                  {
-                      title: 'Plans',
-                      href: '/admin/plans',
-                      icon: Layers,
-                  },
-                  {
-                      title: 'Markup',
-                      href: '/admin/markup',
-                      icon: Percent,
-                  },
-                  {
-                      title: 'Revenue',
-                      href: '/admin/revenue',
-                      icon: TrendingUp,
                   },
               ]
             : []),

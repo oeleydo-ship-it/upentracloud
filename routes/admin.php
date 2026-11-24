@@ -6,12 +6,13 @@ use App\Http\Controllers\Admin\PlatformProviderController;
 use App\Http\Controllers\Admin\PlatformSettingsController;
 use App\Http\Controllers\Admin\RevenueController;
 use App\Http\Controllers\Admin\TemplateController;
+use App\Http\Controllers\Admin\UserController;
 use Illuminate\Support\Facades\Route;
 
 // Registered in bootstrap/app.php with prefix "admin", name "admin." and
 // middleware web, auth, verified, super-admin.
 
-Route::redirect('/', '/admin/settings')->name('home');
+Route::redirect('/', '/admin/users')->name('home');
 Route::get('settings', [PlatformSettingsController::class, 'edit'])->name('settings.edit');
 Route::put('settings', [PlatformSettingsController::class, 'update'])->name('settings.update');
 
@@ -35,3 +36,5 @@ Route::post('markup', [MarkupRuleController::class, 'store'])->name('markup.stor
 Route::put('markup/{rule}', [MarkupRuleController::class, 'update'])->name('markup.update');
 Route::delete('markup/{rule}', [MarkupRuleController::class, 'destroy'])->name('markup.destroy');
 Route::get('revenue', RevenueController::class)->name('revenue');
+
+Route::get('users', [UserController::class, 'index'])->name('users.index');

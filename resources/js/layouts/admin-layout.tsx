@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { AdminNav } from '@/components/upentra/admin-nav';
 import AppSidebarLayout from '@/layouts/app/app-sidebar-layout';
 import type { BreadcrumbItem } from '@/types';
 
@@ -22,6 +23,7 @@ export default function AdminLayout({
                 />
                 Super admin. Changes here affect every team on the platform.
             </div>
+            <AdminNav />
             {children}
         </AppSidebarLayout>
     );
