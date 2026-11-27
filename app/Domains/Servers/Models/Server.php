@@ -41,6 +41,7 @@ use InvalidArgumentException;
  * @property string $name
  * @property string|null $region
  * @property string|null $size
+ * @property list<string>|null $tags
  * @property ServerStatus $status
  * @property string|null $ipv4
  * @property string|null $ipv6

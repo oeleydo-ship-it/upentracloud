@@ -9,8 +9,11 @@ use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\Stages\HealthCheckStage;
+use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Models\ServerTask;
 use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Testing\FakeSshService;
+use App\Models\User;
 
 function nodeServer(string $health = "::http:: 200\n", int $healthExit = 0): FakeSshService
 {
@@ -156,4 +159,21 @@ it('still rolls a php app back when the connection drops during its health check
     expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed)
         ->and($deployment->fresh()->failure_reason)->toStartWith('Lost the connection to the server')
         ->and(scriptsRun($ssh))->toContain("release='{$previous}'");
+});
+
+it('records who deployed on the worker sync a laravel release triggers', function () {
+    phpServer('');
+    $app = Application::factory()->type(AppType::Laravel)->create(['slug' => 'shop', 'name' => 'shop']);
+    $app->server->forceFill(['status' => ServerStatus::Ready])->save();
+    $app->forceFill(['laravel_services' => ['queue' => true]])->save();
+    $user = User::factory()->create();
+
+    $deployment = app(QueueDeployment::class)->handle($app, 'manual', $user);
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Completed);
+    $task = ServerTask::query()
+        ->where('server_id', $app->server_id)
+        ->where('name', 'Update queue workers')
+        ->sole();
+    expect($task->user_id)->toBe($user->id);
 });

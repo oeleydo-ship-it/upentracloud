@@ -18,6 +18,7 @@ use App\Domains\Servers\Models\ServerSnapshot;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;

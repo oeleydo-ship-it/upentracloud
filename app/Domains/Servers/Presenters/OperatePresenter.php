@@ -95,11 +95,12 @@ final class OperatePresenter
                 $vars = $prod->variables->mapWithKeys(fn ($v) => [$v->key => (string) $v->value])->all();
                 if (self::appMatchesDatabase($vars, $db)) {
                     $primaryDomain = $app->domains->sortByDesc('is_primary')->first();
+                    $scheme = ($primaryDomain->ssl_status->value ?? null) === 'active' ? 'https' : 'http';
                     $matched[] = [
                         'ulid' => $app->ulid,
                         'name' => $app->name,
                         'typeLabel' => ($app->detected_type ?? $app->type)->label(),
-                        'url' => $primaryDomain?->url(),
+                        'url' => $primaryDomain !== null ? "{$scheme}://{$primaryDomain->hostname}" : null,
                         'domain' => $primaryDomain?->hostname,
                     ];
                 }

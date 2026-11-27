@@ -9,6 +9,7 @@ use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Exceptions\StaleDeploymentState;
 use App\Domains\Shared\Concerns\HasPublicUlid;
 use App\Domains\Teams\Tenancy\BelongsToTeam;
+use App\Models\User;
 use Database\Factories\DeploymentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -36,6 +37,7 @@ use InvalidArgumentException;
  * @property Carbon|null $finished_at
  * @property Carbon|null $created_at
  * @property-read Application $application
+ * @property-read User|null $triggeredBy
  */
 class Deployment extends Model
 {
@@ -95,6 +97,14 @@ class Deployment extends Model
     public function application(): BelongsTo
     {
         return $this->belongsTo(Application::class)->withoutGlobalScopes();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function triggeredBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'triggered_by');
     }
 
     /**

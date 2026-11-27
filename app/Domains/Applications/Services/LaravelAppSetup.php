@@ -117,7 +117,8 @@ final class LaravelAppSetup
 
         return array_values(array_unique(array_filter(
             $packages,
-            static fn (mixed $pkg): bool => is_string($pkg) && preg_match(self::PACKAGE_REGEX, $pkg) === 1,
+            // laravel_plugins is a JSON column and these names reach `composer require`: check the type at runtime.
+            static fn (mixed $pkg): bool => is_string($pkg) && preg_match(self::PACKAGE_REGEX, $pkg) === 1, // @phpstan-ignore function.alreadyNarrowedType
         )));
     }
 
@@ -319,16 +320,22 @@ final class LaravelAppSetup
         };
     }
 
+    private function workerPattern(string $service): string
+    {
+        return match ($service) {
+            'queue' => 'php artisan queue:work%',
+            'horizon' => 'php artisan horizon%',
+            'reverb' => 'php artisan reverb:start%',
+            default => throw new \InvalidArgumentException("Unknown service {$service}"),
+        };
+    }
+
     private function ensureWorker(Application $app, string $service, int $reverbPort, ?User $by): void
     {
         $command = $this->commandFor($service, $reverbPort);
         $existing = Worker::withoutTeamScope()
             ->where('application_id', $app->id)
-            ->where('command', 'like', match ($service) {
-                'queue' => 'php artisan queue:work%',
-                'horizon' => 'php artisan horizon%',
-                'reverb' => 'php artisan reverb:start%',
-            })
+            ->where('command', 'like', $this->workerPattern($service))
             ->first();
 
         if ($existing !== null) {
@@ -348,11 +355,7 @@ final class LaravelAppSetup
     {
         $workers = Worker::withoutTeamScope()
             ->where('application_id', $app->id)
-            ->where('command', 'like', match ($service) {
-                'queue' => 'php artisan queue:work%',
-                'horizon' => 'php artisan horizon%',
-                'reverb' => 'php artisan reverb:start%',
-            })
+            ->where('command', 'like', $this->workerPattern($service))
             ->get();
 
         foreach ($workers as $worker) {
@@ -424,7 +427,7 @@ final class LaravelAppSetup
 
     private function ensureReverbEnv(Application $app, int $port): void
     {
-        $domain = $app->domains()->orderByDesc('is_primary')->first()?->hostname ?? '127.0.0.1';
+        $domain = $app->domains()->orderByDesc('is_primary')->first()->hostname ?? '127.0.0.1';
         $this->ensureEnvDefaults($app, [
             'BROADCAST_CONNECTION' => 'reverb',
             'REVERB_APP_ID' => (string) random_int(100000, 999999),
