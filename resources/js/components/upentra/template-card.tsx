@@ -34,7 +34,11 @@ export function TemplateCard({ template }: { template: TemplateSummary }) {
         >
             <div className="flex items-center gap-3">
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-mist text-foreground dark:bg-accent">
-                    <TemplateIcon icon={template.icon} className="size-5" />
+                    <TemplateIcon
+                        icon={template.icon}
+                        slug={template.slug}
+                        className="size-8"
+                    />
                 </span>
                 <div className="min-w-0">
                     <p className="truncate font-medium group-hover:underline">

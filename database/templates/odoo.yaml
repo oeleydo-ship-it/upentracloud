@@ -1,0 +1,50 @@
+name: Odoo
+slug: odoo
+icon: odoo
+category: erp
+description: Open-source all-in-one ERP, CRM, accounting, inventory, and eCommerce suite.
+version: '18.0'
+web_port: 8069
+min_ram_mb: 1024
+ready_path: /web/database/selector
+ready_timeout: 240
+environment_variables:
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      odoo:
+        image: odoo:18.0
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:8069"
+        environment:
+          HOST: db
+          USER: odoo
+          PASSWORD: "{{DB_PASSWORD}}"
+        volumes:
+          - data:/var/lib/odoo
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U odoo"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      data:
+      db:

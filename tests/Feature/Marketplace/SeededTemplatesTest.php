@@ -9,10 +9,11 @@ use Symfony\Component\Yaml\Yaml;
 
 beforeEach(fn () => $this->seed(TemplateSeeder::class));
 
-it('seeds the sixteen marketplace apps from the spec', function () {
+it('seeds the marketplace apps', function () {
     expect(Template::query()->active()->orderBy('slug')->pluck('slug')->all())->toBe([
-        'appsmith', 'chatwoot', 'directus', 'erpnext', 'flarum', 'ghost', 'invoice-ninja', 'mautic',
-        'meilisearch', 'n8n', 'nocodb', 'openproject', 'penpot', 'plausible', 'strapi', 'wordpress',
+        'appsmith', 'chatwoot', 'directus', 'erpnext', 'flarum', 'ghost', 'gitea', 'invoice-ninja',
+        'matomo', 'mautic', 'meilisearch', 'metabase', 'minio', 'n8n', 'nocodb', 'odoo',
+        'openproject', 'penpot', 'plausible', 'prestashop', 'strapi', 'umami', 'uptime-kuma', 'wordpress',
     ]);
 });
 
@@ -30,7 +31,7 @@ it('pins every image to an exact version', function () {
         preg_match_all('/image:\s*(\S+)/', $template->docker_template, $images);
 
         foreach ($images[1] as $image) {
-            expect($image)->toMatch('/:(v?\d+(\.\d+)+)(-[a-z0-9.-]+)?$/', "{$template->slug} uses {$image}");
+            expect($image)->toMatch('/:([a-z]+-)?(v?\d+(\.\d+)+)(-[a-z0-9.-]+)?$/', "{$template->slug} uses {$image}");
         }
     }
 });
@@ -52,7 +53,7 @@ it('asks customers only for what can not be generated', function () {
 it('is safe to run twice', function () {
     $this->seed(TemplateSeeder::class);
 
-    expect(Template::query()->count())->toBe(16);
+    expect(Template::query()->count())->toBe(24);
 });
 
 it('never overwrites templates an admin has changed or retired', function () {

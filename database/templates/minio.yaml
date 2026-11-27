@@ -1,0 +1,39 @@
+name: MinIO
+slug: minio
+icon: minio
+category: dev_tools
+description: High-performance, S3-compatible open-source object storage with web console.
+version: '2025.01.20'
+web_port: 9001
+min_ram_mb: 512
+ready_path: /
+ready_timeout: 180
+environment_variables:
+    - {
+          key: MINIO_ROOT_USER,
+          label: Root username,
+          default: admin,
+          required: true,
+          generate: none,
+      }
+    - {
+          key: MINIO_ROOT_PASSWORD,
+          label: Root password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      minio:
+        image: bitnami/minio:2025.1.20
+        restart: unless-stopped
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:9001"
+        environment:
+          MINIO_ROOT_USER: "{{MINIO_ROOT_USER}}"
+          MINIO_ROOT_PASSWORD: "{{MINIO_ROOT_PASSWORD}}"
+        volumes:
+          - data:/bitnami/minio/data
+    volumes:
+      data:

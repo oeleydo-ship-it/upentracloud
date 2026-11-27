@@ -1,0 +1,55 @@
+name: Gitea
+slug: gitea
+icon: gitea
+category: dev_tools
+description: Lightweight, self-hosted Git service with pull requests, issue tracking, and CI actions.
+version: '1.22.6'
+web_port: 3000
+min_ram_mb: 512
+ready_path: /api/healthz
+ready_timeout: 240
+environment_variables:
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      gitea:
+        image: gitea/gitea:1.22.6
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:3000"
+        environment:
+          USER_UID: "1000"
+          USER_GID: "1000"
+          GITEA__database__DB_TYPE: postgres
+          GITEA__database__HOST: db:5432
+          GITEA__database__NAME: gitea
+          GITEA__database__USER: gitea
+          GITEA__database__PASSWD: "{{DB_PASSWORD}}"
+          GITEA__server__ROOT_URL: "{{UPENTRA_URL}}/"
+        volumes:
+          - data:/data
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: gitea
+          POSTGRES_USER: gitea
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U gitea"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      data:
+      db:
