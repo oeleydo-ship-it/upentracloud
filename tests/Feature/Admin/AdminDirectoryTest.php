@@ -89,14 +89,19 @@ it('lists servers from every team with filters', function () {
     $acme = Team::factory()->create(['name' => 'Acme']);
     $globex = Team::factory()->create(['name' => 'Globex']);
     $managed = Server::factory()->ready()->create(['team_id' => $acme->id, 'mode' => ServerMode::Managed, 'name' => 'web-1']);
-    $managed->forceFill(['monthly_cap' => '6.00'])->save();
+    $managed->forceFill(['monthly_cost' => '4.00', 'monthly_cap' => '6.00'])->save();
     $failed = Server::factory()->byo()->create(['team_id' => $globex->id, 'name' => 'old-box', 'status' => ServerStatus::Failed]);
 
     $this->actingAs($this->admin)->get('/admin/servers')->assertInertia(fn (AssertableInertia $page) => $page
         ->component('admin/servers')
         ->has('servers.data', 2)
         ->has('statuses')
-        ->has('modes'));
+        ->has('modes')
+        ->where('managedOverview.count', 1)
+        ->where('managedOverview.totalCost', '4.00')
+        ->where('managedOverview.totalPrice', '6.00')
+        ->where('managedOverview.totalMargin', '2.00')
+        ->where('managedOverview.marginPercent', '50.0'));
 
     $this->actingAs($this->admin)->get('/admin/servers?status=failed')->assertInertia(fn (AssertableInertia $page) => $page
         ->has('servers.data', 1)
@@ -108,7 +113,10 @@ it('lists servers from every team with filters', function () {
     $this->actingAs($this->admin)->get('/admin/servers?mode=managed')->assertInertia(fn (AssertableInertia $page) => $page
         ->has('servers.data', 1)
         ->where('servers.data.0.ulid', $managed->ulid)
-        ->where('servers.data.0.monthlyPrice', '6.00'));
+        ->where('servers.data.0.monthlyCost', '4.00')
+        ->where('servers.data.0.monthlyPrice', '6.00')
+        ->where('servers.data.0.margin', '2.00')
+        ->where('servers.data.0.marginPercent', '50.0'));
 
     $this->actingAs($this->admin)->get('/admin/servers?q=Acme')->assertInertia(fn (AssertableInertia $page) => $page
         ->has('servers.data', 1)

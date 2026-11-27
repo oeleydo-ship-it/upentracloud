@@ -35,7 +35,7 @@ final class DigitalOceanProvider extends HttpCloudProvider
 
     public function createServer(CreateServerData $data): ProviderServer
     {
-        $json = $this->send('POST', '/droplets', [
+        $payload = [
             'name' => $data->name,
             'region' => $data->region,
             'size' => $data->size,
@@ -43,9 +43,60 @@ final class DigitalOceanProvider extends HttpCloudProvider
             'user_data' => $data->userData,
             'tags' => ['upentra', ...array_map(fn (string $k, string $v) => "{$k}-{$v}", array_keys($data->labels), array_values($data->labels))],
             'ipv6' => true,
-        ]);
+        ];
+
+        if ($data->publicKey !== null) {
+            $keyId = $this->ensureSshKey($data->name, $data->publicKey);
+            if ($keyId !== null) {
+                $payload['ssh_keys'] = [$keyId];
+            }
+        }
+
+        $json = $this->send('POST', '/droplets', $payload);
 
         return $this->toServer($json['droplet'] ?? []);
+    }
+
+    private function ensureSshKey(string $name, string $publicKey): int|string|null
+    {
+        $fingerprint = self::md5Fingerprint($publicKey);
+
+        if ($fingerprint !== null) {
+            try {
+                $existing = $this->send('GET', "/account/keys/{$fingerprint}")['ssh_key']['id'] ?? null;
+                if (is_int($existing) || is_string($existing)) {
+                    return $existing;
+                }
+            } catch (\Throwable) {
+                // Not registered yet; create below.
+            }
+        }
+
+        try {
+            $created = $this->send('POST', '/account/keys', [
+                'name' => "upentra-{$name}",
+                'public_key' => trim($publicKey),
+            ])['ssh_key']['id'] ?? null;
+
+            return is_int($created) || is_string($created) ? $created : $fingerprint;
+        } catch (\Throwable) {
+            return $fingerprint;
+        }
+    }
+
+    private static function md5Fingerprint(string $publicKey): ?string
+    {
+        $parts = preg_split('/\s+/', trim($publicKey));
+        if (! is_array($parts) || ! isset($parts[1])) {
+            return null;
+        }
+
+        $blob = base64_decode($parts[1], true);
+        if (! is_string($blob) || $blob === '') {
+            return null;
+        }
+
+        return implode(':', str_split(md5($blob), 2));
     }
 
     public function findByLabel(string $key, string $value): ?ProviderServer
@@ -84,6 +135,11 @@ final class DigitalOceanProvider extends HttpCloudProvider
     public function resize(string $providerId, string $size): void
     {
         $this->action($providerId, ['type' => 'resize', 'size' => $size, 'disk' => false]);
+    }
+
+    public function snapshot(string $providerId, string $name): void
+    {
+        $this->action($providerId, ['type' => 'snapshot', 'name' => $name]);
     }
 
     public function getMetrics(string $providerId): ProviderMetrics

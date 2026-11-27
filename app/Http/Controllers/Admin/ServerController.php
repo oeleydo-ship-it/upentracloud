@@ -28,6 +28,7 @@ class ServerController extends Controller
 
         return Inertia::render('admin/servers', [
             'servers' => $servers->list($q, $status, $mode),
+            'managedOverview' => $servers->managedOverview(),
             'filters' => ['q' => $q, 'status' => $status?->value, 'mode' => $mode?->value],
             'statuses' => ServerDirectory::statuses(),
             'modes' => ServerDirectory::modes(),

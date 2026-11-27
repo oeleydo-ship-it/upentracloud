@@ -30,13 +30,18 @@ const lineClass: Record<LineState, string> = {
 /**
  * The deployment pipeline drawn as a line of stations that light up as each
  * stage runs. A failed stage stops the line: stations after it are drawn with
- * a broken connector.
+ * a broken connector. When `onSelect` is passed, each station is directly
+ * clickable to switch the output log below without duplicating the stage row.
  */
 export function DeploymentTrack({
     stages,
+    selectedKey,
+    onSelect,
     className,
 }: {
     stages: Stage[];
+    selectedKey?: string;
+    onSelect?: (key: string) => void;
     className?: string;
 }) {
     const failedAt = stages.findIndex((stage) => stage.status === 'failed');
@@ -64,6 +69,36 @@ export function DeploymentTrack({
         >
             {stages.map((stage, index) => {
                 const isCurrent = stage.status === 'running' && failedAt === -1;
+                const isSelected = selectedKey === stage.key;
+
+                const content = (
+                    <>
+                        <span
+                            aria-hidden="true"
+                            className={cn(
+                                'relative z-10 size-4 shrink-0 rounded-full border-2 transition-shadow',
+                                stationClass[stage.status],
+                                isSelected && 'ring-2 ring-primary/30 ring-offset-2 ring-offset-card',
+                            )}
+                        />
+                        <span
+                            className={cn(
+                                'text-[13px] sm:max-w-full sm:truncate',
+                                ['pending', 'skipped'].includes(stage.status)
+                                    ? 'text-muted-foreground'
+                                    : 'text-foreground',
+                                isSelected && 'font-semibold text-foreground underline decoration-primary decoration-2 underline-offset-4',
+                                stage.status === 'failed' &&
+                                    'font-medium text-halt',
+                            )}
+                        >
+                            <span aria-hidden="true">{stage.label}</span>
+                            <span className="sr-only">
+                                {stage.label}: {stage.status}
+                            </span>
+                        </span>
+                    </>
+                );
 
                 return (
                     <li
@@ -83,28 +118,18 @@ export function DeploymentTrack({
                                 )}
                             />
                         ) : null}
-                        <span
-                            aria-hidden="true"
-                            className={cn(
-                                'relative z-10 size-4 rounded-full border-2',
-                                stationClass[stage.status],
-                            )}
-                        />
-                        <span
-                            className={cn(
-                                'text-[13px] sm:max-w-full sm:truncate',
-                                ['pending', 'skipped'].includes(stage.status)
-                                    ? 'text-muted-foreground'
-                                    : 'text-foreground',
-                                stage.status === 'failed' &&
-                                    'font-medium text-halt',
-                            )}
-                        >
-                            <span aria-hidden="true">{stage.label}</span>
-                            <span className="sr-only">
-                                {stage.label}: {stage.status}
-                            </span>
-                        </span>
+                        {onSelect ? (
+                            <button
+                                type="button"
+                                aria-pressed={isSelected}
+                                onClick={() => onSelect(stage.key)}
+                                className="relative z-10 flex min-w-0 cursor-pointer items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:flex-col sm:gap-2"
+                            >
+                                {content}
+                            </button>
+                        ) : (
+                            content
+                        )}
                     </li>
                 );
             })}

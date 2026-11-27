@@ -8,39 +8,160 @@ use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Services\PortAllocator;
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Deployments\Enums\DeploymentStatus;
+use App\Domains\Deployments\Services\SiteConfig;
+use App\Domains\Provisioning\ScriptRenderer;
+use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Ssh\Contracts\SshService;
+use App\Domains\Ssh\Exceptions\SshException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Changes how an app deploys. A new type takes effect on the next deploy; switching to
- * a proxied type gets the app its blue/green ports. Authorization: ApplicationPolicy::update.
+ * Updates how an app deploys and serves traffic. Nginx-level settings (upload limits,
+ * timeouts, HTTPS redirect, security headers, HTTP Basic Auth, maintenance mode) are
+ * applied immediately to the live server when the app has already been deployed.
  */
 final class UpdateApplication
 {
-    public function __construct(private readonly PortAllocator $ports, private readonly AuditLogger $audit) {}
+    private const NGINX_FIELDS = [
+        'web_directory',
+        'client_max_body_size',
+        'proxy_read_timeout',
+        'force_https',
+        'security_headers',
+        'maintenance_mode',
+        'basic_auth_enabled',
+        'basic_auth_user',
+        'basic_auth_password_hash',
+    ];
+
+    public function __construct(
+        private readonly PortAllocator $ports,
+        private readonly AuditLogger $audit,
+        private readonly SiteConfig $siteConfig,
+        private readonly ScriptRenderer $scripts,
+        private readonly SshService $ssh,
+    ) {}
 
     /**
-     * @param  array{branch: string, auto_deploy: bool, health_check_path: string, type: string}  $input
+     * @param  array<string, mixed>  $input
+     * @return bool whether live Nginx configuration was reloaded on the server
      */
-    public function handle(Application $app, array $input): void
+    public function handle(Application $app, array $input): bool
     {
-        $type = AppType::from($input['type']);
+        $typeValue = isset($input['type']) && is_string($input['type']) ? $input['type'] : $app->type->value;
+        $type = AppType::from($typeValue);
 
-        DB::transaction(function () use ($app, $input, $type): void {
+        $basicAuthEnabled = array_key_exists('basic_auth_enabled', $input)
+            ? (bool) $input['basic_auth_enabled']
+            : $app->basic_auth_enabled;
+        $basicAuthUser = array_key_exists('basic_auth_user', $input)
+            ? (trim((string) $input['basic_auth_user']) ?: null)
+            : $app->basic_auth_user;
+        $rawPassword = isset($input['basic_auth_password']) ? trim((string) $input['basic_auth_password']) : '';
+
+        if ($basicAuthEnabled) {
+            if ($basicAuthUser === null) {
+                throw ValidationException::withMessages(['basic_auth_user' => 'Enter a username for HTTP Basic Auth.']);
+            }
+            if ($rawPassword === '' && ($app->basic_auth_password_hash === null || $app->basic_auth_password_hash === '')) {
+                throw ValidationException::withMessages(['basic_auth_password' => 'Enter a password to enable HTTP Basic Auth.']);
+            }
+        }
+
+        $changes = [];
+
+        DB::transaction(function () use ($app, $input, $type, $basicAuthEnabled, $basicAuthUser, $rawPassword, &$changes): void {
             if ($type->needsPorts() && $app->port_blue === null) {
                 [$blue, $green] = $this->ports->allocate($app->server);
                 $app->forceFill(['port_blue' => $blue, 'port_green' => $green]);
             }
 
-            $app->forceFill([
-                'branch' => $input['branch'],
-                'auto_deploy' => $input['auto_deploy'],
-                'health_check_path' => $input['health_check_path'],
+            $attributes = [
+                'name' => isset($input['name']) && is_string($input['name']) && trim($input['name']) !== ''
+                    ? trim($input['name'])
+                    : $app->name,
+                'branch' => isset($input['branch']) && is_string($input['branch'])
+                    ? $input['branch']
+                    : $app->branch,
+                'auto_deploy' => array_key_exists('auto_deploy', $input)
+                    ? (bool) $input['auto_deploy']
+                    : $app->auto_deploy,
+                'health_check_path' => isset($input['health_check_path']) && is_string($input['health_check_path'])
+                    ? $input['health_check_path']
+                    : $app->health_check_path,
                 'type' => $type,
-                // An explicit type replaces what detection found; Auto detects again on deploy.
                 'detected_type' => $type === AppType::Auto ? $app->detected_type : $type,
-            ])->save();
+            ];
+
+            if (array_key_exists('web_directory', $input)) {
+                $webDir = trim((string) ($input['web_directory'] ?? ''));
+                $attributes['web_directory'] = $webDir !== '' ? $webDir : null;
+            }
+
+            if (array_key_exists('deploy_script', $input)) {
+                $script = trim((string) ($input['deploy_script'] ?? ''));
+                $attributes['deploy_script'] = $script !== '' ? $script : null;
+            }
+
+            if (isset($input['client_max_body_size']) && is_string($input['client_max_body_size'])) {
+                $attributes['client_max_body_size'] = $input['client_max_body_size'];
+            }
+
+            if (isset($input['proxy_read_timeout'])) {
+                $attributes['proxy_read_timeout'] = (int) $input['proxy_read_timeout'];
+            }
+
+            if (array_key_exists('force_https', $input)) {
+                $attributes['force_https'] = (bool) $input['force_https'];
+            }
+
+            if (array_key_exists('security_headers', $input)) {
+                $attributes['security_headers'] = (bool) $input['security_headers'];
+            }
+
+            if (array_key_exists('maintenance_mode', $input)) {
+                $attributes['maintenance_mode'] = (bool) $input['maintenance_mode'];
+            }
+
+            $attributes['basic_auth_enabled'] = $basicAuthEnabled;
+            $attributes['basic_auth_user'] = $basicAuthUser;
+            if ($rawPassword !== '') {
+                $attributes['basic_auth_password_hash'] = password_hash($rawPassword, PASSWORD_BCRYPT);
+            }
+
+            $app->forceFill($attributes)->save();
+            $changes = $app->getChanges();
         });
 
-        $this->audit->record('app.updated', $app, $app->getChanges());
+        $this->audit->record('app.updated', $app, Arr::except($changes, ['basic_auth_password_hash']));
+
+        $nginxTouched = array_intersect(array_keys($changes), self::NGINX_FIELDS) !== [];
+        $hasLiveDeploy = $app->deployments()->where('status', DeploymentStatus::Completed)->exists();
+
+        if ($nginxTouched && $hasLiveDeploy && $app->server->status === ServerStatus::Ready) {
+            $effectiveType = $app->effectiveType() ?? $app->type;
+            $data = $this->siteConfig->installData($app, $effectiveType, null, null);
+            $script = $this->scripts->render('deploy.install-site', $data);
+
+            try {
+                $result = $this->ssh->runScript($app->server, $script, timeout: 45);
+                if ($result->exitCode !== 0) {
+                    throw ValidationException::withMessages([
+                        'settings' => 'Settings saved, but Nginx rejected the live reload: '.trim($result->output),
+                    ]);
+                }
+
+                return true;
+            } catch (SshException $e) {
+                throw ValidationException::withMessages([
+                    'settings' => "Settings saved, but could not reach {$app->server->name} to reload Nginx: {$e->getMessage()}",
+                ]);
+            }
+        }
+
+        return false;
     }
 }

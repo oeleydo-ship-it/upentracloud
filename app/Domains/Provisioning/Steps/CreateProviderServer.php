@@ -60,6 +60,7 @@ final class CreateProviderServer extends ProvisioningStep
                     size: (string) $server->size,
                     userData: app(ScriptRenderer::class)->cloudInit($publicKey),
                     labels: [self::LABEL => $label],
+                    publicKey: $publicKey,
                 ));
             } catch (ProviderRateLimited $e) {
                 $this->release($e->retryAfter);

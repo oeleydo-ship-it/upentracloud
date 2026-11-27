@@ -29,7 +29,9 @@ final class ScriptRenderer
         /** @var view-string $view */
         $view = "scripts::{$script}";
 
-        return self::SHEBANG.$this->views->make($view, $data)->render();
+        $rendered = str_replace(["\r\n", "\r"], "\n", $this->views->make($view, $data)->render());
+
+        return self::SHEBANG.$rendered;
     }
 
     /**
@@ -65,7 +67,12 @@ final class ScriptRenderer
         return "#cloud-config\n"
             ."disable_root: false\n"
             ."ssh_pwauth: false\n"
+            ."chpasswd:\n"
+            ."  expire: false\n"
             ."ssh_authorized_keys:\n"
-            .'  - '.json_encode($publicKey, JSON_UNESCAPED_SLASHES)."\n";
+            .'  - '.json_encode($publicKey, JSON_UNESCAPED_SLASHES)."\n"
+            ."runcmd:\n"
+            ."  - [passwd, -l, root]\n"
+            ."  - [chage, -d, -1, -E, -1, -M, -1, root]\n";
     }
 }

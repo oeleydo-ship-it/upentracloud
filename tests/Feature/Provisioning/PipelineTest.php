@@ -18,8 +18,10 @@ use App\Domains\Servers\Models\ServerTask;
 use App\Domains\Servers\Models\SshKey;
 use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\KeyGenerator;
+use App\Domains\Ssh\Services\PhpseclibSshService;
 use App\Domains\Ssh\Testing\FakeSshService;
 use App\Domains\Teams\Models\Team;
+use Illuminate\Support\Facades\Cache;
 
 function providerServer(array $attributes = []): Server
 {
@@ -152,4 +154,15 @@ it('lists the steps a server goes through', function () {
         ->toBe(['create-provider-server', 'wait-for-server-active', 'wait-for-ssh', 'run-provisioning-script', 'install-agent', 'mark-server-ready'])
         ->and(app(ProvisioningPipeline::class)->stepsFor(providerServer(['mode' => 'byo'])))
         ->toBe(['wait-for-ssh', 'run-provisioning-script', 'install-agent', 'mark-server-ready']);
+});
+
+it('clears a stale SSH script lock when retrying a failed server', function () {
+    $server = providerServer(['status' => ServerStatus::Failed, 'failed_step' => 'run-provisioning-script']);
+    $lockKey = PhpseclibSshService::scriptLockKey($server->id);
+    expect(Cache::lock($lockKey, 3560)->get())->toBeTrue();
+
+    app(ProvisioningPipeline::class)->retry($server);
+
+    expect(Server::withoutTeamScope()->findOrFail($server->id)->status)->toBe(ServerStatus::Ready)
+        ->and(Cache::lock($lockKey, 60)->get())->toBeTrue();
 });

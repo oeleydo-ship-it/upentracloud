@@ -19,16 +19,24 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $id
  * @property string $ulid
  * @property int $team_id
- * @property string $type email
- * @property int $user_id
- * @property-read User $user
+ * @property string $type email|slack|discord|telegram
+ * @property int|null $user_id
+ * @property array<string, mixed>|null $config
+ * @property-read User|null $user
  * @property-read Collection<int, NotificationSubscription> $subscriptions
  */
 class NotificationChannel extends Model
 {
     use BelongsToTeam, HasPublicUlid;
 
-    protected $fillable = ['team_id', 'type', 'user_id'];
+    protected $fillable = ['team_id', 'type', 'user_id', 'config'];
+
+    protected $hidden = ['config'];
+
+    protected function casts(): array
+    {
+        return ['config' => 'encrypted:array'];
+    }
 
     /**
      * @return BelongsTo<User, $this>

@@ -1,5 +1,13 @@
 export type DatabaseEngine = 'mysql' | 'postgresql';
 
+export type ConnectedAppBadge = {
+    ulid: string;
+    name: string;
+    typeLabel: string;
+    url?: string | null;
+    domain?: string | null;
+};
+
 export type DatabaseRow = {
     ulid: string;
     name: string;
@@ -8,11 +16,15 @@ export type DatabaseRow = {
     host: string;
     port: number;
     users: string[];
+    connectedApps?: ConnectedAppBadge[];
 };
 
 export type TeamDatabaseRow = DatabaseRow & {
     serverUlid: string;
     serverName: string;
+    serverIpv4?: string | null;
+    serverSshPort?: number;
+    canManage?: boolean;
 };
 
 export type DatabaseUserRow = {

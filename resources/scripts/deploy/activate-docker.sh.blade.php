@@ -16,6 +16,6 @@ if [ -n "$compose" ]; then
 else
     docker build -t "upentra/$name:latest" .
     docker rm -f "$name" >/dev/null 2>&1 || true
-    docker run -d --name "$name" --restart unless-stopped --env-file @sh($appPath.'/shared/.env.docker') \
+    docker run -d --name "$name" --restart unless-stopped --add-host=host.docker.internal:host-gateway --env-file @sh($appPath.'/shared/.env.docker') \
         -e PORT=3000 -p "127.0.0.1:$port:3000" "upentra/$name:latest"
 fi

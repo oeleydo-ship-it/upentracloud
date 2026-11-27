@@ -39,14 +39,23 @@ export type LatestDeployment = DeploymentSummary & {
     stages: DeploymentStageRow[];
 };
 
+export type AppTemplateInfo = {
+    name: string;
+    slug: string;
+    version: string;
+};
+
 export type AppSummary = {
     ulid: string;
     name: string;
     slug: string;
+    source?: 'git' | 'template' | string;
     type: string;
     typeLabel: string;
     repository: string | null;
     branch: string;
+    template?: AppTemplateInfo | null;
+    maintenanceMode?: boolean;
     server: { ulid: string; name: string };
     latestStatus: DeploymentState | null;
     url: string | null;
@@ -56,12 +65,54 @@ export type AppDetail = AppSummary & {
     detectedType: string | null;
     repositoryUrl: string | null;
     repositoryProvider: 'github' | 'git' | 'template';
-    template: { name: string; slug: string; version: string } | null;
+    template: AppTemplateInfo | null;
     autoDeploy: boolean;
+    webDirectory: string | null;
     healthCheckPath: string;
+    deployScript: string | null;
+    clientMaxBodySize: string;
+    proxyReadTimeout: number;
+    forceHttps: boolean;
+    securityHeaders: boolean;
+    maintenanceMode: boolean;
+    basicAuthEnabled: boolean;
+    basicAuthUser: string | null;
+    hasBasicAuthPassword: boolean;
+    appPath: string;
+    composeProject: string | null;
+    database?: {
+        connection: string | null;
+        host: string | null;
+        port: string | null;
+        database: string | null;
+        username: string | null;
+        password: string | null;
+    } | null;
     deployKey: string;
     webhookUrl: string;
     serverIp: string | null;
+    laravelServices?: {
+        queue: boolean;
+        horizon: boolean;
+        reverb: boolean;
+        reverbPort: number | null;
+    };
+    laravelPlugins?: string[];
+    laravelPluginCatalog?: {
+        package: string;
+        name: string;
+        description: string;
+        installed: boolean;
+    }[];
+};
+
+export type AppContainerRow = {
+    id: string;
+    name: string;
+    image: string;
+    status: string;
+    state: string;
+    ports: string;
 };
 
 export type AppDomain = {

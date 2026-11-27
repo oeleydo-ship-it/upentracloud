@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domains\Applications\Presenters;
 
+use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Models\EnvironmentVariable;
+use App\Domains\Applications\Services\LaravelAppSetup;
+use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Models\DeploymentStage;
@@ -24,15 +27,23 @@ final class ApplicationPresenter
     public function summary(Application $app): array
     {
         $latest = $app->deployments()->latest('id')->first(['status']);
+        $template = $app->isTemplate() && $app->templateInstall !== null ? [
+            'name' => $app->templateInstall->template->name,
+            'slug' => $app->templateInstall->template->slug,
+            'version' => $app->templateInstall->template_version,
+        ] : null;
 
         return [
             'ulid' => $app->ulid,
             'name' => $app->name,
             'slug' => $app->slug,
+            'source' => $app->source,
             'type' => $app->type->value,
             'typeLabel' => ($app->detected_type ?? $app->type)->label(),
             'repository' => $app->repository_full_name ?? $app->repository_url,
             'branch' => $app->branch,
+            'template' => $template,
+            'maintenanceMode' => $app->maintenance_mode,
             'server' => ['ulid' => $app->server->ulid, 'name' => $app->server->name],
             'latestStatus' => $latest?->status->value,
             'url' => $this->url($app),
@@ -42,23 +53,78 @@ final class ApplicationPresenter
     /**
      * @return array<string, mixed>
      */
-    public function detail(Application $app): array
+    public function detail(Application $app, bool $withSecrets = false): array
     {
+        $effective = $app->effectiveType() ?? $app->type;
+        $usesDocker = $app->isTemplate() || $effective === AppType::Docker;
+
         return [
             ...$this->summary($app),
             'detectedType' => $app->detected_type?->value,
             'repositoryUrl' => $app->repository_url,
             'repositoryProvider' => $app->repository_provider,
             'autoDeploy' => $app->auto_deploy,
+            'webDirectory' => $app->web_directory,
             'healthCheckPath' => $app->health_check_path,
+            'deployScript' => $app->deploy_script,
+            'clientMaxBodySize' => $app->client_max_body_size ?: '64m',
+            'proxyReadTimeout' => $app->proxy_read_timeout > 0 ? $app->proxy_read_timeout : 300,
+            'forceHttps' => $app->force_https,
+            'securityHeaders' => $app->security_headers,
+            'maintenanceMode' => $app->maintenance_mode,
+            'basicAuthEnabled' => $app->basic_auth_enabled,
+            'basicAuthUser' => $app->basic_auth_user,
+            'hasBasicAuthPassword' => $app->basic_auth_password_hash !== null && $app->basic_auth_password_hash !== '',
+            'appPath' => $app->path(),
+            'composeProject' => $usesDocker ? $app->composeProject($app->active_color) : null,
+            'database' => $this->databaseSummary($app, $withSecrets),
             'deployKey' => $app->deploy_key_public,
             'webhookUrl' => url("/webhooks/github/{$app->ulid}"),
             'serverIp' => $app->server->ipv4,
-            'template' => $app->isTemplate() && $app->templateInstall !== null ? [
-                'name' => $app->templateInstall->template->name,
-                'slug' => $app->templateInstall->template->slug,
-                'version' => $app->templateInstall->template_version,
-            ] : null,
+            'laravelServices' => [
+                'queue' => (bool) ($app->laravel_services['queue'] ?? false),
+                'horizon' => (bool) ($app->laravel_services['horizon'] ?? false),
+                'reverb' => (bool) ($app->laravel_services['reverb'] ?? false),
+                'reverbPort' => $app->laravel_services['reverb_port'] ?? null,
+            ],
+            'laravelPlugins' => $app->laravel_plugins ?? [],
+            'laravelPluginCatalog' => app(LaravelAppSetup::class)->catalogFor($app),
+        ];
+    }
+
+    /**
+     * Returns resolved database connection details for both Marketplace templates and Git apps.
+     * Passwords are included only when `$withSecrets` is true.
+     *
+     * @return array{connection: string|null, host: string|null, port: string|null, database: string|null, username: string|null, password: string|null}|null
+     */
+    private function databaseSummary(Application $app, bool $withSecrets): ?array
+    {
+        /** @var array<string, string> $vars */
+        $vars = $app->production()->variables()->pluck('value', 'key')->all();
+
+        $detected = $app->isTemplate() && $app->templateInstall !== null
+            ? app(AppDatabaseProvisioner::class)->detectFromCompose($app->templateInstall->compose, $vars)
+            : null;
+
+        $connection = $vars['DB_CONNECTION'] ?? ($detected['connection'] ?? null);
+        $host = $vars['DB_HOST'] ?? ($detected['host'] ?? null);
+        $port = $vars['DB_PORT'] ?? (isset($detected['port']) ? (string) $detected['port'] : null);
+        $database = $vars['DB_DATABASE'] ?? ($detected['database'] ?? null);
+        $username = $vars['DB_USERNAME'] ?? ($detected['username'] ?? null);
+        $password = $withSecrets ? ($vars['DB_PASSWORD'] ?? ($detected['password'] ?? null)) : null;
+
+        if ($database === null && $username === null && $password === null && ! isset($vars['DATABASE_URL'])) {
+            return null;
+        }
+
+        return [
+            'connection' => $connection,
+            'host' => $host,
+            'port' => $port,
+            'database' => $database,
+            'username' => $username,
+            'password' => $password,
         ];
     }
 

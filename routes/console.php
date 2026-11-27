@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Backups\Jobs\RunScheduledBackups;
 use App\Domains\Billing\Jobs\AccrueManagedUsage;
 use App\Domains\Billing\Jobs\EnforceDunning;
 use App\Domains\Billing\Jobs\RecordBandwidth;
@@ -75,6 +76,12 @@ Schedule::call(fn () => (new RecordBandwidth)->handle())
 Schedule::command('certificates:check')
     ->dailyAt('05:00')
     ->name('Record certificate expiry dates')
+    ->onOneServer();
+
+Schedule::call(fn () => (new RunScheduledBackups)->handle())
+    ->hourly()
+    ->name('Run scheduled backups')
+    ->withoutOverlapping()
     ->onOneServer();
 
 Schedule::call(fn () => SchedulerCheck::beat())

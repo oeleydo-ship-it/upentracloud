@@ -23,6 +23,7 @@ Route::put('settings', [PlatformSettingsController::class, 'update'])->name('set
 
 Route::get('providers', [PlatformProviderController::class, 'index'])->name('providers.index');
 Route::post('providers', [PlatformProviderController::class, 'store'])->name('providers.store');
+Route::put('providers/defaults', [PlatformProviderController::class, 'updateDefaults'])->name('providers.defaults');
 Route::delete('providers/{account}', [PlatformProviderController::class, 'destroy'])->name('providers.destroy');
 Route::post('providers/sync', [PlatformProviderController::class, 'sync'])->name('providers.sync');
 

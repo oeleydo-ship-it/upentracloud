@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Marketplace\Actions\InstallTemplate;
 use App\Domains\Marketplace\Models\Template;
 use App\Domains\Marketplace\Services\ServerMemory;
@@ -31,9 +32,11 @@ class MarketplaceController extends Controller
         ]);
     }
 
-    public function show(string $slug, ServerMemory $memory): Response
+    public function show(string $slug, ServerMemory $memory, PlanLimitGuard $limits): Response
     {
         $template = $this->active($slug);
+        /** @var Team $team */
+        $team = app(CurrentTeam::class)->get();
 
         return Inertia::render('marketplace/show', [
             'template' => [
@@ -52,6 +55,7 @@ class MarketplaceController extends Controller
                     'enoughMemory' => $memory->enough($s, $template->min_ram_mb),
                 ])->values()->all(),
             'can' => ['install' => Gate::allows('create', Application::class)],
+            'quota' => $limits->quota($team, 'apps'),
         ]);
     }
 

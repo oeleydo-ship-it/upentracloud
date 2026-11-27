@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Deployments\Pipeline\Stages;
 
 use App\Domains\Applications\Enums\AppType;
+use App\Domains\Applications\Services\LaravelAppSetup;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
@@ -27,6 +28,7 @@ final class InstallStage implements PipelineStage
         $data = ['appPath' => $context->app->path(), 'release' => $context->releasePath, 'packageManager' => $context->packageManager];
 
         if ($context->type === AppType::Laravel) {
+            $data['laravelPackages'] = app(LaravelAppSetup::class)->packagesForDeploy($context->app);
             $context->run('deploy.install-laravel', $data, failure: 'composer install failed. See the Installing output.');
 
             return;

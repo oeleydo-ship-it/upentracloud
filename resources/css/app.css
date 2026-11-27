@@ -81,11 +81,11 @@
     --color-caution: var(--caution);
     --color-halt: var(--halt);
 
-    --text-xs: 0.8125rem; /* 13px: meta, logs */
-    --text-sm: 0.875rem; /* 14px: body, tables */
-    --text-base: 1rem; /* 16px */
-    --text-xl: 1.25rem; /* 20px: section titles */
-    --text-3xl: 1.75rem; /* 28px: page titles */
+    --text-xs: 0.875rem; /* 14px: meta, logs */
+    --text-sm: 0.9375rem; /* 15px: body, tables */
+    --text-base: 1.0625rem; /* 17px */
+    --text-xl: 1.375rem; /* 22px: section titles */
+    --text-3xl: 1.875rem; /* 30px: page titles */
 
     --animate-track-pulse: track-pulse 1.4s ease-in-out infinite;
 
@@ -103,47 +103,47 @@
 }
 
 :root {
-    --signal: #2b59c3;
-    --live: #1e8a5a;
+    --signal: #0069ff;
+    --live: #15803d;
     --caution: #b7791f;
     --halt: #c23a2b;
 
-    --background: #eef1f3;
-    --foreground: #1c232b;
+    --background: #f8f9fc;
+    --foreground: #0b1b3d;
     --card: #ffffff;
-    --card-foreground: #1c232b;
+    --card-foreground: #0b1b3d;
     --popover: #ffffff;
-    --popover-foreground: #1c232b;
-    --primary: #2b59c3;
+    --popover-foreground: #0b1b3d;
+    --primary: #0069ff;
     --primary-foreground: #ffffff;
-    --secondary: #e3e8ec;
-    --secondary-foreground: #1c232b;
-    --muted: #e6eaed;
-    --muted-foreground: #56616d;
-    --accent: #e3e8ec;
-    --accent-foreground: #1c232b;
+    --secondary: #eef2f8;
+    --secondary-foreground: #0b1b3d;
+    --muted: #eef2f8;
+    --muted-foreground: #5b6987;
+    --accent: #eef2f8;
+    --accent-foreground: #0b1b3d;
     --destructive: #c23a2b;
     --destructive-foreground: #c23a2b;
-    --border: #d6dce1;
-    --input: #c4ccd3;
-    --ring: #2b59c3;
-    --chart-1: #2b59c3;
-    --chart-2: #1e8a5a;
+    --border: #e3e8ee;
+    --input: #d6dce6;
+    --ring: #0069ff;
+    --chart-1: #0069ff;
+    --chart-2: #15803d;
     --chart-3: #b7791f;
-    --chart-4: #6b7a89;
+    --chart-4: #5b6987;
     --chart-5: #c23a2b;
 
     /* 6px controls, 10px panels. Tables use no radius. */
     --radius: 10px;
 
-    --sidebar: #1c232b;
-    --sidebar-foreground: #d9dfe4;
-    --sidebar-primary: #2b59c3;
+    --sidebar: #081b4b;
+    --sidebar-foreground: #d6e0f5;
+    --sidebar-primary: #0069ff;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #2a333d;
+    --sidebar-accent: #132b6b;
     --sidebar-accent-foreground: #ffffff;
-    --sidebar-border: #2a333d;
-    --sidebar-ring: #6f93e6;
+    --sidebar-border: #142c6e;
+    --sidebar-ring: #60a5fa;
 }
 
 .dark {

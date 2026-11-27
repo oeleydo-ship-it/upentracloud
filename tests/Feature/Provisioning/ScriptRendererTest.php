@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domains\Provisioning\ScriptRenderer;
+use App\Domains\Shared\Support\Shell;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Process;
 
@@ -69,8 +70,8 @@ it('installs the whole provisioning stack with step markers', function () {
 it('only ever places user input inside single quotes', function () {
     $script = render('provision', provisionData(['serverName' => HOSTILE, 'publicKey' => HOSTILE]));
 
-    expect($script)->toContain(escapeshellarg(HOSTILE))
-        ->and(substr_count($script, 'rm -rf /'))->toBe(substr_count($script, escapeshellarg(HOSTILE)));
+    expect($script)->toContain(Shell::quote(HOSTILE))
+        ->and(substr_count($script, 'rm -rf /'))->toBe(substr_count($script, Shell::quote(HOSTILE)));
     assertBashSyntax($script);
 });
 
@@ -111,7 +112,8 @@ it('hardens SSH in a drop-in that wins over images that allow passwords, and ver
 
     expect($script)->toContain('/etc/ssh/sshd_config.d/00-upentra.conf')
         ->not->toContain('99-upentra.conf')
-        ->toContain("sshd -T | grep -qi '^passwordauthentication no'");
+        ->toContain('SSHD_EFFECTIVE=$(sshd -T)')
+        ->toContain("grep -qi '^passwordauthentication no'");
 });
 
 it('calls home over IPv4 so the ready check matches the address the user entered', function () {

@@ -35,8 +35,19 @@ final class RemoveDomain
         }
 
         $app = $domain->application;
+        $wasPrimary = $domain->is_primary;
         $domain->delete();
         $this->audit->record('domain.removed', $app, ['hostname' => $domain->hostname]);
+
+        if ($wasPrimary && ! $appDeleted) {
+            Domain::withoutTeamScope()
+                ->where('application_id', $app->id)
+                ->orderByRaw("CASE WHEN kind = 'platform' THEN 0 ELSE 1 END")
+                ->orderBy('id')
+                ->first()
+                ?->forceFill(['is_primary' => true])
+                ->save();
+        }
 
         try {
             if ($domain->kind === 'platform') {

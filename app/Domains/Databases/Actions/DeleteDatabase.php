@@ -9,6 +9,7 @@ use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Databases\Models\DatabaseUser;
 use App\Domains\Databases\Services\DatabaseScript;
 use App\Domains\Databases\Services\DatabaseSql;
+use App\Domains\Servers\Enums\ServerStatus;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
@@ -27,7 +28,10 @@ final class DeleteDatabase
         }
 
         $name = $db->name;
-        if (! $this->script->run($db->server, $db->engine, "Delete database {$name}", DatabaseSql::dropDatabase($db->engine, $name, self::usernames($db)), $by)) {
+        $server = $db->server;
+        $serverGone = $server->trashed() || $server->status === ServerStatus::Deleted;
+
+        if (! $serverGone && ! $this->script->run($server, $db->engine, "Delete database {$name}", DatabaseSql::dropDatabase($db->engine, $name, self::usernames($db)), $by)) {
             throw ValidationException::withMessages(['confirm' => "Couldn't delete {$name} on the server. See the activity log for details."]);
         }
 

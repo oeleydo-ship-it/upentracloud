@@ -88,3 +88,14 @@ it('writes the new value through to the cache so a racing reader cannot re-cache
 
     expect(Cache::get(PlatformSettings::cacheKey(PlatformSettingKey::ByoServersEnabled)))->toBe(['value' => false]);
 });
+
+it('exposes managed server readiness on the admin settings page', function () {
+    $admin = User::factory()->withPersonalTeam()->superAdmin()->create();
+
+    $this->actingAs($admin)->get('/admin/settings')->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('admin/settings')
+        ->has('managedReadiness', fn (AssertableInertia $readiness) => $readiness
+            ->where('providerAccounts', 0)
+            ->where('hasGlobalMarkup', false)
+            ->where('catalogSizes', 0)));
+});

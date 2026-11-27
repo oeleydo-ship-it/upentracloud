@@ -3,6 +3,7 @@ set -euo pipefail
 site=@sh('/etc/nginx/sites-available/upentra-'.$slug.'.conf')
 enabled=@sh('/etc/nginx/sites-enabled/upentra-'.$slug.'.conf')
 upstream=@sh('/etc/nginx/upentra/'.$slug.'.upstream')
+htpasswd_file=@sh('/etc/nginx/upentra/'.$slug.'.htpasswd')
 install -d -m 755 /etc/nginx/upentra /var/www/letsencrypt
 if [ ! -f /etc/nginx/conf.d/upentra-upgrade.conf ]; then
     printf 'map $http_upgrade $connection_upgrade {\n    default upgrade;\n    %s close;\n}\n' "''" > /etc/nginx/conf.d/upentra-upgrade.conf
@@ -11,6 +12,14 @@ fi
 if [ ! -s "$upstream" ]; then
     printf 'server 127.0.0.1:%s;\n' @sh((string) $upstreamPort) > "$upstream"
 fi
+@endif
+@if (($htpasswd ?? null) !== null)
+ht_tmp=$(mktemp)
+printf '%s' @sh($htpasswd) | base64 -d > "$ht_tmp"
+install -m 640 -o root -g www-data "$ht_tmp" "$htpasswd_file"
+rm -f "$ht_tmp"
+@else
+rm -f "$htpasswd_file"
 @endif
 @if (($originCertificate ?? null) !== null && ($originKey ?? null) !== null)
 # Cloudflare origin certificate for free addresses (trusted by Cloudflare only). Not printed.

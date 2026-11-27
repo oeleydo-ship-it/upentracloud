@@ -6,11 +6,13 @@ namespace App\Domains\Servers\Presenters;
 
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
+use App\Domains\Databases\Enums\DatabaseEngine;
 use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Databases\Models\DatabaseUser;
 use App\Domains\Scheduling\Models\CronJob;
 use App\Domains\Scheduling\Models\Worker;
 use App\Domains\Servers\Models\Server;
+use Illuminate\Support\Collection;
 
 /**
  * Props for the server page's Databases, Cron and Workers tabs. Database passwords are
@@ -21,12 +23,25 @@ final class OperatePresenter
     /** @return list<array<string, mixed>> */
     public function databases(Server $server): array
     {
-        return array_values(DatabaseInstance::query()->where('server_id', $server->id)->with('users')->orderBy('engine')->orderBy('name')->get()
-            ->map(fn (DatabaseInstance $db) => self::database($db))->all());
+        $databases = DatabaseInstance::query()
+            ->where('server_id', $server->id)
+            ->with('users')
+            ->orderBy('engine')
+            ->orderBy('name')
+            ->get();
+
+        $connected = self::connectedAppsByDatabase($databases);
+
+        return array_values($databases
+            ->map(fn (DatabaseInstance $db) => self::database($db, $connected[$db->id] ?? []))
+            ->all());
     }
 
-    /** @return array<string, mixed> */
-    public static function database(DatabaseInstance $db): array
+    /**
+     * @param  list<array{ulid: string, name: string, typeLabel: string}>  $connectedApps
+     * @return array<string, mixed>
+     */
+    public static function database(DatabaseInstance $db, array $connectedApps = []): array
     {
         return [
             'ulid' => $db->ulid,
@@ -36,7 +51,102 @@ final class OperatePresenter
             'host' => '127.0.0.1',
             'port' => $db->engine->port(),
             'users' => array_values($db->users->sortBy('username')->map(fn (DatabaseUser $u) => $u->username)->all()),
+            'connectedApps' => $connectedApps,
         ];
+    }
+
+    /**
+     * Matches apps on the same server whose production DB_DATABASE or DATABASE_URL points to each database.
+     *
+     * @param  Collection<int, DatabaseInstance>  $databases
+     * @return array<int, list<array{ulid: string, name: string, typeLabel: string, url: string|null, domain: string|null}>>
+     */
+    public static function connectedAppsByDatabase(Collection $databases): array
+    {
+        $serverIds = $databases->pluck('server_id')->unique()->values()->all();
+        if ($serverIds === []) {
+            return [];
+        }
+
+        $appsByServer = Application::query()
+            ->whereIn('server_id', $serverIds)
+            ->with([
+                'domains',
+                'environments' => fn ($q) => $q
+                    ->where('name', 'production')
+                    ->with(['variables' => fn ($vq) => $vq->whereIn('key', ['DB_DATABASE', 'DATABASE_URL', 'DB_CONNECTION'])]),
+            ])
+            ->orderBy('name')
+            ->get()
+            ->groupBy('server_id');
+
+        $result = [];
+
+        foreach ($databases as $db) {
+            $serverApps = $appsByServer->get($db->server_id) ?? collect();
+            $matched = [];
+
+            foreach ($serverApps as $app) {
+                $prod = $app->environments->first();
+                if (! $prod) {
+                    continue;
+                }
+
+                $vars = $prod->variables->mapWithKeys(fn ($v) => [$v->key => (string) $v->value])->all();
+                if (self::appMatchesDatabase($vars, $db)) {
+                    $primaryDomain = $app->domains->sortByDesc('is_primary')->first();
+                    $matched[] = [
+                        'ulid' => $app->ulid,
+                        'name' => $app->name,
+                        'typeLabel' => ($app->detected_type ?? $app->type)->label(),
+                        'url' => $primaryDomain?->url(),
+                        'domain' => $primaryDomain?->hostname,
+                    ];
+                }
+            }
+
+            $result[$db->id] = $matched;
+        }
+
+        return $result;
+    }
+
+    /** @param array<string, string> $vars */
+    private static function appMatchesDatabase(array $vars, DatabaseInstance $db): bool
+    {
+        $dbName = trim($vars['DB_DATABASE'] ?? '');
+        if ($dbName !== '' && $dbName === $db->name) {
+            $conn = strtolower(trim($vars['DB_CONNECTION'] ?? ''));
+            if ($conn === '' || self::schemeMatchesEngine($conn, $db->engine)) {
+                return true;
+            }
+        }
+
+        $url = trim($vars['DATABASE_URL'] ?? '');
+        if ($url !== '') {
+            $parsed = parse_url($url);
+            $scheme = is_array($parsed) ? strtolower((string) ($parsed['scheme'] ?? '')) : '';
+            $pathDb = is_array($parsed) ? ltrim((string) ($parsed['path'] ?? ''), '/') : '';
+
+            if ($pathDb === '' && preg_match('/^([a-z0-9+.-]+):\/\/[^\/]+\/([^?]+)/i', $url, $m) === 1) {
+                $scheme = strtolower($m[1]);
+                $pathDb = $m[2];
+            }
+
+            if ($pathDb === $db->name && ($scheme === '' || self::schemeMatchesEngine($scheme, $db->engine))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function schemeMatchesEngine(string $scheme, DatabaseEngine $engine): bool
+    {
+        return match ($engine) {
+            DatabaseEngine::MySql => in_array($scheme, ['mysql', 'mysql2', 'mariadb'], true),
+            DatabaseEngine::PostgreSql => in_array($scheme, ['pgsql', 'postgres', 'postgresql'], true),
+        };
     }
 
     /** @return list<array<string, mixed>> */

@@ -7,7 +7,9 @@ namespace App\Http\Controllers\Admin;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Billing\Models\MarkupRule;
 use App\Domains\Billing\Services\ServerPricing;
+use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
+use App\Domains\Providers\Models\ProviderAccount;
 use App\Domains\Providers\Models\ProviderSize;
 use App\Http\Controllers\Controller;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -21,10 +23,15 @@ use Inertia\Response;
 /** Markup on managed servers, with a preview of provider cost → customer price per size. */
 class MarkupRuleController extends Controller
 {
-    public function index(ServerPricing $pricing): Response
+    public function index(ServerPricing $pricing, PlatformSettings $settings): Response
     {
-        $rules = MarkupRule::query()->orderByRaw("field(scope, 'global', 'provider', 'provider_size')")->orderBy('provider_type')->orderBy('size_slug')->get();
+        $rules = MarkupRule::query()
+            ->orderByRaw("case scope when 'global' then 1 when 'provider' then 2 else 3 end")
+            ->orderBy('provider_type')
+            ->orderBy('size_slug')
+            ->get();
         $sizes = ProviderSize::query()->where('available', true)->orderBy('provider_type')->orderBy('price_monthly')->get();
+        $lastSync = ProviderSize::query()->max('updated_at');
 
         return Inertia::render('admin/markup', [
             'rules' => $rules->map(fn (MarkupRule $r) => [
@@ -35,18 +42,29 @@ class MarkupRuleController extends Controller
                 try {
                     $quote = $pricing->quote($size);
                     $rule = self::label($pricing->rule($size));
+                    $margin = ServerPricing::margin($size->price_monthly, $quote['monthly']);
                 } catch (ValidationException) {
                     $quote = null;
                     $rule = null;
+                    $margin = null;
                 }
 
                 return [
-                    'provider' => $size->provider_type->label(), 'size' => $size->name, 'cost' => $size->price_monthly,
-                    'rule' => $rule, 'price' => $quote['monthly'] ?? null, 'hourly' => $quote['hourly'] ?? null,
+                    'provider' => $size->provider_type->label(),
+                    'size' => $size->name,
+                    'cost' => $size->price_monthly,
+                    'rule' => $rule,
+                    'price' => $quote['monthly'] ?? null,
+                    'hourly' => $quote['hourly'] ?? null,
+                    'margin' => $margin['amount'] ?? null,
+                    'marginPercent' => $margin['percent'] ?? null,
                 ];
             })->values()->all(),
             'providers' => array_map(fn (ProviderType $t) => ['value' => $t->value, 'label' => $t->label()], ProviderType::cases()),
             'sizes' => $sizes->map(fn (ProviderSize $s) => ['providerType' => $s->provider_type->value, 'slug' => $s->slug, 'name' => $s->name])->values()->all(),
+            'managedEnabled' => $settings->serverModes()['managed'],
+            'platformProvidersCount' => ProviderAccount::query()->whereNull('team_id')->count(),
+            'lastCatalogSync' => $lastSync !== null ? (string) $lastSync : null,
         ]);
     }
 

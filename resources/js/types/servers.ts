@@ -19,12 +19,21 @@ export type ServerSummary = {
     name: string;
     status: ServerStatus;
     statusLabel: string;
+    statusStepText?: string | null;
     mode: 'managed' | 'own_provider' | 'byo';
     modeLabel: string;
     provider: string | null;
     region: string | null;
     size: string | null;
+    tags?: string[];
     ipv4: string | null;
+    monthlyCost?: string | null;
+    appsCount?: number;
+    databasesCount?: number;
+    provisionedAt?: string | null;
+    lastBackupAt?: string | null;
+    hasBackupSchedule?: boolean;
+    latestMetric?: ServerMetric | null;
     createdAt: string | null;
 };
 
@@ -35,6 +44,7 @@ export type ServerDetail = ServerSummary & {
     failureReason: string | null;
     provisionedAt: string | null;
     lastSeenAt: string | null;
+    hourlyCost?: string | null;
     monthlyCost: string | null;
     publicKey: string | null;
     serviceStatus: Record<string, ServiceState> | null;
@@ -55,6 +65,50 @@ export type ServerTask = {
     output: string;
     startedAt: string | null;
     finishedAt: string | null;
+};
+
+export type ServerTelemetry = {
+    cpuPct: number;
+    ramPct: number;
+    diskPct: number;
+    uptimeLabel: string;
+    lastBackupLabel?: string;
+    stepMessage?: string;
+};
+
+export type ServerItemStatus = 'Active' | 'Deleting' | 'Provisioning' | 'Off';
+
+export type ServerItem = {
+    id: string;
+    name: string;
+    status: ServerItemStatus;
+    provider: string;
+    region: string;
+    planSlug: string;
+    monthlyCostUsd: number;
+    ipv4: string;
+    privateIp?: string;
+    appCount: number;
+    tags: string[];
+    isFavorite?: boolean;
+    telemetry: ServerTelemetry;
+};
+
+export type ServerActionCallbacks = {
+    onOpenConsole: (server: ServerItem) => void;
+    onRestart: (server: ServerItem) => void;
+    onTogglePower: (server: ServerItem) => void;
+    onTakeSnapshot: (server: ServerItem) => void;
+    onManageBackups: (server: ServerItem) => void;
+    onResizePlan: (server: ServerItem) => void;
+    onUpdateTags: (server: ServerItem, tags: string[]) => void;
+    onMoveProject: (server: ServerItem, projectUlid: string) => void;
+    onForcePowerOff: (server: ServerItem) => void;
+    onDeleteServer: (server: ServerItem) => void;
+    onBulkAction: (
+        action: 'restart' | 'power-off' | 'tag' | 'delete',
+        serverIds: string[],
+    ) => void;
 };
 
 export type ServerMetric = {

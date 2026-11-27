@@ -7,6 +7,7 @@ namespace App\Domains\Marketplace\Actions;
 use App\Domains\Applications\Actions\CreateApplication;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Marketplace\Models\Template;
 use App\Domains\Marketplace\Models\TemplateInstall;
@@ -32,6 +33,7 @@ final class InstallTemplate
         private readonly ServerMemory $memory,
         private readonly QueueDeployment $queue,
         private readonly AuditLogger $audit,
+        private readonly AppDatabaseProvisioner $dbProvisioner,
     ) {}
 
     /**
@@ -71,6 +73,8 @@ final class InstallTemplate
             foreach ($values as $key => $value) {
                 $app->production()->variables()->create(['key' => $key, 'value' => $value]);
             }
+
+            $this->dbProvisioner->syncTemplateDatabaseEnv($app, $template, $values);
 
             TemplateInstall::query()->forceCreate([
                 'team_id' => $team->id,

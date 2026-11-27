@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domains\Platform\Directory;
 
-use App\Domains\Billing\Services\TeamPlan;
+use App\Domains\Billing\Models\Plan;
 use App\Domains\Teams\Models\Team;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Laravel\Cashier\Subscription;
 
 /**
@@ -22,7 +23,7 @@ final class SubscriptionDirectory
     public function list(?string $q, ?string $state): array
     {
         $query = Team::query()
-            ->with(['owner', 'subscriptions' => fn ($s) => $s->where('type', 'default')->latest('created_at')->latest('id')])
+            ->with(['owner', 'subscriptions' => fn ($s) => $s->where('type', 'default')->with('items')->latest('created_at')->latest('id')])
             ->latest('updated_at')->latest('id');
 
         match ($state) {
@@ -37,13 +38,30 @@ final class SubscriptionDirectory
             $query->where('name', 'like', Page::like($q));
         }
 
-        return Page::paginate($query, function (Team $team): array {
+        $plansBySort = Plan::query()->orderByDesc('sort')->get();
+        $planIdByHistoricPrice = DB::table('plan_prices')->pluck('plan_id', 'stripe_price_id');
+        $freePlanName = Plan::free()->name;
+
+        return Page::paginate($query, function (Team $team) use ($plansBySort, $planIdByHistoricPrice, $freePlanName): array {
             $subscription = $team->subscriptions->first();
+            $planName = $freePlanName;
+
+            if ($subscription instanceof Subscription && $subscription->valid()) {
+                $prices = $subscription->items->pluck('stripe_price')->all();
+                $matched = $plansBySort->first(fn (Plan $p) => in_array($p->stripe_price_id, $prices, true));
+
+                if ($matched === null) {
+                    $historicPlanIds = collect($prices)->map(fn ($p) => $planIdByHistoricPrice[$p] ?? null)->filter()->all();
+                    $matched = $plansBySort->first(fn (Plan $p) => in_array($p->id, $historicPlanIds, true));
+                }
+
+                $planName = $matched->name ?? $freePlanName;
+            }
 
             return [
                 'team' => ['ulid' => $team->ulid, 'name' => $team->name],
                 'owner' => $team->owner->email,
-                'plan' => TeamPlan::for($team)->name,
+                'plan' => $planName,
                 'status' => $subscription instanceof Subscription ? $subscription->stripe_status : null,
                 'endsAt' => $subscription instanceof Subscription ? $subscription->ends_at?->toIso8601String() : null,
                 'dunning' => $team->dunning_step === null ? null : [

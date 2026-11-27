@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Servers\Models;
 
+use App\Domains\Applications\Models\Application;
+use App\Domains\Backups\Models\BackupSchedule;
 use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Databases\Models\DatabaseUser;
 use App\Domains\Providers\Enums\ProviderType;
@@ -72,7 +74,7 @@ class Server extends Model
 
     protected $fillable = [
         'team_id', 'provider_account_id', 'mode', 'provider_type', 'provider_server_id', 'name',
-        'region', 'size', 'status', 'ipv4', 'ipv6', 'ssh_port', 'hourly_cost', 'monthly_cost', 'hourly_price', 'monthly_cap',
+        'region', 'size', 'tags', 'status', 'ipv4', 'ipv6', 'ssh_port', 'hourly_cost', 'monthly_cost', 'hourly_price', 'monthly_cap',
     ];
 
     protected $hidden = ['agent_token_hash', 'byo_token_hash', 'host_key_fingerprint'];
@@ -92,6 +94,7 @@ class Server extends Model
             'unreachable_since' => 'datetime',
             'postgres_installed_at' => 'datetime',
             'service_status' => 'array',
+            'tags' => 'array',
             'crontab_out_of_sync_at' => 'datetime',
             'workers_out_of_sync_at' => 'datetime',
             'hourly_cost' => 'decimal:5',
@@ -202,6 +205,38 @@ class Server extends Model
     public function workers(): HasMany
     {
         return $this->hasMany(Worker::class);
+    }
+
+    /**
+     * @return HasMany<ServerSnapshot, $this>
+     */
+    public function snapshots(): HasMany
+    {
+        return $this->hasMany(ServerSnapshot::class);
+    }
+
+    /**
+     * @return HasOne<ServerSnapshot, $this>
+     */
+    public function latestSnapshot(): HasOne
+    {
+        return $this->hasOne(ServerSnapshot::class)->latestOfMany('id');
+    }
+
+    /**
+     * @return HasMany<Application, $this>
+     */
+    public function applications(): HasMany
+    {
+        return $this->hasMany(Application::class);
+    }
+
+    /**
+     * @return HasMany<BackupSchedule, $this>
+     */
+    public function backupSchedules(): HasMany
+    {
+        return $this->hasMany(BackupSchedule::class);
     }
 
     /**

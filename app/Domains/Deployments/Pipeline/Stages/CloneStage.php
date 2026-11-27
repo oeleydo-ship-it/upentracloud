@@ -6,17 +6,27 @@ namespace App\Domains\Deployments\Pipeline\Stages;
 
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Exceptions\DetectionFailed;
+use App\Domains\Applications\Services\EnvRenderer;
+use App\Domains\Applications\Services\LaravelAppSetup;
 use App\Domains\Applications\Services\ProjectDetector;
+use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
+use App\Domains\Ssh\Contracts\SshService;
 use Illuminate\Support\Str;
+use Throwable;
 
-/** Clones the branch (or the requested commit) into a new release, then works out the app type. */
+/** Clones the branch (or the requested commit) into a new release, works out the app type, and auto-provisions a DB when needed. */
 final class CloneStage implements PipelineStage
 {
-    public function __construct(private readonly ProjectDetector $detector) {}
+    public function __construct(
+        private readonly ProjectDetector $detector,
+        private readonly AppDatabaseProvisioner $dbProvisioner,
+        private readonly EnvRenderer $env,
+        private readonly SshService $ssh,
+    ) {}
 
     public function name(): DeploymentStatus
     {
@@ -35,8 +45,7 @@ final class CloneStage implements PipelineStage
         if ($app->isTemplate()) {
             $install = $app->templateInstall ?? throw new DeploymentFailed('This app has lost its marketplace template. Contact support.');
             $context->type = AppType::Docker;
-            $context->output("Using {$install->template->name} {$install->template_version} from the marketplace.
-");
+            $context->output("Using {$install->template->name} {$install->template_version} from the marketplace.\n");
             $context->run('deploy.write-compose', [
                 'release' => $context->releasePath,
                 'appPath' => $app->path(),
@@ -82,6 +91,9 @@ final class CloneStage implements PipelineStage
         $context->package = is_array($package) ? $package : null;
         $context->packageManager = $this->detector->packageManager($files);
 
+        $envExampleB64 = DeploymentContext::marker($detect->output, 'envexample');
+        $envExample = $envExampleB64 !== null ? (string) base64_decode($envExampleB64, true) : '';
+
         if ($app->type === AppType::Auto) {
             try {
                 $context->type = $this->detector->detect($files, $context->package);
@@ -98,5 +110,49 @@ final class CloneStage implements PipelineStage
         if ($context->type === AppType::React && $app->web_directory === null) {
             $app->forceFill(['web_directory' => $this->detector->buildDirectory($context->package ?? [])])->save();
         }
+
+        if (! $context->isRollback()) {
+            $envSynced = false;
+            if ($context->type === AppType::Laravel && app(LaravelAppSetup::class)->ensureLaravelEnvDefaults($app)) {
+                $this->syncUpdatedEnv($context);
+                $envSynced = true;
+                $context->output("Generated APP_KEY and production defaults for Laravel .env.\n");
+            }
+
+            try {
+                $provisioned = $this->dbProvisioner->provisionForGitApp($app, $context->type, $files, $context->package, $envExample);
+                if ($provisioned !== null) {
+                    $this->syncUpdatedEnv($context);
+                    $context->output("Auto-provisioned {$provisioned['engine']} database '{$provisioned['database']}' and user '{$provisioned['username']}', and updated .env.\n");
+                } elseif (! $envSynced && $context->type === AppType::Laravel) {
+                    // Ensure .env on server reflects current Environment tab values.
+                    $this->syncUpdatedEnv($context);
+                }
+            } catch (Throwable $e) {
+                $context->output("Note: automatic database setup skipped ({$e->getMessage()}).\n");
+            }
+        }
+    }
+
+    private function syncUpdatedEnv(DeploymentContext $context): void
+    {
+        $uploads = '/root/.upentra/uploads/'.$context->deployment->ulid;
+        $this->ssh->execute($context->server, 'install -d -m 700 /root/.upentra/uploads');
+
+        $files = array_combine(array_values(EnvRenderer::FORMATS), array_values($this->env->formats($context->app)));
+        $envUploads = [];
+
+        foreach ($files as $name => $contents) {
+            $this->ssh->upload($context->server, $contents, $uploads.$name);
+            $envUploads[$name] = $uploads.$name;
+        }
+
+        $this->ssh->upload($context->server, $context->app->deploy_key_private, "{$uploads}.key");
+
+        $context->run('deploy.prepare', [
+            'appPath' => $context->app->path(),
+            'envUploads' => $envUploads,
+            'keyUpload' => "{$uploads}.key",
+        ], failure: "Couldn't update the app's .env on the server.", asRoot: true, timeout: 120);
     }
 }

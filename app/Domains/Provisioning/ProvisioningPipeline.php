@@ -14,6 +14,7 @@ use App\Domains\Provisioning\Steps\WaitForSsh;
 use App\Domains\Servers\Enums\ServerMode;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
+use App\Domains\Ssh\Services\PhpseclibSshService;
 use Illuminate\Support\Facades\Bus;
 use InvalidArgumentException;
 
@@ -67,6 +68,8 @@ final class ProvisioningPipeline
 
         $server->forceFill(['failed_step' => null, 'failure_reason' => null])->save();
         $server->transitionTo($status, 'Retrying setup');
+
+        PhpseclibSshService::releaseScriptLock($server->id);
 
         $this->dispatch($server, array_slice(self::STEPS, $from));
     }

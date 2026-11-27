@@ -1,4 +1,6 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import {
     AdminFilters,
     AdminTable,
@@ -26,36 +28,173 @@ type ServerRow = {
     ip: string | null;
     status: ServerStatus;
     statusLabel: string;
+    monthlyCost: string | null;
     monthlyPrice: string | null;
+    margin: string | null;
+    marginPercent: string | null;
     createdAt: string | null;
+};
+
+type ManagedOverview = {
+    count: number;
+    totalCost: string;
+    totalPrice: string;
+    totalMargin: string;
+    marginPercent: string;
+    lastCatalogSync: string | null;
+    hasGlobalMarkup: boolean;
+    platformProvidersCount: number;
 };
 
 type Option = { value: string; label: string };
 
 export default function AdminServers({
     servers,
+    managedOverview,
     filters,
     statuses,
     modes,
 }: {
     servers: Paged<ServerRow>;
+    managedOverview?: ManagedOverview;
     filters: { q: string | null; status: string | null; mode: string | null };
     statuses: Option[];
     modes: Option[];
 }) {
+    const [syncing, setSyncing] = useState(false);
+
+    const syncCatalog = () => {
+        setSyncing(true);
+        router.post(
+            '/admin/providers/sync',
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setSyncing(false),
+            },
+        );
+    };
+
     return (
         <>
             <Head title="Servers" />
-            <div className="flex flex-1 flex-col gap-5 p-6 lg:p-8">
-                <div>
-                    <h1 className="text-3xl font-semibold tracking-tight">
-                        Servers
-                    </h1>
-                    <p className="mt-1 text-muted-foreground">
-                        {servers.meta.total.toLocaleString()} servers across
-                        every team.
-                    </p>
+            <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <h1 className="text-3xl font-semibold tracking-tight">
+                            Servers
+                        </h1>
+                        <p className="mt-1 text-muted-foreground">
+                            {servers.meta.total.toLocaleString()} servers across
+                            every team.
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            variant="outline"
+                            disabled={syncing}
+                            onClick={syncCatalog}
+                        >
+                            {syncing
+                                ? 'Syncing…'
+                                : 'Sync catalog & pricing'}
+                        </Button>
+                        <Button variant="ghost" asChild>
+                            <Link href="/admin/markup">Markup rules</Link>
+                        </Button>
+                        <Button variant="ghost" asChild>
+                            <Link href="/admin/providers">Providers</Link>
+                        </Button>
+                    </div>
                 </div>
+
+                {managedOverview ? (
+                    <section
+                        aria-labelledby="managed-overview"
+                        className="flex flex-col gap-3 rounded-lg border bg-card p-5"
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h2
+                                    id="managed-overview"
+                                    className="text-base font-semibold"
+                                >
+                                    Platform-managed servers overview
+                                </h2>
+                                <p className="text-xs text-muted-foreground">
+                                    Monthly base cost, customer markup price,
+                                    and gross margin across active managed
+                                    servers.
+                                </p>
+                            </div>
+                            <Button
+                                size="sm"
+                                variant={
+                                    filters.mode === 'managed'
+                                        ? 'default'
+                                        : 'outline'
+                                }
+                                onClick={() =>
+                                    router.get(
+                                        '/admin/servers',
+                                        {
+                                            ...filters,
+                                            mode:
+                                                filters.mode === 'managed'
+                                                    ? undefined
+                                                    : 'managed',
+                                        },
+                                        {
+                                            preserveState: true,
+                                            preserveScroll: true,
+                                        },
+                                    )
+                                }
+                            >
+                                {filters.mode === 'managed'
+                                    ? 'Showing managed only'
+                                    : 'Filter managed only'}
+                            </Button>
+                        </div>
+                        <dl className="grid gap-4 sm:grid-cols-4">
+                            <div className="rounded-md border bg-background p-3">
+                                <dt className="text-xs text-muted-foreground">
+                                    Managed servers
+                                </dt>
+                                <dd className="mt-1 text-xl font-semibold tabular-nums">
+                                    {managedOverview.count}
+                                </dd>
+                            </div>
+                            <div className="rounded-md border bg-background p-3">
+                                <dt className="text-xs text-muted-foreground">
+                                    Provider base cost
+                                </dt>
+                                <dd className="mt-1 text-xl font-semibold tabular-nums">
+                                    ${managedOverview.totalCost}/mo
+                                </dd>
+                            </div>
+                            <div className="rounded-md border bg-background p-3">
+                                <dt className="text-xs text-muted-foreground">
+                                    Customer markup price
+                                </dt>
+                                <dd className="mt-1 text-xl font-semibold tabular-nums">
+                                    ${managedOverview.totalPrice}/mo
+                                </dd>
+                            </div>
+                            <div className="rounded-md border bg-background p-3">
+                                <dt className="text-xs text-muted-foreground">
+                                    Gross margin
+                                </dt>
+                                <dd className="mt-1 text-xl font-semibold tabular-nums">
+                                    +${managedOverview.totalMargin}/mo
+                                    <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                                        ({managedOverview.marginPercent}%)
+                                    </span>
+                                </dd>
+                            </div>
+                        </dl>
+                    </section>
+                ) : null}
                 <AdminFilters
                     filters={filters}
                     placeholder="Server, IP address or team"
@@ -86,13 +225,15 @@ export default function AdminServers({
                         'Status',
                         'Where',
                         'IP address',
-                        'Price',
+                        'Provider cost',
+                        'Customer price',
+                        'Margin',
                         'Created',
                     ]}
-                    minWidth={960}
+                    minWidth={1080}
                 >
                     {servers.data.length === 0 ? (
-                        <EmptyRow columns={7}>
+                        <EmptyRow columns={9}>
                             No servers match these filters.
                         </EmptyRow>
                     ) : (
@@ -126,9 +267,19 @@ export default function AdminServers({
                                 <Cell className="font-mono text-xs">
                                     {server.ip ?? '—'}
                                 </Cell>
+                                <Cell className="tabular-nums text-muted-foreground">
+                                    {server.monthlyCost
+                                        ? `$${server.monthlyCost}/mo`
+                                        : '—'}
+                                </Cell>
                                 <Cell className="tabular-nums">
                                     {server.monthlyPrice
                                         ? `$${server.monthlyPrice}/mo`
+                                        : '—'}
+                                </Cell>
+                                <Cell className="tabular-nums text-muted-foreground">
+                                    {server.margin !== null
+                                        ? `+$${server.margin}/mo (${server.marginPercent}%)`
                                         : '—'}
                                 </Cell>
                                 <Cell className="text-muted-foreground">

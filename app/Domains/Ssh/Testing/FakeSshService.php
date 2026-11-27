@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Ssh\Testing;
 
 use App\Domains\Servers\Models\Server;
+use App\Domains\Shared\Support\Shell;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Exceptions\SshException;
@@ -130,12 +131,12 @@ final class FakeSshService implements SshService
 
     public function restartService(Server $server, string $service): CommandResult
     {
-        return $this->execute($server, 'systemctl restart '.escapeshellarg($service));
+        return $this->execute($server, 'systemctl restart '.Shell::quote($service));
     }
 
     public function readLog(Server $server, string $path, int $lines = 200): string
     {
-        return $this->execute($server, "tail -n {$lines} ".escapeshellarg($path))->output;
+        return $this->execute($server, "tail -n {$lines} ".Shell::quote($path))->output;
     }
 
     public function assertRan(string $needle): void

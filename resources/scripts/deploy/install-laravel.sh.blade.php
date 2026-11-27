@@ -14,7 +14,16 @@ rm -rf "$release/storage"
 ln -sfn "$app/shared/storage" "$release/storage"
 mkdir -p "$release/bootstrap/cache"
 # Let php-fpm write logs, sessions, cache and compiled views; setgid keeps new files in www-data.
-chgrp -R www-data "$app/shared/storage" "$release/bootstrap/cache"
-chmod -R g+rwX "$app/shared/storage" "$release/bootstrap/cache"
-find "$app/shared/storage" "$release/bootstrap/cache" -type d -exec chmod g+s {} +
+# Files already created by www-data (like storage/logs/laravel.log) can't be chgrp'd by upentra, which is fine.
+chgrp -R www-data "$app/shared/storage" "$release/bootstrap/cache" 2>/dev/null || true
+chmod -R g+rwX "$app/shared/storage" "$release/bootstrap/cache" 2>/dev/null || true
+find "$app/shared/storage" "$release/bootstrap/cache" -type d -exec chmod g+s {} + 2>/dev/null || true
 composer install --no-dev --optimize-autoloader --no-interaction
+if ! grep -qE '^APP_KEY="?base64:.+' "$app/shared/.env" 2>/dev/null; then
+    php artisan key:generate --force --no-interaction || true
+fi
+@foreach ($laravelPackages ?? [] as $pkg)
+if ! grep -qF @sh('"' . $pkg . '"') composer.json 2>/dev/null; then
+    composer require @sh($pkg) --no-interaction
+fi
+@endforeach

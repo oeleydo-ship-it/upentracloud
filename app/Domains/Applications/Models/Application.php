@@ -45,7 +45,17 @@ use Illuminate\Support\Carbon;
  * @property string|null $active_color
  * @property string|null $web_directory
  * @property string $health_check_path
+ * @property string $client_max_body_size
+ * @property int $proxy_read_timeout
+ * @property bool $force_https
+ * @property bool $security_headers
+ * @property bool $maintenance_mode
+ * @property bool $basic_auth_enabled
+ * @property string|null $basic_auth_user
+ * @property string|null $basic_auth_password_hash
  * @property string|null $deploy_script
+ * @property array{queue?: bool, horizon?: bool, reverb?: bool, reverb_port?: int|null}|null $laravel_services
+ * @property array<int, string>|null $laravel_plugins
  * @property Carbon|null $created_at
  * @property-read Server $server
  */
@@ -59,9 +69,22 @@ class Application extends Model
     protected $fillable = [
         'team_id', 'server_id', 'name', 'slug', 'type', 'source', 'detected_type', 'repository_url', 'repository_provider',
         'repository_full_name', 'branch', 'auto_deploy', 'port_blue', 'port_green', 'web_directory', 'health_check_path',
+        'client_max_body_size', 'proxy_read_timeout', 'force_https', 'security_headers', 'maintenance_mode',
+        'basic_auth_enabled', 'basic_auth_user', 'basic_auth_password_hash', 'deploy_script',
+        'laravel_services', 'laravel_plugins',
     ];
 
-    protected $hidden = ['webhook_secret', 'deploy_key_private', 'live_slug'];
+    protected $hidden = ['webhook_secret', 'deploy_key_private', 'live_slug', 'basic_auth_password_hash'];
+
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'client_max_body_size' => '64m',
+        'proxy_read_timeout' => 300,
+        'force_https' => true,
+        'security_headers' => false,
+        'maintenance_mode' => false,
+        'basic_auth_enabled' => false,
+    ];
 
     protected function casts(): array
     {
@@ -69,8 +92,15 @@ class Application extends Model
             'type' => AppType::class,
             'detected_type' => AppType::class,
             'auto_deploy' => 'boolean',
+            'proxy_read_timeout' => 'integer',
+            'force_https' => 'boolean',
+            'security_headers' => 'boolean',
+            'maintenance_mode' => 'boolean',
+            'basic_auth_enabled' => 'boolean',
             'webhook_secret' => 'encrypted',
             'deploy_key_private' => 'encrypted',
+            'laravel_services' => 'array',
+            'laravel_plugins' => 'array',
         ];
     }
 

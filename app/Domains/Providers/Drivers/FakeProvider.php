@@ -174,6 +174,12 @@ final class FakeProvider implements CloudProvider
         $this->find($providerId);
     }
 
+    public function snapshot(string $providerId, string $name): void
+    {
+        $this->find($providerId);
+        $this->actions[] = "snapshot:{$providerId}:{$name}";
+    }
+
     public function getMetrics(string $providerId): ProviderMetrics
     {
         $this->find($providerId);

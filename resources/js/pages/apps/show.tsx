@@ -1,20 +1,61 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEcho } from '@laravel/echo-react';
-import { ExternalLink } from 'lucide-react';
+import {
+    AppWindow,
+    ArrowLeft,
+    Box,
+    Check,
+    CheckCircle2,
+    ChevronDown,
+    ChevronRight,
+    Copy,
+    Database,
+    Download,
+    ExternalLink,
+    FileText,
+    Globe,
+    HardDrive,
+    Lock,
+    PauseCircle,
+    Play,
+    Power,
+    RefreshCw,
+    RotateCw,
+    Server as ServerIcon,
+    Settings as SettingsIcon,
+    Shield,
+    Sparkles,
+    Star,
+    Terminal,
+    Wrench,
+} from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DeploymentLog } from '@/components/upentra/deployment-log';
 import { DeploymentStatusDot } from '@/components/upentra/deployment-status';
 import { DomainsPanel } from '@/components/upentra/domains-panel';
 import { EnvEditor } from '@/components/upentra/env-editor';
+import { LaravelStackCard } from '@/components/upentra/laravel-stack-card';
+import { StatusDot } from '@/components/upentra/status-dot';
+import { TaskLog } from '@/components/upentra/task-log';
+import { useClipboard } from '@/hooks/use-clipboard';
+import { useFavorites } from '@/hooks/use-favorites';
 import { cn } from '@/lib/utils';
 import { RUNNING_STATES } from '@/types/apps';
 import type {
+    AppContainerRow,
     AppDetail,
     AppDomain,
     DeploymentSummary,
@@ -24,13 +65,39 @@ import type {
     StageName,
 } from '@/types/apps';
 
-type Tab = 'deployments' | 'environment' | 'domains' | 'settings';
+type Tab =
+    | 'deployments'
+    | 'runtime'
+    | 'logs'
+    | 'console'
+    | 'environment'
+    | 'domains'
+    | 'settings';
 
 const TABS: { key: Tab; label: string }[] = [
     { key: 'deployments', label: 'Deployments' },
+    { key: 'runtime', label: 'Runtime & Containers' },
+    { key: 'logs', label: 'Runtime Logs' },
+    { key: 'console', label: 'Console' },
     { key: 'environment', label: 'Environment' },
     { key: 'domains', label: 'Domains' },
     { key: 'settings', label: 'Settings' },
+];
+
+const UPLOAD_SIZES: { value: string; label: string }[] = [
+    { value: '16m', label: '16 MB' },
+    { value: '32m', label: '32 MB' },
+    { value: '64m', label: '64 MB (Default)' },
+    { value: '128m', label: '128 MB' },
+    { value: '256m', label: '256 MB' },
+    { value: '512m', label: '512 MB' },
+    { value: '1024m', label: '1 GB (1024 MB)' },
+];
+
+const LOG_SOURCES: { value: string; label: string }[] = [
+    { value: 'container', label: 'Application / Container Output' },
+    { value: 'nginx_error', label: 'Nginx Error Log' },
+    { value: 'nginx_access', label: 'Nginx Access Log' },
 ];
 
 const triggerLabel: Record<DeploymentSummary['trigger'], string> = {
@@ -40,6 +107,14 @@ const triggerLabel: Record<DeploymentSummary['trigger'], string> = {
     redeploy: 'Redeploy',
     api: 'API',
 };
+
+function initialTabFromUrl(): Tab {
+    if (typeof window === 'undefined') {
+        return 'deployments';
+    }
+    const raw = new URLSearchParams(window.location.search).get('tab');
+    return TABS.some((t) => t.key === raw) ? (raw as Tab) : 'deployments';
+}
 
 function duration(d: DeploymentSummary): string {
     if (!d.startedAt || !d.finishedAt) {
@@ -91,16 +166,82 @@ export default function ShowApp({
         delete: boolean;
     };
 }) {
-    const [tab, setTab] = useState<Tab>('deployments');
+    const errors = usePage().props.errors as Record<string, string | undefined>;
+    const [tab, setTab] = useState<Tab>(() => initialTabFromUrl());
+    const changeTab = (next: Tab) => {
+        setTab(next);
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', next);
+        window.history.replaceState(window.history.state, '', url);
+    };
+
+    const { isFavorite, toggleFavorite } = useFavorites();
+    const [copiedDb, copyDb] = useClipboard();
+    const [autoDbLoading, setAutoDbLoading] = useState(false);
+    const favId = `app:${app.ulid}`;
+    const starred = isFavorite(favId);
+
     // Live chunks received since `latestDeployment` was last loaded, by stage.
     const [live, setLive] = useState<Partial<Record<StageName, string>>>({});
     useEffect(() => setLive({}), [latestDeployment]);
     const running =
         latestDeployment !== null &&
         RUNNING_STATES.includes(latestDeployment.status);
+    const isLive = latestDeployment?.status === 'completed';
     const reloadProps = {
         only: ['app', 'latestDeployment', 'deployments', 'domains'],
     };
+
+    // Updates check state
+    type UpdateStatus = {
+        checkedAt: string;
+        updateAvailable: boolean;
+        summary: string;
+        templateUpdate: {
+            currentVersion: string;
+            latestVersion: string;
+            hasUpdate: boolean;
+        } | null;
+        images: {
+            container: string;
+            image: string;
+            localDigest: string | null;
+            remoteDigest: string | null;
+            hasUpdate: boolean;
+        }[];
+        gitBehind: number;
+    };
+    const [updateInfo, setUpdateInfo] = useState<UpdateStatus | null>(null);
+    const [checkingUpdates, setCheckingUpdates] = useState<boolean>(false);
+    const [applyingUpdates, setApplyingUpdates] = useState<boolean>(false);
+    const [updateError, setUpdateError] = useState<string | null>(null);
+    const [showCompletedLog, setShowCompletedLog] = useState<boolean>(false);
+
+    // Runtime containers state
+    const [containers, setContainers] = useState<AppContainerRow[]>([]);
+    const [diskUsage, setDiskUsage] = useState<string | null>(null);
+    const [usesDocker, setUsesDocker] = useState<boolean>(
+        app.composeProject !== null,
+    );
+    const [containersLoading, setContainersLoading] = useState<boolean>(false);
+    const [containersError, setContainersError] = useState<string | null>(null);
+
+    // Runtime logs state
+    const [logSource, setLogSource] = useState<string>('container');
+    const [logContent, setLogContent] = useState<string>('');
+    const [logLoading, setLogLoading] = useState<boolean>(false);
+    const [logError, setLogError] = useState<string | null>(null);
+
+    // Console state
+    const defaultCmd =
+        app.template?.slug === 'wordpress'
+            ? 'php -v && ls -la /var/www/html/wp-content'
+            : app.type === 'laravel'
+              ? 'php artisan about'
+              : 'pwd && ls -la';
+    const [consoleCmd, setConsoleCmd] = useState<string>(defaultCmd);
+    const [consoleOut, setConsoleOut] = useState<string>('');
+    const [consoleRunning, setConsoleRunning] = useState<boolean>(false);
 
     useEcho<{ deploymentUlid: string; stage: StageName; chunk: string }>(
         `apps.${app.ulid}`,
@@ -152,132 +293,534 @@ export default function ShowApp({
         };
     }, []);
 
+    const fetchContainers = async () => {
+        setContainersLoading(true);
+        setContainersError(null);
+        try {
+            const res = await fetch(`/apps/${app.ulid}/containers`, {
+                headers: { Accept: 'application/json' },
+            });
+            const json = (await res.json()) as {
+                containers?: AppContainerRow[];
+                diskUsage?: string | null;
+                usesDocker?: boolean;
+                error?: string;
+            };
+            if (!res.ok) {
+                setContainersError(
+                    json.error ?? 'Could not inspect runtime containers.',
+                );
+            } else {
+                setContainers(json.containers ?? []);
+                setDiskUsage(json.diskUsage ?? null);
+                setUsesDocker(Boolean(json.usesDocker));
+                if (json.error) {
+                    setContainersError(json.error);
+                }
+            }
+        } catch {
+            setContainersError('Network error while checking containers.');
+        } finally {
+            setContainersLoading(false);
+        }
+    };
+
+    const fetchLogs = async (source: string) => {
+        setLogLoading(true);
+        setLogError(null);
+        try {
+            const res = await fetch(
+                `/apps/${app.ulid}/logs?source=${encodeURIComponent(source)}&lines=200`,
+                { headers: { Accept: 'application/json' } },
+            );
+            const json = (await res.json()) as {
+                content?: string;
+                error?: string;
+            };
+            if (!res.ok) {
+                setLogError(json.error ?? 'Could not fetch application logs.');
+            } else {
+                setLogContent(json.content ?? '');
+            }
+        } catch {
+            setLogError('Network error while reading application logs.');
+        } finally {
+            setLogLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (tab === 'runtime') {
+            void fetchContainers();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tab, app.ulid]);
+
+    const checkForUpdates = async () => {
+        setCheckingUpdates(true);
+        setUpdateError(null);
+        try {
+            const res = await fetch(`/apps/${app.ulid}/updates`, {
+                headers: { Accept: 'application/json' },
+            });
+            const json = (await res.json()) as UpdateStatus & {
+                error?: string;
+            };
+            if (!res.ok) {
+                setUpdateError(json.error ?? 'Could not check for updates.');
+            } else {
+                setUpdateInfo(json);
+            }
+        } catch {
+            setUpdateError('Network error while checking for updates.');
+        } finally {
+            setCheckingUpdates(false);
+        }
+    };
+
+    const applyUpdates = () => {
+        setApplyingUpdates(true);
+        router.post(
+            `/apps/${app.ulid}/updates/apply`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    void checkForUpdates();
+                },
+                onFinish: () => setApplyingUpdates(false),
+            },
+        );
+    };
+
+    useEffect(() => {
+        if (isLive && tab === 'deployments' && updateInfo === null) {
+            void checkForUpdates();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isLive, tab, app.ulid]);
+
+    useEffect(() => {
+        if (tab === 'logs') {
+            void fetchLogs(logSource);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tab, logSource, app.ulid]);
+
+    const powerAction = (action: 'restart' | 'stop' | 'start' | 'pull') => {
+        router.post(
+            `/apps/${app.ulid}/power`,
+            { action },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    if (tab === 'runtime') {
+                        void fetchContainers();
+                    }
+                },
+            },
+        );
+    };
+
+    const toggleMaintenanceQuick = () => {
+        router.patch(
+            `/apps/${app.ulid}`,
+            { maintenance_mode: !app.maintenanceMode },
+            { preserveScroll: true },
+        );
+    };
+
+    const runConsole = async (cmdOverride?: string) => {
+        const command = (cmdOverride ?? consoleCmd).trim();
+        if (!command) {
+            return;
+        }
+        setConsoleRunning(true);
+        try {
+            const xsrf = document.cookie
+                .split('; ')
+                .find((row) => row.startsWith('XSRF-TOKEN='))
+                ?.split('=')[1];
+            const res = await fetch(`/apps/${app.ulid}/console`, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    ...(xsrf
+                        ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) }
+                        : {}),
+                },
+                body: JSON.stringify({ command }),
+            });
+            const json = (await res.json()) as {
+                output?: string;
+                exitCode?: number;
+                error?: string;
+            };
+            const header = `$ ${command}\n`;
+            if (!res.ok) {
+                setConsoleOut(
+                    (prev) =>
+                        `${prev}${prev ? '\n' : ''}${header}Error: ${json.error ?? 'Command failed.'}\n`,
+                );
+            } else {
+                setConsoleOut(
+                    (prev) =>
+                        `${prev}${prev ? '\n' : ''}${header}${json.output || `(exit ${json.exitCode ?? 0})`}\n`,
+                );
+            }
+        } catch {
+            setConsoleOut(
+                (prev) => `${prev}\n$ ${command}\nNetwork error.\n`,
+            );
+        } finally {
+            setConsoleRunning(false);
+        }
+    };
+
+    const consolePresets =
+        app.template?.slug === 'wordpress'
+            ? [
+                  {
+                      label: 'PHP & Upload Limits',
+                      cmd: 'php -i | grep -E "upload_max_filesize|post_max_size|memory_limit"',
+                  },
+                  {
+                      label: 'List Plugins',
+                      cmd: 'ls -la /var/www/html/wp-content/plugins',
+                  },
+                  {
+                      label: 'List Themes',
+                      cmd: 'ls -la /var/www/html/wp-content/themes',
+                  },
+                  { label: 'Disk Space', cmd: 'df -h' },
+              ]
+            : app.type === 'laravel'
+              ? [
+                    { label: 'Artisan About', cmd: 'php artisan about' },
+                    {
+                        label: 'Migration Status',
+                        cmd: 'php artisan migrate:status',
+                    },
+                    {
+                        label: 'Clear Caches',
+                        cmd: 'php artisan optimize:clear',
+                    },
+                    { label: 'Disk Space', cmd: 'df -h .' },
+                ]
+              : [
+                    { label: 'Working Directory', cmd: 'pwd && ls -la' },
+                    { label: 'Environment Check', cmd: 'uname -a' },
+                    { label: 'Disk Space', cmd: 'df -h' },
+                ];
+
+    const wpAdminUrl =
+        app.template?.slug === 'wordpress' && app.url
+            ? `${app.url.replace(/\/$/, '')}/wp-admin`
+            : null;
+
     return (
         <>
             <Head title={app.name} />
-            <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8">
+            <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-6 p-6 lg:p-8">
+                <div>
+                    <Link
+                        href="/apps"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                        <ArrowLeft className="size-3.5" />
+                        Back to App Platform
+                    </Link>
+                </div>
+
                 <header className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="flex min-w-0 flex-col gap-1">
-                        <h1 className="text-3xl font-semibold tracking-tight">
-                            {app.name}
-                        </h1>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+                    <div className="flex min-w-0 flex-col gap-2">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <AppWindow className="size-6 text-primary" />
+                            <h1 className="text-2xl font-bold tracking-tight lg:text-3xl">
+                                {app.name}
+                            </h1>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    toggleFavorite({
+                                        id: favId,
+                                        title: app.name,
+                                        href: `/apps/${app.ulid}`,
+                                        kind: 'app',
+                                    })
+                                }
+                                aria-label={
+                                    starred
+                                        ? 'Remove from favorites'
+                                        : 'Add to favorites'
+                                }
+                                className="rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            >
+                                <Star
+                                    className={`size-4 ${
+                                        starred
+                                            ? 'fill-amber-400 text-amber-400'
+                                            : ''
+                                    }`}
+                                />
+                            </button>
+
+                            {app.maintenanceMode ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                                    <Wrench className="size-3" />
+                                    Maintenance Mode
+                                </span>
+                            ) : null}
+
+                            {app.basicAuthEnabled ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                                    <Lock className="size-3" />
+                                    Password Protected
+                                </span>
+                            ) : null}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                             <DeploymentStatusDot
                                 status={latestDeployment?.status ?? null}
                             />
-                            <span>{app.typeLabel}</span>
+                            <span>·</span>
+                            <span className="font-medium text-foreground">
+                                {app.typeLabel}
+                            </span>
+                            <span>·</span>
                             {app.template ? (
                                 <Link
                                     href={`/marketplace/${app.template.slug}`}
-                                    className="hover:underline"
+                                    className="font-medium text-primary hover:underline"
                                 >
                                     Installed from {app.template.name}{' '}
                                     {app.template.version}
                                 </Link>
                             ) : (
                                 <span>
-                                    <span className="font-mono text-xs">
+                                    <span className="font-mono">
                                         {app.repository}
                                     </span>{' '}
                                     ({app.branch})
                                 </span>
                             )}
+                            <span>·</span>
                             <Link
                                 href={`/servers/${app.server.ulid}`}
-                                className="hover:underline"
+                                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                             >
+                                <ServerIcon className="size-3.5" />
                                 {app.server.name}
                             </Link>
                         </div>
-                        {app.url ? (
-                            <a
-                                href={app.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="mt-1 inline-flex w-fit items-center gap-1.5 font-mono text-sm text-foreground hover:underline"
-                            >
-                                {app.url.replace(/^https?:\/\//, '')}
-                                <ExternalLink
-                                    className="size-3.5"
-                                    aria-hidden
-                                />
-                            </a>
-                        ) : null}
-                    </div>
-                    {can.deploy ? (
-                        <Button
-                            onClick={() =>
-                                router.post(
-                                    `/apps/${app.ulid}/deployments`,
-                                    {},
-                                    { preserveScroll: true },
-                                )
-                            }
-                        >
-                            Deploy now
-                        </Button>
-                    ) : null}
-                </header>
 
-                {latestDeployment ? (
-                    <section
-                        aria-labelledby="latest"
-                        className="flex max-w-6xl flex-col gap-4"
-                    >
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <h2 id="latest" className="text-base font-semibold">
-                                {latestDeployment.commitMessage ??
-                                    'Latest deploy'}
-                            </h2>
-                            <span className="text-sm text-muted-foreground">
-                                {triggerLabel[latestDeployment.trigger]}
-                                {latestDeployment.by
-                                    ? ` by ${latestDeployment.by}`
-                                    : ''}
-                                {latestDeployment.commitSha ? (
-                                    <span className="ml-2 font-mono text-xs">
-                                        {latestDeployment.commitSha.slice(0, 7)}
-                                    </span>
+                        {app.url ? (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-4">
+                                <a
+                                    href={app.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex w-fit items-center gap-1.5 font-mono text-sm font-medium text-primary hover:underline"
+                                >
+                                    {app.url.replace(/^https?:\/\//, '')}
+                                    <ExternalLink
+                                        className="size-3.5"
+                                        aria-hidden
+                                    />
+                                </a>
+                                {wpAdminUrl ? (
+                                    <a
+                                        href={wpAdminUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex items-center gap-1 rounded-md border bg-card px-2.5 py-0.5 text-xs font-medium text-foreground hover:bg-muted"
+                                    >
+                                        WP Admin ↗
+                                    </a>
                                 ) : null}
-                            </span>
-                        </div>
-                        {latestDeployment.status === 'failed' &&
-                        latestDeployment.failureReason ? (
-                            <div
-                                role="alert"
-                                className="rounded-lg border border-halt/40 bg-halt/5 p-4"
-                            >
-                                <p className="font-medium text-halt">
-                                    Deploy failed
-                                </p>
-                                <p className="mt-1">
-                                    {latestDeployment.failureReason}
-                                </p>
                             </div>
                         ) : null}
-                        {latestDeployment.status === 'queued' ? (
-                            <p className="text-muted-foreground">
-                                Waiting to start…
-                            </p>
-                        ) : null}
-                        <DeploymentLog
-                            key={latestDeployment.ulid}
-                            stages={latestDeployment.stages}
-                            live={live}
-                        />
-                    </section>
-                ) : (
-                    <section className="max-w-6xl rounded-lg border border-dashed p-6">
-                        <p className="font-medium">Not deployed yet</p>
-                        <p className="mt-1 text-muted-foreground">
-                            {app.repositoryProvider === 'git'
-                                ? 'If the repository is private, add the deploy key from Settings to it first. Then deploy.'
-                                : 'Set any environment variables first if the app needs them, then deploy.'}
-                        </p>
-                    </section>
-                )}
+                    </div>
 
-                <div className="flex max-w-6xl flex-col gap-6">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {can.deploy || can.update ? (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="rounded-full px-4"
+                                    >
+                                        Actions
+                                        <ChevronDown className="ml-1.5 size-3.5" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent
+                                    align="end"
+                                    className="w-56"
+                                >
+                                    {can.deploy ? (
+                                        <>
+                                            <DropdownMenuItem
+                                                onClick={() =>
+                                                    powerAction('restart')
+                                                }
+                                                className="cursor-pointer"
+                                            >
+                                                <RotateCw className="mr-2 size-4" />
+                                                Restart Application
+                                            </DropdownMenuItem>
+                                            {app.composeProject ? (
+                                                <>
+                                                    <DropdownMenuItem
+                                                        onClick={() =>
+                                                            powerAction('pull')
+                                                        }
+                                                        className="cursor-pointer"
+                                                    >
+                                                        <Download className="mr-2 size-4" />
+                                                        Pull &amp; Update Images
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem
+                                                        onClick={() =>
+                                                            powerAction('stop')
+                                                        }
+                                                        className="cursor-pointer"
+                                                    >
+                                                        <PauseCircle className="mr-2 size-4" />
+                                                        Stop Containers
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem
+                                                        onClick={() =>
+                                                            powerAction('start')
+                                                        }
+                                                        className="cursor-pointer"
+                                                    >
+                                                        <Play className="mr-2 size-4" />
+                                                        Start Containers
+                                                    </DropdownMenuItem>
+                                                </>
+                                            ) : null}
+                                            <DropdownMenuSeparator />
+                                        </>
+                                    ) : null}
+                                    {can.update ? (
+                                        <>
+                                            <DropdownMenuItem
+                                                onClick={toggleMaintenanceQuick}
+                                                className="cursor-pointer"
+                                            >
+                                                <Wrench className="mr-2 size-4" />
+                                                {app.maintenanceMode
+                                                    ? 'Disable Maintenance Mode'
+                                                    : 'Enable Maintenance Mode'}
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                onClick={() =>
+                                                    changeTab('console')
+                                                }
+                                                className="cursor-pointer"
+                                            >
+                                                <Terminal className="mr-2 size-4" />
+                                                Open App Console
+                                            </DropdownMenuItem>
+                                        </>
+                                    ) : null}
+                                    <DropdownMenuItem
+                                        onClick={() => changeTab('logs')}
+                                        className="cursor-pointer"
+                                    >
+                                        <FileText className="mr-2 size-4" />
+                                        View Runtime Logs
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        onClick={() => changeTab('settings')}
+                                        className="cursor-pointer"
+                                    >
+                                        <SettingsIcon className="mr-2 size-4" />
+                                        Application Settings
+                                    </DropdownMenuItem>
+                                    {can.deploy && isLive ? (
+                                        <>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem
+                                                onClick={() =>
+                                                    router.post(
+                                                        `/apps/${app.ulid}/deployments`,
+                                                        {},
+                                                        {
+                                                            preserveScroll: true,
+                                                        },
+                                                    )
+                                                }
+                                                className="cursor-pointer"
+                                            >
+                                                <RefreshCw className="mr-2 size-4" />
+                                                Force Redeploy
+                                            </DropdownMenuItem>
+                                        </>
+                                    ) : null}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        ) : null}
+
+                        {can.deploy && isLive ? (
+                            updateInfo?.updateAvailable ? (
+                                <Button
+                                    size="sm"
+                                    className="rounded-full px-4"
+                                    disabled={applyingUpdates}
+                                    onClick={applyUpdates}
+                                >
+                                    <Download className="mr-1.5 size-3.5" />
+                                    {applyingUpdates
+                                        ? 'Updating…'
+                                        : 'Update Now'}
+                                </Button>
+                            ) : (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="rounded-full px-4"
+                                    disabled={checkingUpdates}
+                                    onClick={() => void checkForUpdates()}
+                                >
+                                    <RefreshCw
+                                        className={`mr-1.5 size-3.5 ${checkingUpdates ? 'animate-spin' : ''}`}
+                                    />
+                                    {checkingUpdates
+                                        ? 'Checking…'
+                                        : 'Check Updates'}
+                                </Button>
+                            )
+                        ) : null}
+
+                        {can.deploy && !isLive ? (
+                            <Button
+                                size="sm"
+                                className="rounded-full px-4"
+                                onClick={() =>
+                                    router.post(
+                                        `/apps/${app.ulid}/deployments`,
+                                        {},
+                                        { preserveScroll: true },
+                                    )
+                                }
+                            >
+                                Deploy now
+                            </Button>
+                        ) : null}
+                    </div>
+                </header>
+
+                {errors.runtime || errors.settings ? (
+                    <InputError message={errors.runtime ?? errors.settings} />
+                ) : null}
+
+                <div className="flex flex-col gap-6">
                     <div
                         role="tablist"
                         aria-label="App sections"
@@ -291,15 +834,17 @@ export default function ShowApp({
                                 role="tab"
                                 aria-selected={tab === t.key}
                                 aria-controls={`panel-${t.key}`}
-                                onClick={() => setTab(t.key)}
+                                onClick={() => changeTab(t.key)}
                                 className={cn(
-                                    '-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap',
+                                    '-mb-px border-b-2 px-3.5 py-2.5 text-sm whitespace-nowrap transition-colors',
                                     tab === t.key
-                                        ? 'border-foreground font-medium text-foreground'
+                                        ? 'border-primary font-semibold text-primary'
                                         : 'border-transparent text-muted-foreground hover:text-foreground',
                                 )}
                             >
-                                {t.label}
+                                {t.key === 'deployments' && isLive
+                                    ? 'Overview & Updates'
+                                    : t.label}
                             </button>
                         ))}
                     </div>
@@ -309,21 +854,803 @@ export default function ShowApp({
                         id={`panel-${tab}`}
                         aria-labelledby={`tab-${tab}`}
                     >
+                        {/* OVERVIEW / DEPLOYMENTS TAB */}
                         {tab === 'deployments' ? (
-                            <DeploymentsTable
-                                appUlid={app.ulid}
-                                deployments={deployments}
-                                canDeploy={can.deploy}
-                                isTemplate={app.template !== null}
-                            />
+                            <div className="flex flex-col gap-6">
+                                {isLive && latestDeployment ? (
+                                    <div className="grid gap-6 lg:grid-cols-2">
+                                        {/* LEFT: LIVE STATUS OVERVIEW */}
+                                        <section className="flex flex-col justify-between rounded-xl border bg-card p-6 shadow-2xs">
+                                            <div>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <h2 className="flex items-center gap-2 text-base font-semibold">
+                                                        <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                                                        Live Deployment
+                                                    </h2>
+                                                    <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                                                        Running
+                                                    </span>
+                                                </div>
+                                                <dl className="mt-4 grid grid-cols-2 gap-y-2.5 text-xs">
+                                                    <dt className="text-muted-foreground">
+                                                        Release
+                                                    </dt>
+                                                    <dd className="font-medium">
+                                                        {latestDeployment.commitMessage ??
+                                                            latestDeployment.branch}
+                                                    </dd>
+                                                    <dt className="text-muted-foreground">
+                                                        Deployed
+                                                    </dt>
+                                                    <dd>
+                                                        {when(
+                                                            latestDeployment.finishedAt ??
+                                                                latestDeployment.createdAt,
+                                                        )}
+                                                    </dd>
+                                                    <dt className="text-muted-foreground">
+                                                        Server
+                                                    </dt>
+                                                    <dd>
+                                                        <Link
+                                                            href={`/servers/${app.server.ulid}`}
+                                                            className="font-medium text-primary hover:underline"
+                                                        >
+                                                            {app.server.name}
+                                                        </Link>
+                                                    </dd>
+                                                    <dt className="text-muted-foreground">
+                                                        Build duration
+                                                    </dt>
+                                                    <dd className="tabular-nums">
+                                                        {duration(
+                                                            latestDeployment,
+                                                        )}
+                                                    </dd>
+                                                </dl>
+                                            </div>
+
+                                            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setShowCompletedLog(
+                                                            (v) => !v,
+                                                        )
+                                                    }
+                                                    className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                                                >
+                                                    <ChevronRight
+                                                        className={`size-3.5 transition-transform ${showCompletedLog ? 'rotate-90' : ''}`}
+                                                    />
+                                                    {showCompletedLog
+                                                        ? 'Hide deploy log'
+                                                        : 'View last deploy log'}
+                                                </button>
+                                                {app.url ? (
+                                                    <a
+                                                        href={app.url}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                                    >
+                                                        Visit Live Site
+                                                        <ExternalLink className="size-3" />
+                                                    </a>
+                                                ) : null}
+                                            </div>
+                                        </section>
+
+                                        {/* RIGHT: CORE & IMAGE UPDATES */}
+                                        <section className="flex flex-col justify-between rounded-xl border bg-card p-6 shadow-2xs">
+                                            <div>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <h2 className="flex items-center gap-2 text-base font-semibold">
+                                                        <Sparkles className="size-4 text-primary" />
+                                                        Core &amp; Image Updates
+                                                    </h2>
+                                                    {updateInfo ? (
+                                                        <span
+                                                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                                                                updateInfo.updateAvailable
+                                                                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                                                                    : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                                            }`}
+                                                        >
+                                                            {updateInfo.updateAvailable
+                                                                ? 'Update Available'
+                                                                : 'Up to Date'}
+                                                        </span>
+                                                    ) : null}
+                                                </div>
+
+                                                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                                                    {updateError ? (
+                                                        <span className="text-destructive">
+                                                            {updateError}
+                                                        </span>
+                                                    ) : checkingUpdates &&
+                                                      !updateInfo ? (
+                                                        `Checking ${app.server.name} for container image and core updates…`
+                                                    ) : updateInfo ? (
+                                                        updateInfo.summary
+                                                    ) : (
+                                                        'Check for upstream Docker image digests, template versions, or new Git commits.'
+                                                    )}
+                                                </p>
+
+                                                {updateInfo &&
+                                                updateInfo.images.length > 0 ? (
+                                                    <ul className="mt-4 divide-y rounded-lg border bg-muted/20 text-xs">
+                                                        {updateInfo.images.map(
+                                                            (img) => (
+                                                                <li
+                                                                    key={
+                                                                        img.container
+                                                                    }
+                                                                    className="flex items-center justify-between gap-2 px-3 py-2"
+                                                                >
+                                                                    <div className="min-w-0">
+                                                                        <div className="truncate font-mono font-medium">
+                                                                            {
+                                                                                img.image
+                                                                            }
+                                                                        </div>
+                                                                        <div className="truncate text-[11px] text-muted-foreground">
+                                                                            {
+                                                                                img.container
+                                                                            }
+                                                                        </div>
+                                                                    </div>
+                                                                    <span
+                                                                        className={`shrink-0 font-medium ${
+                                                                            img.hasUpdate
+                                                                                ? 'text-amber-600 dark:text-amber-400'
+                                                                                : 'text-emerald-600 dark:text-emerald-400'
+                                                                        }`}
+                                                                    >
+                                                                        {img.hasUpdate
+                                                                            ? 'New digest'
+                                                                            : 'Latest'}
+                                                                    </span>
+                                                                </li>
+                                                            ),
+                                                        )}
+                                                    </ul>
+                                                ) : null}
+                                            </div>
+
+                                            <div className="mt-5 flex flex-wrap items-center gap-2 border-t pt-4">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    disabled={checkingUpdates}
+                                                    onClick={() =>
+                                                        void checkForUpdates()
+                                                    }
+                                                >
+                                                    <RefreshCw
+                                                        className={`mr-1.5 size-3.5 ${checkingUpdates ? 'animate-spin' : ''}`}
+                                                    />
+                                                    {checkingUpdates
+                                                        ? 'Checking…'
+                                                        : 'Check for Updates'}
+                                                </Button>
+                                                {can.deploy &&
+                                                (app.composeProject !== null ||
+                                                    updateInfo?.updateAvailable) ? (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant={
+                                                            updateInfo?.updateAvailable
+                                                                ? 'default'
+                                                                : 'outline'
+                                                        }
+                                                        disabled={
+                                                            applyingUpdates
+                                                        }
+                                                        onClick={applyUpdates}
+                                                    >
+                                                        <Download className="mr-1.5 size-3.5" />
+                                                        {applyingUpdates
+                                                            ? 'Pulling & Updating…'
+                                                            : app.composeProject
+                                                              ? 'Pull Image Updates'
+                                                              : 'Deploy Latest'}
+                                                    </Button>
+                                                ) : null}
+                                            </div>
+                                        </section>
+                                    </div>
+                                ) : null}
+
+                                {app.type === 'laravel' ||
+                                app.detectedType === 'laravel' ? (
+                                    <LaravelStackCard
+                                        app={app}
+                                        isLive={isLive}
+                                        canUpdate={can.update}
+                                    />
+                                ) : null}
+
+                                {app.database ? (
+                                    <section className="rounded-xl border bg-card p-6 shadow-2xs">
+                                        <div className="flex flex-wrap items-center justify-between gap-3">
+                                            <div>
+                                                <h2 className="flex items-center gap-2 text-base font-semibold">
+                                                    <Database className="size-4 text-primary" />
+                                                    Database Credentials
+                                                </h2>
+                                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                                    Use these values in your
+                                                    app&apos;s setup wizard or{' '}
+                                                    <code className="font-mono">
+                                                        .env
+                                                    </code>{' '}
+                                                    configuration.
+                                                </p>
+                                            </div>
+                                            {app.database.connection ? (
+                                                <span className="rounded-md border bg-muted/40 px-2.5 py-0.5 font-mono text-xs font-medium uppercase">
+                                                    {app.database.connection}
+                                                </span>
+                                            ) : null}
+                                        </div>
+
+                                        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                                            {(
+                                                [
+                                                    [
+                                                        'Host',
+                                                        app.database.host,
+                                                    ],
+                                                    [
+                                                        'Port',
+                                                        app.database.port,
+                                                    ],
+                                                    [
+                                                        'Database',
+                                                        app.database.database,
+                                                    ],
+                                                    [
+                                                        'Username',
+                                                        app.database.username,
+                                                    ],
+                                                    [
+                                                        'Password',
+                                                        app.database.password,
+                                                    ],
+                                                ] as const
+                                            ).map(([label, val]) =>
+                                                val ? (
+                                                    <div
+                                                        key={label}
+                                                        className="rounded-lg border bg-muted/30 px-3 py-2"
+                                                    >
+                                                        <div className="text-[11px] font-medium text-muted-foreground">
+                                                            {label}
+                                                        </div>
+                                                        <div className="mt-1 flex items-center justify-between gap-1.5">
+                                                            <code className="min-w-0 truncate font-mono text-xs font-semibold">
+                                                                {val}
+                                                            </code>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    copyDb(val)
+                                                                }
+                                                                aria-label={`Copy ${label}`}
+                                                                className="shrink-0 rounded p-0.5 text-primary hover:bg-primary/10"
+                                                            >
+                                                                {copiedDb ===
+                                                                val ? (
+                                                                    <Check className="size-3.5 text-live" />
+                                                                ) : (
+                                                                    <Copy className="size-3.5" />
+                                                                )}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ) : null,
+                                            )}
+                                        </div>
+                                    </section>
+                                ) : null}
+
+                                {(!isLive || showCompletedLog) &&
+                                latestDeployment ? (
+                                    <section
+                                        aria-labelledby="latest"
+                                        className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-2xs"
+                                    >
+                                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                            <h2
+                                                id="latest"
+                                                className="text-base font-semibold"
+                                            >
+                                                {latestDeployment.commitMessage ??
+                                                    'Latest deploy'}
+                                            </h2>
+                                            <span className="text-xs text-muted-foreground">
+                                                {
+                                                    triggerLabel[
+                                                        latestDeployment.trigger
+                                                    ]
+                                                }
+                                                {latestDeployment.by
+                                                    ? ` by ${latestDeployment.by}`
+                                                    : ''}
+                                                {latestDeployment.commitSha ? (
+                                                    <span className="ml-2 font-mono">
+                                                        {latestDeployment.commitSha.slice(
+                                                            0,
+                                                            7,
+                                                        )}
+                                                    </span>
+                                                ) : null}
+                                            </span>
+                                        </div>
+                                        {latestDeployment.status === 'failed' &&
+                                        latestDeployment.failureReason ? (
+                                            <div
+                                                role="alert"
+                                                className="rounded-lg border border-halt/40 bg-halt/5 p-4"
+                                            >
+                                                <p className="font-medium text-halt">
+                                                    Deploy failed
+                                                </p>
+                                                <p className="mt-1 text-sm">
+                                                    {
+                                                        latestDeployment.failureReason
+                                                    }
+                                                </p>
+                                            </div>
+                                        ) : null}
+                                        {latestDeployment.status ===
+                                        'queued' ? (
+                                            <p className="text-sm text-muted-foreground">
+                                                Waiting to start…
+                                            </p>
+                                        ) : null}
+                                        <DeploymentLog
+                                            key={latestDeployment.ulid}
+                                            stages={latestDeployment.stages}
+                                            live={live}
+                                        />
+                                    </section>
+                                ) : !latestDeployment ? (
+                                    <section className="rounded-xl border border-dashed p-6">
+                                        <p className="font-medium">
+                                            Not deployed yet
+                                        </p>
+                                        <p className="mt-1 text-sm text-muted-foreground">
+                                            {app.repositoryProvider === 'git'
+                                                ? 'If the repository is private, add the deploy key from Settings to it first. Then deploy.'
+                                                : 'Set any environment variables first if the app needs them, then deploy.'}
+                                        </p>
+                                    </section>
+                                ) : null}
+
+                                <DeploymentsTable
+                                    appUlid={app.ulid}
+                                    deployments={deployments}
+                                    canDeploy={can.deploy}
+                                    isTemplate={app.template !== null}
+                                />
+                            </div>
                         ) : null}
+
+                        {/* RUNTIME & CONTAINERS TAB */}
+                        {tab === 'runtime' ? (
+                            <div className="flex flex-col gap-6">
+                                <section className="rounded-xl border bg-card p-6 shadow-2xs">
+                                    <div className="flex flex-wrap items-center justify-between gap-4">
+                                        <div>
+                                            <h2 className="flex items-center gap-2 text-base font-semibold">
+                                                <Box className="size-4 text-primary" />
+                                                Runtime Controls &amp;
+                                                Containers
+                                            </h2>
+                                            <p className="mt-1 text-xs text-muted-foreground">
+                                                {usesDocker
+                                                    ? `Docker Compose project "${app.composeProject}" on ${app.server.name}.`
+                                                    : `Native runtime at ${app.appPath} on ${app.server.name}.`}
+                                                {diskUsage
+                                                    ? ` · Disk footprint: ${diskUsage}`
+                                                    : ''}
+                                            </p>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={containersLoading}
+                                                onClick={() =>
+                                                    void fetchContainers()
+                                                }
+                                            >
+                                                <RefreshCw
+                                                    className={`mr-1.5 size-3.5 ${containersLoading ? 'animate-spin' : ''}`}
+                                                />
+                                                Refresh
+                                            </Button>
+                                            {can.deploy ? (
+                                                <>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() =>
+                                                            powerAction(
+                                                                'restart',
+                                                            )
+                                                        }
+                                                    >
+                                                        <RotateCw className="mr-1.5 size-3.5" />
+                                                        Restart
+                                                    </Button>
+                                                    {usesDocker ? (
+                                                        <>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() =>
+                                                                    powerAction(
+                                                                        'start',
+                                                                    )
+                                                                }
+                                                            >
+                                                                <Play className="mr-1.5 size-3.5" />
+                                                                Start
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() =>
+                                                                    powerAction(
+                                                                        'stop',
+                                                                    )
+                                                                }
+                                                            >
+                                                                <Power className="mr-1.5 size-3.5" />
+                                                                Stop
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                onClick={() =>
+                                                                    powerAction(
+                                                                        'pull',
+                                                                    )
+                                                                }
+                                                            >
+                                                                <Download className="mr-1.5 size-3.5" />
+                                                                Pull &amp;
+                                                                Update Images
+                                                            </Button>
+                                                        </>
+                                                    ) : null}
+                                                </>
+                                            ) : null}
+                                        </div>
+                                    </div>
+
+                                    {containersError ? (
+                                        <InputError
+                                            message={containersError}
+                                            className="mt-4"
+                                        />
+                                    ) : null}
+
+                                    {usesDocker ? (
+                                        containersLoading &&
+                                        containers.length === 0 ? (
+                                            <p className="mt-5 text-sm text-muted-foreground">
+                                                Inspecting containers on{' '}
+                                                {app.server.name}…
+                                            </p>
+                                        ) : containers.length === 0 ? (
+                                            <p className="mt-5 text-sm text-muted-foreground">
+                                                No containers found yet. Deploy
+                                                or start the application to
+                                                launch its containers.
+                                            </p>
+                                        ) : (
+                                            <div className="mt-5 overflow-x-auto rounded-lg border">
+                                                <table className="w-full text-left text-xs">
+                                                    <thead className="border-b bg-muted/30 text-muted-foreground">
+                                                        <tr>
+                                                            <th className="px-4 py-2.5 font-medium">
+                                                                Container
+                                                            </th>
+                                                            <th className="px-4 py-2.5 font-medium">
+                                                                Image
+                                                            </th>
+                                                            <th className="px-4 py-2.5 font-medium">
+                                                                State
+                                                            </th>
+                                                            <th className="px-4 py-2.5 font-medium">
+                                                                Uptime / Status
+                                                            </th>
+                                                            <th className="px-4 py-2.5 font-medium">
+                                                                Ports
+                                                            </th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y">
+                                                        {containers.map((c) => (
+                                                            <tr key={c.id}>
+                                                                <td className="px-4 py-3 font-mono font-medium">
+                                                                    {c.name}
+                                                                </td>
+                                                                <td className="px-4 py-3 font-mono text-muted-foreground">
+                                                                    {c.image}
+                                                                </td>
+                                                                <td className="px-4 py-3">
+                                                                    <StatusDot
+                                                                        status={
+                                                                            c.state ===
+                                                                            'running'
+                                                                                ? 'ready'
+                                                                                : c.state ===
+                                                                                    'restarting'
+                                                                                  ? 'running'
+                                                                                  : 'offline'
+                                                                        }
+                                                                        label={
+                                                                            c.state
+                                                                        }
+                                                                        className="text-xs capitalize"
+                                                                    />
+                                                                </td>
+                                                                <td className="px-4 py-3 text-muted-foreground">
+                                                                    {c.status}
+                                                                </td>
+                                                                <td className="px-4 py-3 font-mono text-muted-foreground">
+                                                                    {c.ports ||
+                                                                        '—'}
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )
+                                    ) : (
+                                        <div className="mt-5 grid gap-4 sm:grid-cols-3">
+                                            <div className="rounded-lg border p-4">
+                                                <div className="text-xs text-muted-foreground">
+                                                    Release Path
+                                                </div>
+                                                <div className="mt-1 font-mono text-xs font-medium">
+                                                    {app.appPath}/current
+                                                </div>
+                                            </div>
+                                            <div className="rounded-lg border p-4">
+                                                <div className="text-xs text-muted-foreground">
+                                                    Disk Usage
+                                                </div>
+                                                <div className="mt-1 font-mono text-sm font-semibold">
+                                                    {diskUsage ?? '—'}
+                                                </div>
+                                            </div>
+                                            <div className="rounded-lg border p-4">
+                                                <div className="text-xs text-muted-foreground">
+                                                    Upload Limit
+                                                </div>
+                                                <div className="mt-1 font-mono text-sm font-semibold uppercase">
+                                                    {app.clientMaxBodySize}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                </section>
+                            </div>
+                        ) : null}
+
+                        {/* RUNTIME LOGS TAB */}
+                        {tab === 'logs' ? (
+                            <div className="flex flex-col gap-4">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2">
+                                        <select
+                                            aria-label="Log source"
+                                            value={logSource}
+                                            onChange={(e) =>
+                                                setLogSource(e.target.value)
+                                            }
+                                            className="h-9 rounded-md border border-input bg-card px-3 text-sm"
+                                        >
+                                            {LOG_SOURCES.map((ls) => (
+                                                <option
+                                                    key={ls.value}
+                                                    value={ls.value}
+                                                >
+                                                    {ls.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={logLoading}
+                                            onClick={() =>
+                                                void fetchLogs(logSource)
+                                            }
+                                        >
+                                            <RefreshCw
+                                                className={`mr-1.5 size-3.5 ${logLoading ? 'animate-spin' : ''}`}
+                                            />
+                                            Refresh
+                                        </Button>
+                                    </div>
+                                </div>
+                                {logError ? (
+                                    <InputError message={logError} />
+                                ) : (
+                                    <TaskLog
+                                        title={
+                                            LOG_SOURCES.find(
+                                                (l) => l.value === logSource,
+                                            )?.label ?? 'Application logs'
+                                        }
+                                        output={
+                                            logLoading && logContent === ''
+                                                ? 'Loading logs…'
+                                                : logContent || '(empty)'
+                                        }
+                                        live={false}
+                                    />
+                                )}
+                            </div>
+                        ) : null}
+
+                        {/* CONSOLE TAB */}
+                        {tab === 'console' ? (
+                            <section className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-2xs">
+                                <div>
+                                    <h2 className="flex items-center gap-2 text-base font-semibold">
+                                        <Terminal className="size-4 text-primary" />
+                                        Application Console
+                                    </h2>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        {app.composeProject
+                                            ? `Executes commands inside the primary container of ${app.composeProject} on ${app.server.name}.`
+                                            : `Executes commands as user "upentra" inside ${app.appPath}/current on ${app.server.name}.`}
+                                    </p>
+                                </div>
+
+                                {can.update ? (
+                                    <>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {consolePresets.map((p) => (
+                                                <Button
+                                                    key={p.label}
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-7 text-xs"
+                                                    disabled={consoleRunning}
+                                                    onClick={() => {
+                                                        setConsoleCmd(p.cmd);
+                                                        void runConsole(p.cmd);
+                                                    }}
+                                                >
+                                                    {p.label}
+                                                </Button>
+                                            ))}
+                                        </div>
+
+                                        <pre className="h-72 overflow-auto rounded-lg border bg-[#0d1117] p-4 font-mono text-xs text-slate-200">
+                                            {consoleOut ||
+                                                `# Connected to ${app.name} on ${app.server.name}.\n# Click a preset above or run a command below.\n`}
+                                        </pre>
+
+                                        <form
+                                            onSubmit={(e) => {
+                                                e.preventDefault();
+                                                void runConsole();
+                                            }}
+                                            className="flex gap-2"
+                                        >
+                                            <Input
+                                                value={consoleCmd}
+                                                onChange={(e) =>
+                                                    setConsoleCmd(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Enter command..."
+                                                className="font-mono text-xs"
+                                                disabled={consoleRunning}
+                                            />
+                                            <Button
+                                                type="submit"
+                                                disabled={consoleRunning}
+                                            >
+                                                {consoleRunning
+                                                    ? 'Running…'
+                                                    : 'Run'}
+                                            </Button>
+                                        </form>
+                                    </>
+                                ) : (
+                                    <p className="text-sm text-muted-foreground">
+                                        You need update permissions on this app
+                                        to run console commands.
+                                    </p>
+                                )}
+                            </section>
+                        ) : null}
+
+                        {/* ENVIRONMENT TAB */}
                         {tab === 'environment' ? (
-                            <EnvEditor
-                                appUlid={app.ulid}
-                                variables={environment}
-                                canEdit={can.update}
-                            />
+                            <div className="flex flex-col gap-4">
+                                {can.update &&
+                                app.template === null &&
+                                !app.database ? (
+                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/30 p-4">
+                                        <div className="text-xs">
+                                            <div className="font-semibold text-foreground">
+                                                Need a database for {app.name}?
+                                            </div>
+                                            <div className="text-muted-foreground">
+                                                Auto-create a MySQL database and
+                                                user on {app.server.name} and
+                                                inject{' '}
+                                                <code className="font-mono">
+                                                    DB_*
+                                                </code>{' '}
+                                                +{' '}
+                                                <code className="font-mono">
+                                                    DATABASE_URL
+                                                </code>{' '}
+                                                automatically.
+                                            </div>
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={autoDbLoading}
+                                            onClick={() => {
+                                                setAutoDbLoading(true);
+                                                router.post(
+                                                    `/apps/${app.ulid}/auto-database`,
+                                                    {},
+                                                    {
+                                                        preserveScroll: true,
+                                                        onFinish: () =>
+                                                            setAutoDbLoading(
+                                                                false,
+                                                            ),
+                                                    },
+                                                );
+                                            }}
+                                        >
+                                            <Database className="mr-1.5 size-3.5" />
+                                            {autoDbLoading
+                                                ? 'Provisioning…'
+                                                : 'Auto-Provision Database'}
+                                        </Button>
+                                    </div>
+                                ) : null}
+                                <EnvEditor
+                                    appUlid={app.ulid}
+                                    variables={environment}
+                                    canEdit={can.update}
+                                />
+                            </div>
                         ) : null}
+
+                        {/* DOMAINS TAB */}
                         {tab === 'domains' ? (
                             <DomainsPanel
                                 appUlid={app.ulid}
@@ -332,6 +1659,8 @@ export default function ShowApp({
                                 canManage={can.manageDomains}
                             />
                         ) : null}
+
+                        {/* SETTINGS TAB */}
                         {tab === 'settings' ? (
                             <SettingsPanel
                                 app={app}
@@ -372,24 +1701,24 @@ function DeploymentsTable({
     return (
         <div className="flex flex-col gap-2">
             <InputError message={errors.deployment} />
-            <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] border-y bg-card text-left">
-                    <thead className="text-muted-foreground">
-                        <tr className="border-b">
-                            <th className="px-3 py-2 font-medium">Commit</th>
-                            <th className="px-3 py-2 font-medium">Status</th>
-                            <th className="px-3 py-2 font-medium">Started</th>
-                            <th className="px-3 py-2 font-medium">Took</th>
-                            <th className="px-3 py-2 font-medium">
+            <div className="overflow-x-auto rounded-xl border bg-card shadow-2xs">
+                <table className="w-full min-w-[760px] text-left text-sm">
+                    <thead className="border-b bg-muted/30 text-xs text-muted-foreground">
+                        <tr>
+                            <th className="px-4 py-3 font-medium">Release</th>
+                            <th className="px-4 py-3 font-medium">Status</th>
+                            <th className="px-4 py-3 font-medium">Started</th>
+                            <th className="px-4 py-3 font-medium">Took</th>
+                            <th className="px-4 py-3 font-medium">
                                 <span className="sr-only">Actions</span>
                             </th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y">
                         {deployments.map((d) => (
-                            <tr key={d.ulid} className="border-b last:border-0">
-                                <td className="max-w-[22rem] px-3 py-2.5">
-                                    <div className="truncate">
+                            <tr key={d.ulid}>
+                                <td className="max-w-[22rem] px-4 py-3">
+                                    <div className="truncate font-medium">
                                         {d.commitMessage ?? d.branch}
                                     </div>
                                     <div className="text-xs text-muted-foreground">
@@ -402,19 +1731,19 @@ function DeploymentsTable({
                                         {d.by ? ` by ${d.by}` : ''}
                                     </div>
                                 </td>
-                                <td className="px-3 py-2.5">
+                                <td className="px-4 py-3">
                                     <DeploymentStatusDot
                                         status={d.status}
                                         live={d.ulid === liveUlid}
                                     />
                                 </td>
-                                <td className="px-3 py-2.5 text-muted-foreground">
+                                <td className="px-4 py-3 text-xs text-muted-foreground">
                                     {when(d.createdAt)}
                                 </td>
-                                <td className="px-3 py-2.5 text-muted-foreground tabular-nums">
+                                <td className="px-4 py-3 text-xs text-muted-foreground tabular-nums">
                                     {duration(d)}
                                 </td>
-                                <td className="px-3 py-2.5 text-right">
+                                <td className="px-4 py-3 text-right">
                                     {canDeploy ? (
                                         <div className="flex justify-end gap-1">
                                             {d.canRollback ? (
@@ -480,153 +1809,620 @@ function SettingsPanel({
     canUpdate: boolean;
     canDelete: boolean;
 }) {
+    const [copied, copy] = useClipboard();
+
     const form = useForm({
+        name: app.name,
         branch: app.branch,
         auto_deploy: app.autoDeploy,
-        health_check_path: app.healthCheckPath,
         type: app.type,
+        web_directory: app.webDirectory ?? '',
+        health_check_path: app.healthCheckPath,
+        deploy_script: app.deployScript ?? '',
+        client_max_body_size: app.clientMaxBodySize || '64m',
+        proxy_read_timeout: app.proxyReadTimeout || 300,
+        force_https: app.forceHttps,
+        security_headers: app.securityHeaders,
+        maintenance_mode: app.maintenanceMode,
+        basic_auth_enabled: app.basicAuthEnabled,
+        basic_auth_user: app.basicAuthUser ?? '',
+        basic_auth_password: '',
     });
     const remove = useForm({ confirm: '' });
 
     const save = (event: FormEvent) => {
         event.preventDefault();
-        form.patch(`/apps/${app.ulid}`, { preserveScroll: true });
+        form.patch(`/apps/${app.ulid}`, {
+            preserveScroll: true,
+            onSuccess: () => form.setData('basic_auth_password', ''),
+        });
     };
 
     return (
-        <div className="flex max-w-3xl flex-col gap-10">
-            <form onSubmit={save} className="grid gap-5 sm:grid-cols-2">
-                {app.template === null ? (
-                    <>
+        <div className="flex max-w-4xl flex-col gap-6">
+            <form onSubmit={save} className="flex flex-col gap-6">
+                {/* 1. GENERAL & SERVER PATHS */}
+                <section className="rounded-xl border bg-card p-6 shadow-2xs">
+                    <h3 className="flex items-center gap-2 text-base font-semibold">
+                        <HardDrive className="size-4 text-primary" />
+                        General &amp; Deployment Paths
+                    </h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        Application display name and server filesystem metadata
+                        on {app.server.name}.
+                    </p>
+
+                    <div className="mt-5 grid gap-4 sm:grid-cols-2">
                         <div className="grid gap-2">
-                            <Label htmlFor="settings-branch">Branch</Label>
+                            <Label htmlFor="settings-name">
+                                Application Name
+                            </Label>
                             <Input
-                                id="settings-branch"
-                                value={form.data.branch}
+                                id="settings-name"
+                                value={form.data.name}
                                 onChange={(e) =>
-                                    form.setData('branch', e.target.value)
+                                    form.setData('name', e.target.value)
+                                }
+                                disabled={!canUpdate}
+                                maxLength={50}
+                            />
+                            <InputError message={form.errors.name} />
+                        </div>
+
+                        <div className="grid gap-2">
+                            <Label>Server Directory</Label>
+                            <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
+                                <code className="min-w-0 flex-1 truncate font-mono text-xs">
+                                    {app.appPath}
+                                </code>
+                                <button
+                                    type="button"
+                                    onClick={() => copy(app.appPath)}
+                                    className="text-primary hover:opacity-80"
+                                    aria-label="Copy app directory"
+                                >
+                                    {copied === app.appPath ? (
+                                        <Check className="size-3.5 text-live" />
+                                    ) : (
+                                        <Copy className="size-3.5" />
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+
+                        {app.composeProject ? (
+                            <div className="grid gap-2">
+                                <Label>Docker Compose Project</Label>
+                                <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
+                                    <code className="min-w-0 flex-1 truncate font-mono text-xs">
+                                        {app.composeProject}
+                                    </code>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            copy(app.composeProject ?? '')
+                                        }
+                                        className="text-primary hover:opacity-80"
+                                        aria-label="Copy compose project"
+                                    >
+                                        {copied === app.composeProject ? (
+                                            <Check className="size-3.5 text-live" />
+                                        ) : (
+                                            <Copy className="size-3.5" />
+                                        )}
+                                    </button>
+                                </div>
+                            </div>
+                        ) : null}
+
+                        {app.template ? (
+                            <div className="grid gap-2">
+                                <Label>Installed Template</Label>
+                                <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-xs font-medium">
+                                    {app.template.name} {app.template.version}
+                                </div>
+                            </div>
+                        ) : null}
+                    </div>
+                </section>
+
+                {/* 2. WEB SERVER, UPLOAD LIMITS & BUILD SETTINGS */}
+                <section className="rounded-xl border bg-card p-6 shadow-2xs">
+                    <h3 className="flex items-center gap-2 text-base font-semibold">
+                        <Globe className="size-4 text-primary" />
+                        Web Server, Upload Limits &amp; Health Check
+                    </h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        Nginx upload limits and request timeouts apply
+                        immediately on {app.server.name} when saved.
+                    </p>
+
+                    <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                        <div className="grid gap-2">
+                            <Label htmlFor="settings-body-size">
+                                Max Upload / Body Size
+                            </Label>
+                            <select
+                                id="settings-body-size"
+                                value={form.data.client_max_body_size}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'client_max_body_size',
+                                        e.target.value,
+                                    )
+                                }
+                                disabled={!canUpdate}
+                                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                            >
+                                {UPLOAD_SIZES.map((s) => (
+                                    <option key={s.value} value={s.value}>
+                                        {s.label}
+                                    </option>
+                                ))}
+                            </select>
+                            <p className="text-xs text-muted-foreground">
+                                Increase to 128 MB+ for large WordPress themes,
+                                plugins, or media uploads.
+                            </p>
+                            <InputError
+                                message={form.errors.client_max_body_size}
+                            />
+                        </div>
+
+                        <div className="grid gap-2">
+                            <Label htmlFor="settings-timeout">
+                                Request / Proxy Timeout (seconds)
+                            </Label>
+                            <Input
+                                id="settings-timeout"
+                                type="number"
+                                min={30}
+                                max={900}
+                                value={form.data.proxy_read_timeout}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'proxy_read_timeout',
+                                        Number(e.target.value) || 300,
+                                    )
+                                }
+                                disabled={!canUpdate}
+                                className="font-mono text-sm"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                How long Nginx waits for long imports or slow
+                                upstream responses (30–900s).
+                            </p>
+                            <InputError
+                                message={form.errors.proxy_read_timeout}
+                            />
+                        </div>
+
+                        <div className="grid gap-2">
+                            <Label htmlFor="settings-health">
+                                Health Check Path
+                            </Label>
+                            <Input
+                                id="settings-health"
+                                value={form.data.health_check_path}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'health_check_path',
+                                        e.target.value,
+                                    )
                                 }
                                 disabled={!canUpdate}
                                 className="font-mono text-sm"
                                 spellCheck={false}
                             />
-                            <InputError message={form.errors.branch} />
+                            <p className="text-xs text-muted-foreground">
+                                Each release must answer here with HTTP 2xx or
+                                3xx before receiving traffic.
+                            </p>
+                            <InputError
+                                message={form.errors.health_check_path}
+                            />
                         </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="settings-type">Type</Label>
-                            <select
-                                id="settings-type"
-                                value={form.data.type}
-                                onChange={(e) =>
-                                    form.setData('type', e.target.value)
+
+                        {app.template === null ? (
+                            <>
+                                <div className="grid gap-2">
+                                    <Label htmlFor="settings-branch">
+                                        Git Branch
+                                    </Label>
+                                    <Input
+                                        id="settings-branch"
+                                        value={form.data.branch}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'branch',
+                                                e.target.value,
+                                            )
+                                        }
+                                        disabled={!canUpdate}
+                                        className="font-mono text-sm"
+                                        spellCheck={false}
+                                    />
+                                    <InputError message={form.errors.branch} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="settings-type">
+                                        Framework / Runtime
+                                    </Label>
+                                    <select
+                                        id="settings-type"
+                                        value={form.data.type}
+                                        onChange={(e) =>
+                                            form.setData('type', e.target.value)
+                                        }
+                                        disabled={!canUpdate}
+                                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                    >
+                                        {types.map((t) => (
+                                            <option
+                                                key={t.value}
+                                                value={t.value}
+                                            >
+                                                {t.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <InputError message={form.errors.type} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="settings-webdir">
+                                        Web Root Directory (optional)
+                                    </Label>
+                                    <Input
+                                        id="settings-webdir"
+                                        value={form.data.web_directory}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'web_directory',
+                                                e.target.value,
+                                            )
+                                        }
+                                        disabled={!canUpdate}
+                                        placeholder="public"
+                                        className="font-mono text-sm"
+                                        spellCheck={false}
+                                    />
+                                    <InputError
+                                        message={form.errors.web_directory}
+                                    />
+                                </div>
+
+                                <div className="flex items-start gap-2.5 sm:col-span-2">
+                                    <Checkbox
+                                        id="settings-auto"
+                                        checked={form.data.auto_deploy}
+                                        onCheckedChange={(checked) =>
+                                            form.setData(
+                                                'auto_deploy',
+                                                checked === true,
+                                            )
+                                        }
+                                        disabled={!canUpdate}
+                                    />
+                                    <div className="grid gap-1">
+                                        <Label htmlFor="settings-auto">
+                                            Deploy automatically on every Git
+                                            push
+                                        </Label>
+                                        <p className="text-xs text-muted-foreground">
+                                            Pushes to{' '}
+                                            {form.data.branch || 'the branch'}{' '}
+                                            automatically trigger a new release.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="grid gap-2 sm:col-span-2">
+                                    <Label htmlFor="settings-deploy-script">
+                                        Custom Post-Deploy Commands (optional)
+                                    </Label>
+                                    <textarea
+                                        id="settings-deploy-script"
+                                        rows={3}
+                                        value={form.data.deploy_script}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'deploy_script',
+                                                e.target.value,
+                                            )
+                                        }
+                                        disabled={!canUpdate}
+                                        placeholder="e.g. php artisan horizon:terminate"
+                                        className="rounded-md border border-input bg-background p-3 font-mono text-xs"
+                                    />
+                                    <InputError
+                                        message={form.errors.deploy_script}
+                                    />
+                                </div>
+                            </>
+                        ) : null}
+                    </div>
+                </section>
+
+                {/* 3. SECURITY, HTTPS & ACCESS PROTECTION */}
+                <section className="rounded-xl border bg-card p-6 shadow-2xs">
+                    <h3 className="flex items-center gap-2 text-base font-semibold">
+                        <Shield className="size-4 text-primary" />
+                        Security, HTTPS &amp; Access Control
+                    </h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        Traffic protection rules enforced directly at Nginx on{' '}
+                        {app.server.name}. Let&apos;s Encrypt ACME renewal paths
+                        always remain open.
+                    </p>
+
+                    <div className="mt-5 space-y-4">
+                        <div className="flex items-start gap-3">
+                            <Checkbox
+                                id="settings-force-https"
+                                checked={form.data.force_https}
+                                onCheckedChange={(on) =>
+                                    form.setData('force_https', on === true)
                                 }
                                 disabled={!canUpdate}
-                                className="h-9 rounded-md border border-input bg-card px-2"
-                            >
-                                {types.map((t) => (
-                                    <option key={t.value} value={t.value}>
-                                        {t.label}
-                                    </option>
-                                ))}
-                            </select>
-                            <InputError message={form.errors.type} />
+                            />
+                            <div className="grid gap-0.5">
+                                <Label htmlFor="settings-force-https">
+                                    Force HTTPS Redirect (301)
+                                </Label>
+                                <p className="text-xs text-muted-foreground">
+                                    Automatically redirect plain HTTP traffic to
+                                    HTTPS on SSL-enabled domains.
+                                </p>
+                            </div>
                         </div>
-                    </>
-                ) : null}
-                <div className="grid gap-2">
-                    <Label htmlFor="settings-health">Health check path</Label>
-                    <Input
-                        id="settings-health"
-                        value={form.data.health_check_path}
-                        onChange={(e) =>
-                            form.setData('health_check_path', e.target.value)
-                        }
-                        disabled={!canUpdate}
-                        className="font-mono text-sm"
-                        spellCheck={false}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                        Each new release must answer here with a 2xx or 3xx
-                        before it gets traffic.
-                    </p>
-                    <InputError message={form.errors.health_check_path} />
-                </div>
-                {app.template === null ? (
-                    <div className="flex items-start gap-2 pt-7">
-                        <Checkbox
-                            id="settings-auto"
-                            checked={form.data.auto_deploy}
-                            onCheckedChange={(checked) =>
-                                form.setData('auto_deploy', checked === true)
-                            }
-                            disabled={!canUpdate}
-                        />
-                        <div className="grid gap-1">
-                            <Label htmlFor="settings-auto">
-                                Deploy on every push
-                            </Label>
-                            <p className="text-xs text-muted-foreground">
-                                Pushes to {form.data.branch || 'the branch'}{' '}
-                                start a deploy.
-                            </p>
+
+                        <div className="flex items-start gap-3">
+                            <Checkbox
+                                id="settings-sec-headers"
+                                checked={form.data.security_headers}
+                                onCheckedChange={(on) =>
+                                    form.setData(
+                                        'security_headers',
+                                        on === true,
+                                    )
+                                }
+                                disabled={!canUpdate}
+                            />
+                            <div className="grid gap-0.5">
+                                <Label htmlFor="settings-sec-headers">
+                                    Enable HTTP Security Headers
+                                </Label>
+                                <p className="text-xs text-muted-foreground">
+                                    Adds{' '}
+                                    <code className="font-mono">
+                                        X-Frame-Options: SAMEORIGIN
+                                    </code>
+                                    ,{' '}
+                                    <code className="font-mono">
+                                        X-Content-Type-Options: nosniff
+                                    </code>
+                                    , and{' '}
+                                    <code className="font-mono">
+                                        Referrer-Policy
+                                    </code>
+                                    .
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-start gap-3">
+                            <Checkbox
+                                id="settings-maintenance"
+                                checked={form.data.maintenance_mode}
+                                onCheckedChange={(on) =>
+                                    form.setData(
+                                        'maintenance_mode',
+                                        on === true,
+                                    )
+                                }
+                                disabled={!canUpdate}
+                            />
+                            <div className="grid gap-0.5">
+                                <Label htmlFor="settings-maintenance">
+                                    Maintenance Mode (HTTP 503)
+                                </Label>
+                                <p className="text-xs text-muted-foreground">
+                                    Temporarily display a clean Scheduled
+                                    Maintenance screen to visitors without
+                                    stopping containers.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="space-y-3 border-t pt-4">
+                            <div className="flex items-start gap-3">
+                                <Checkbox
+                                    id="settings-basic-auth"
+                                    checked={form.data.basic_auth_enabled}
+                                    onCheckedChange={(on) =>
+                                        form.setData(
+                                            'basic_auth_enabled',
+                                            on === true,
+                                        )
+                                    }
+                                    disabled={!canUpdate}
+                                />
+                                <div className="grid gap-0.5">
+                                    <Label htmlFor="settings-basic-auth">
+                                        Password Protection (HTTP Basic Auth)
+                                    </Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        Require a browser username and password
+                                        before visitors can view the site (ideal
+                                        for staging or private tools).
+                                    </p>
+                                </div>
+                            </div>
+
+                            {form.data.basic_auth_enabled ? (
+                                <div className="grid gap-4 pl-7 sm:grid-cols-2">
+                                    <div className="grid gap-1.5">
+                                        <Label htmlFor="basic-auth-user">
+                                            Username
+                                        </Label>
+                                        <Input
+                                            id="basic-auth-user"
+                                            value={form.data.basic_auth_user}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'basic_auth_user',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            disabled={!canUpdate}
+                                            placeholder="admin"
+                                            className="font-mono text-sm"
+                                        />
+                                        <InputError
+                                            message={
+                                                form.errors.basic_auth_user
+                                            }
+                                        />
+                                    </div>
+                                    <div className="grid gap-1.5">
+                                        <Label htmlFor="basic-auth-pass">
+                                            Password
+                                        </Label>
+                                        <Input
+                                            id="basic-auth-pass"
+                                            type="password"
+                                            value={
+                                                form.data.basic_auth_password
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'basic_auth_password',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            disabled={!canUpdate}
+                                            placeholder={
+                                                app.hasBasicAuthPassword
+                                                    ? '•••••••• (leave blank to keep current)'
+                                                    : 'Minimum 6 characters'
+                                            }
+                                        />
+                                        <InputError
+                                            message={
+                                                form.errors.basic_auth_password
+                                            }
+                                        />
+                                    </div>
+                                </div>
+                            ) : null}
                         </div>
                     </div>
-                ) : null}
+                </section>
+
                 {canUpdate ? (
-                    <div className="sm:col-span-2">
-                        <Button disabled={form.processing}>
-                            Save settings
+                    <div className="flex justify-end">
+                        <Button
+                            type="submit"
+                            disabled={form.processing}
+                            className="px-6"
+                        >
+                            {form.processing
+                                ? 'Saving & Syncing…'
+                                : 'Save Application Settings'}
                         </Button>
                     </div>
                 ) : null}
             </form>
 
+            {/* 4. GIT ACCESS & WEBHOOK */}
             {app.template === null ? (
-                <section aria-labelledby="git-access" className="grid gap-4">
+                <section
+                    aria-labelledby="git-access"
+                    className="grid gap-4 rounded-xl border bg-card p-6 shadow-2xs"
+                >
                     <h3 id="git-access" className="text-base font-semibold">
-                        Git access
+                        Git Deploy Key &amp; Webhook
                     </h3>
                     <div className="grid gap-2">
-                        <Label htmlFor="deploy-key">Deploy key</Label>
+                        <div className="flex items-center justify-between">
+                            <Label htmlFor="deploy-key">
+                                Public SSH Deploy Key
+                            </Label>
+                            <button
+                                type="button"
+                                onClick={() => copy(app.deployKey)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                            >
+                                {copied === app.deployKey ? (
+                                    <Check className="size-3.5 text-live" />
+                                ) : (
+                                    <Copy className="size-3.5" />
+                                )}
+                                {copied === app.deployKey
+                                    ? 'Copied'
+                                    : 'Copy Key'}
+                            </button>
+                        </div>
                         <textarea
                             id="deploy-key"
                             readOnly
                             value={app.deployKey}
                             rows={2}
-                            className="rounded-md border bg-mist p-2 font-mono text-xs break-all dark:bg-background"
+                            className="rounded-md border bg-muted/40 p-2.5 font-mono text-xs break-all"
                         />
                         <p className="text-xs text-muted-foreground">
                             {app.repositoryProvider === 'github'
-                                ? 'Added to the repository as a read-only deploy key.'
-                                : 'Add this as a read-only deploy key to a private repository.'}
+                                ? 'Added automatically to the repository as a read-only deploy key.'
+                                : 'Add this as a read-only deploy key to your private Git repository.'}
                         </p>
                     </div>
-                    {app.repositoryProvider === 'git' ? (
-                        <p className="text-sm text-muted-foreground">
-                            To deploy on every push, connect GitHub and create
-                            the app from the repository picker.
-                        </p>
-                    ) : null}
+
+                    <div className="grid gap-1.5">
+                        <div className="flex items-center justify-between">
+                            <Label>Push Webhook URL</Label>
+                            <button
+                                type="button"
+                                onClick={() => copy(app.webhookUrl)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                            >
+                                {copied === app.webhookUrl ? (
+                                    <Check className="size-3.5 text-live" />
+                                ) : (
+                                    <Copy className="size-3.5" />
+                                )}
+                                {copied === app.webhookUrl
+                                    ? 'Copied'
+                                    : 'Copy URL'}
+                            </button>
+                        </div>
+                        <code className="truncate rounded-md border bg-muted/40 px-3 py-2 font-mono text-xs">
+                            {app.webhookUrl}
+                        </code>
+                    </div>
                 </section>
             ) : null}
 
+            {/* 5. DANGER ZONE */}
             {canDelete ? (
                 <section
                     aria-labelledby="delete-app"
-                    className="grid gap-3 rounded-lg border border-halt/40 p-4"
+                    className="grid gap-3 rounded-xl border border-halt/40 bg-halt/5 p-6"
                 >
                     <h3 id="delete-app" className="font-semibold text-halt">
-                        Delete app
+                        Delete Application
                     </h3>
-                    <p className="text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                         Stops the app, removes its files and domains from{' '}
-                        {app.server.name} and deletes its deploy history. The
-                        server stays.
+                        {app.server.name}, and deletes its deploy history. The
+                        server itself stays intact.
                     </p>
                     {app.template ? (
-                        <p className="font-medium text-halt">
-                            This permanently deletes the app's data: its
-                            databases and uploaded files. It can't be undone.
+                        <p className="text-sm font-medium text-halt">
+                            Warning: This permanently deletes the app&apos;s
+                            containers, database volumes, and uploaded files.
+                            This cannot be undone.
                         </p>
                     ) : null}
                     <form
@@ -642,7 +2438,11 @@ function SettingsPanel({
                         className="flex max-w-lg flex-col gap-2"
                     >
                         <Label htmlFor="confirm-delete">
-                            Type {app.name} to confirm
+                            Type{' '}
+                            <span className="font-mono font-semibold">
+                                {app.name}
+                            </span>{' '}
+                            to confirm
                         </Label>
                         <div className="flex gap-2">
                             <Input
@@ -660,7 +2460,7 @@ function SettingsPanel({
                                     remove.data.confirm !== app.name
                                 }
                             >
-                                Delete app
+                                Delete App
                             </Button>
                         </div>
                         <InputError message={remove.errors.confirm} />

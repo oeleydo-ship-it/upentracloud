@@ -26,16 +26,25 @@ final class CreatePlatformDomain
     public function handle(Application $app): Domain
     {
         $label = rtrim(substr($app->slug, 0, 56), '-').'-'.strtolower(substr($app->ulid, -6));
-        $hostname = $label.'.'.config('domains.platform_domain');
+        $ipv4 = $app->server->ipv4;
+        $useSslip = config('domains.dns_driver') !== 'cloudflare'
+            && ! app()->runningUnitTests()
+            && $ipv4 !== null
+            && filter_var($ipv4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false;
+
+        $hostname = $useSslip
+            ? $label.'.'.str_replace('.', '-', $ipv4).'.sslip.io'
+            : $label.'.'.config('domains.platform_domain');
 
         // Behind Cloudflare, HTTPS comes from Cloudflare's edge and the origin certificate,
         // so the address never needs a Let's Encrypt certificate of its own.
-        $proxied = $this->origin->enabled();
+        $proxied = ! $useSslip && $this->origin->enabled();
         $domain = new Domain([
             'team_id' => $app->team_id,
             'application_id' => $app->id,
             'hostname' => $hostname,
             'kind' => 'platform',
+            'is_primary' => ! $app->domains()->where('is_primary', true)->exists(),
             'verified_at' => now(),
             'certificate_status' => $proxied ? 'cloudflare' : 'none',
         ]);

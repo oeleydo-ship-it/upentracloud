@@ -11,6 +11,7 @@ use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Jobs\DeleteProviderServer;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\SshKey;
+use App\Domains\Shared\Support\Shell;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
 use Illuminate\Validation\ValidationException;
@@ -82,7 +83,7 @@ final class DeleteServer
             return;
         }
 
-        $key = escapeshellarg(trim($publicKey));
+        $key = Shell::quote(trim($publicKey));
         $script = implode('; ', [
             'systemctl disable --now upentra-agent.timer 2>/dev/null || true',
             'rm -f /etc/systemd/system/upentra-agent.service /etc/systemd/system/upentra-agent.timer /usr/local/bin/upentra-agent',

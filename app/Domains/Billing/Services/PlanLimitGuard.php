@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Billing\Services;
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Billing\Models\Plan;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Servers\Enums\ServerStatus;
@@ -34,26 +35,56 @@ final class PlanLimitGuard
             Team::query()->whereKey($team->id)->lockForUpdate()->first();
 
             $plan = TeamPlan::for($team);
-            $limit = match ($resource) {
-                'servers' => $plan->max_servers,
-                'apps' => $plan->max_apps,
-                'deploys' => $plan->max_deploys_per_month,
-                default => $plan->max_members, // members, joining
-            };
+            $limit = $this->limit($plan, $resource);
 
             if ($limit === null || $this->used($team, $resource, $invitedEmail) < $limit) {
                 return;
             }
 
-            $what = match ($resource) {
-                'servers' => $limit === 1 ? '1 server' : "{$limit} servers",
-                'apps' => $limit === 1 ? '1 app' : "{$limit} apps",
-                'deploys' => "{$limit} deploys a month",
-                default => $limit === 1 ? '1 member' : "{$limit} members",
-            };
-
-            throw ValidationException::withMessages(['plan' => "Your {$plan->name} plan includes {$what}. Upgrade to add more."]);
+            throw ValidationException::withMessages(['plan' => $this->limitMessage($plan, $resource, $limit)]);
         });
+    }
+
+    /**
+     * @param  'servers'|'apps'|'deploys'|'members'  $resource
+     * @return array{plan: string, used: int, limit: int|null, reached: bool, message: string|null}
+     */
+    public function quota(Team $team, string $resource): array
+    {
+        $plan = TeamPlan::for($team);
+        $limit = $this->limit($plan, $resource);
+        $used = $this->used($team, $resource, null);
+        $reached = $limit !== null && $used >= $limit;
+
+        return [
+            'plan' => $plan->name,
+            'used' => $used,
+            'limit' => $limit,
+            'reached' => $reached,
+            'message' => $reached ? $this->limitMessage($plan, $resource, $limit) : null,
+        ];
+    }
+
+    private function limit(Plan $plan, string $resource): ?int
+    {
+        return match ($resource) {
+            'servers' => $plan->max_servers,
+            'apps' => $plan->max_apps,
+            'deploys' => $plan->max_deploys_per_month,
+            default => $plan->max_members, // members, joining
+        };
+    }
+
+    private function limitMessage(Plan $plan, string $resource, int $limit): string
+    {
+        $what = match ($resource) {
+            'servers' => $limit === 1 ? '1 server' : "{$limit} servers",
+            'apps' => $limit === 1 ? '1 app' : "{$limit} apps",
+            'deploys' => "{$limit} deploys a month",
+            default => $limit === 1 ? '1 member' : "{$limit} members",
+        };
+
+        return "Your {$plan->name} plan includes {$what}. Upgrade to add more.";
     }
 
     private function used(Team $team, string $resource, ?string $invitedEmail): int

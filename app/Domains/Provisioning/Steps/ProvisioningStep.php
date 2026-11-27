@@ -14,6 +14,7 @@ use App\Domains\Servers\Models\ServerEvent;
 use App\Domains\Servers\Models\ServerTask;
 use App\Domains\Ssh\Exceptions\HostKeyMismatch;
 use App\Domains\Ssh\Exceptions\SshException;
+use App\Domains\Ssh\Services\PhpseclibSshService;
 use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -83,6 +84,9 @@ abstract class ProvisioningStep implements ShouldQueue
 
         // Covers TimeoutExceededException too (it extends MaxAttemptsExceededException).
         $interrupted = $exception instanceof MaxAttemptsExceededException;
+
+        // If the worker died mid-script, its finally block never ran; clear the lock so a retry doesn't time out.
+        PhpseclibSshService::releaseScriptLock($server->id);
 
         // A task the interrupted job was running would otherwise stay "running" forever.
         ServerTask::query()

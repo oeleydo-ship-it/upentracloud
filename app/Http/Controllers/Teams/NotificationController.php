@@ -37,12 +37,76 @@ class NotificationController extends Controller
             ])->values()->all();
         }
 
+        $webhooks = Gate::allows('manageMembers', $team)
+            ? NotificationChannel::withoutTeamScope()
+                ->with('subscriptions')
+                ->where('team_id', $team->id)
+                ->whereIn('type', ['slack', 'discord', 'telegram'])
+                ->latest('id')
+                ->get()
+                ->map(fn (NotificationChannel $c): array => [
+                    'ulid' => $c->ulid,
+                    'type' => $c->type,
+                    'label' => $c->config['label'] ?? ucfirst($c->type),
+                    'events' => NotificationChannels::values($c),
+                ])
+                ->values()
+                ->all()
+            : [];
+
         return Inertia::render('teams/notifications', [
             'team' => ['ulid' => $team->ulid, 'name' => $team->name],
             'events' => array_map(fn (NotificationEvent $e) => ['value' => $e->value, 'label' => $e->label()], NotificationEvent::cases()),
             'mine' => $channels->eventsFor($team, $user),
             'members' => $members,
+            'webhooks' => $webhooks,
+            'canManage' => Gate::allows('manageMembers', $team),
         ]);
+    }
+
+    public function storeWebhook(Request $request, Team $team): RedirectResponse
+    {
+        Gate::authorize('manageMembers', $team);
+
+        $data = $request->validate([
+            'type' => ['required', Rule::in(['slack', 'discord', 'telegram'])],
+            'label' => ['nullable', 'string', 'max:80'],
+            'webhook_url' => ['required_if:type,slack,discord', 'nullable', 'url', 'max:255'],
+            'bot_token' => ['required_if:type,telegram', 'nullable', 'string', 'max:255'],
+            'chat_id' => ['required_if:type,telegram', 'nullable', 'string', 'max:80'],
+            'events' => ['required', 'array', 'min:1'],
+            'events.*' => [Rule::enum(NotificationEvent::class)],
+        ]);
+
+        $config = $data['type'] === 'telegram'
+            ? ['label' => $data['label'] ?? 'Telegram', 'bot_token' => $data['bot_token'], 'chat_id' => $data['chat_id']]
+            : ['label' => $data['label'] ?? ucfirst($data['type']), 'webhook_url' => $data['webhook_url']];
+
+        $channel = NotificationChannel::withoutTeamScope()->create([
+            'team_id' => $team->id,
+            'type' => $data['type'],
+            'user_id' => null,
+            'config' => $config,
+        ]);
+
+        foreach (array_unique($data['events']) as $event) {
+            $channel->subscriptions()->create(['event' => $event]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => ucfirst($data['type']).' channel added.']);
+
+        return back();
+    }
+
+    public function destroyWebhook(Team $team, NotificationChannel $channel): RedirectResponse
+    {
+        Gate::authorize('manageMembers', $team);
+        abort_unless($channel->team_id === $team->id && $channel->type !== 'email', 404);
+
+        $channel->delete();
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Notification channel removed.']);
+
+        return back();
     }
 
     public function update(Request $request, Team $team, NotificationChannels $channels): RedirectResponse

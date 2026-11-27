@@ -10,7 +10,7 @@ use App\Domains\Applications\Services\ProjectDetector;
 use App\Domains\Deployments\Scripts\NginxSite;
 use App\Domains\Domains\Services\OriginCertificate;
 
-/** Builds the nginx site for an app from its type and domains. */
+/** Builds the nginx site for an app from its type, runtime settings and domains. */
 final class SiteConfig
 {
     public function __construct(
@@ -19,15 +19,20 @@ final class SiteConfig
     ) {}
 
     /**
-     * Data for the `deploy.install-site` script: the rendered site, plus the Cloudflare
-     * origin certificate when the site serves a free address behind the proxy.
+     * Data for the `deploy.install-site` script: the rendered site, htpasswd credentials when
+     * Basic Auth is active, plus the Cloudflare origin certificate when needed.
      *
      * @param  array<string, mixed>|null  $package
-     * @return array{slug: string, config: string, upstreamPort: int|null, originCertificate: string|null, originKey: string|null}
+     * @return array{slug: string, config: string, upstreamPort: int|null, originCertificate: string|null, originKey: string|null, htpasswd: string|null}
      */
     public function installData(Application $app, AppType $type, ?array $package, ?int $upstreamPort): array
     {
         $origin = self::originHosts($app) !== [] ? $this->origin->current() : null;
+        $hasBasicAuth = $app->basic_auth_enabled
+            && $app->basic_auth_user !== null
+            && $app->basic_auth_user !== ''
+            && $app->basic_auth_password_hash !== null
+            && $app->basic_auth_password_hash !== '';
 
         return [
             'slug' => $app->slug,
@@ -35,6 +40,9 @@ final class SiteConfig
             'upstreamPort' => $upstreamPort,
             'originCertificate' => $origin === null ? null : base64_encode($origin['certificate']),
             'originKey' => $origin === null ? null : base64_encode($origin['key']),
+            'htpasswd' => $hasBasicAuth
+                ? base64_encode("{$app->basic_auth_user}:{$app->basic_auth_password_hash}\n")
+                : null,
         ];
     }
 
@@ -62,10 +70,23 @@ final class SiteConfig
         // Only once the origin certificate exists: nginx -t fails on a missing certificate file.
         $origin = $this->origin->current() === null ? [] : self::originHosts($app);
 
+        $runtimeOptions = [
+            'clientMaxBodySize' => $app->client_max_body_size ?: '64m',
+            'proxyReadTimeout' => $app->proxy_read_timeout > 0 ? $app->proxy_read_timeout : 300,
+            'forceHttps' => $app->force_https,
+            'securityHeaders' => $app->security_headers,
+            'basicAuth' => $app->basic_auth_enabled
+                && $app->basic_auth_user !== null
+                && $app->basic_auth_user !== ''
+                && $app->basic_auth_password_hash !== null
+                && $app->basic_auth_password_hash !== '',
+            'maintenanceMode' => $app->maintenance_mode,
+        ];
+
         return NginxSite::render(match (true) {
-            $type->isProxied() => ['slug' => $app->slug, 'mode' => 'proxy', 'serverNames' => $names, 'certificates' => $certificates, 'origin' => $origin],
-            $type === AppType::Laravel => ['slug' => $app->slug, 'mode' => 'php', 'serverNames' => $names, 'webDirectory' => $app->web_directory ?? 'public', 'certificates' => $certificates, 'origin' => $origin],
-            default => ['slug' => $app->slug, 'mode' => 'static', 'serverNames' => $names, 'webDirectory' => $this->webDirectory($app, $type, $package), 'spa' => $type === AppType::React, 'certificates' => $certificates, 'origin' => $origin],
+            $type->isProxied() => ['slug' => $app->slug, 'mode' => 'proxy', 'serverNames' => $names, 'certificates' => $certificates, 'origin' => $origin, ...$runtimeOptions],
+            $type === AppType::Laravel => ['slug' => $app->slug, 'mode' => 'php', 'serverNames' => $names, 'webDirectory' => $app->web_directory ?? 'public', 'certificates' => $certificates, 'origin' => $origin, ...$runtimeOptions],
+            default => ['slug' => $app->slug, 'mode' => 'static', 'serverNames' => $names, 'webDirectory' => $this->webDirectory($app, $type, $package), 'spa' => $type === AppType::React, 'certificates' => $certificates, 'origin' => $origin, ...$runtimeOptions],
         });
     }
 

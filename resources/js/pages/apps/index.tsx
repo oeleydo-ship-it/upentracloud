@@ -1,7 +1,17 @@
 import { Head, Link } from '@inertiajs/react';
+import {
+    AppWindow,
+    ExternalLink,
+    GitBranch,
+    Package,
+    Plus,
+    Server as ServerIcon,
+    Star,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DeploymentStatusDot } from '@/components/upentra/deployment-status';
 import { EmptyState } from '@/components/upentra/empty-state';
+import { useFavorites } from '@/hooks/use-favorites';
 import type { AppSummary } from '@/types/apps';
 
 export default function AppsIndex({
@@ -11,106 +21,205 @@ export default function AppsIndex({
     apps: AppSummary[];
     can: { create: boolean };
 }) {
+    const { isFavorite, toggleFavorite } = useFavorites();
+
     return (
         <>
-            <Head title="Apps" />
-            <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
+            <Head title="App Platform" />
+            <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-6 p-6 lg:p-8">
                 <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
-                        <h1 className="text-3xl font-semibold tracking-tight">
-                            Apps
+                        <h1 className="text-3xl font-bold tracking-tight">
+                            App Platform
                         </h1>
-                        <p className="mt-1 text-muted-foreground">
-                            What you deploy from Git to your servers.
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Applications deployed from Git repositories or
+                            installed from one-click Marketplace templates.
                         </p>
                     </div>
                     {can.create && apps.length > 0 ? (
-                        <Button asChild>
-                            <Link href="/apps/create">New app</Link>
-                        </Button>
+                        <div className="flex items-center gap-2">
+                            <Button variant="outline" asChild>
+                                <Link href="/marketplace">Marketplace</Link>
+                            </Button>
+                            <Button asChild>
+                                <Link href="/apps/create">
+                                    <Plus className="mr-1.5 size-4" />
+                                    New App
+                                </Link>
+                            </Button>
+                        </div>
                     ) : null}
                 </div>
 
                 {apps.length === 0 ? (
                     <EmptyState
                         title="Deploy your first app"
-                        description="Laravel, Next.js, React, Node.js, Docker or a static site, from GitHub or any Git URL."
+                        description="Deploy Laravel, Next.js, React, Node.js, Docker or static sites from Git, or launch WordPress and other stacks from the Marketplace."
                         action={
                             can.create ? (
-                                <Button asChild>
-                                    <Link href="/apps/create">New app</Link>
-                                </Button>
+                                <div className="flex gap-2">
+                                    <Button asChild>
+                                        <Link href="/apps/create">New App</Link>
+                                    </Button>
+                                    <Button variant="outline" asChild>
+                                        <Link href="/marketplace">
+                                            Browse Marketplace
+                                        </Link>
+                                    </Button>
+                                </div>
                             ) : undefined
                         }
                     />
                 ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-[720px] border-y bg-card text-left">
-                            <thead className="text-muted-foreground">
-                                <tr className="border-b">
-                                    <th className="px-3 py-2 font-medium">
-                                        Name
+                    <div className="overflow-x-auto rounded-xl border bg-card shadow-2xs">
+                        <table className="w-full min-w-[720px] text-left text-sm">
+                            <thead className="border-b bg-muted/30 text-xs text-muted-foreground">
+                                <tr>
+                                    <th className="px-4 py-3 font-medium">
+                                        Application
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Last deploy
+                                    <th className="px-4 py-3 font-medium">
+                                        Status
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-4 py-3 font-medium">
                                         Source
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-4 py-3 font-medium">
                                         Server
+                                    </th>
+                                    <th className="px-4 py-3 text-right font-medium">
+                                        Actions
                                     </th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                {apps.map((app) => (
-                                    <tr
-                                        key={app.ulid}
-                                        className="border-b last:border-0 hover:bg-accent/50"
-                                    >
-                                        <td className="px-3 py-2.5">
-                                            <Link
-                                                href={`/apps/${app.ulid}`}
-                                                className="font-medium hover:underline"
-                                            >
-                                                {app.name}
-                                            </Link>
-                                            <div className="text-xs text-muted-foreground">
-                                                {app.url ? (
-                                                    <span className="font-mono">
-                                                        {app.url.replace(
-                                                            /^https?:\/\//,
-                                                            '',
-                                                        )}
+                            <tbody className="divide-y">
+                                {apps.map((app) => {
+                                    const favId = `app:${app.ulid}`;
+                                    const starred = isFavorite(favId);
+
+                                    return (
+                                        <tr
+                                            key={app.ulid}
+                                            className="transition-colors hover:bg-muted/20"
+                                        >
+                                            <td className="px-4 py-3.5">
+                                                <div className="flex items-start gap-2.5">
+                                                    <div className="mt-0.5 rounded-md bg-primary/10 p-1.5 text-primary">
+                                                        <AppWindow className="size-4" />
+                                                    </div>
+                                                    <div>
+                                                        <div className="flex items-center gap-2">
+                                                            <Link
+                                                                href={`/apps/${app.ulid}`}
+                                                                className="font-semibold text-primary hover:underline"
+                                                            >
+                                                                {app.name}
+                                                            </Link>
+                                                            {app.maintenanceMode ? (
+                                                                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                                                                    Maintenance
+                                                                </span>
+                                                            ) : null}
+                                                        </div>
+                                                        <div className="mt-0.5 text-xs text-muted-foreground">
+                                                            {app.url ? (
+                                                                <a
+                                                                    href={
+                                                                        app.url
+                                                                    }
+                                                                    target="_blank"
+                                                                    rel="noreferrer"
+                                                                    className="inline-flex items-center gap-1 font-mono hover:text-foreground hover:underline"
+                                                                >
+                                                                    {app.url.replace(
+                                                                        /^https?:\/\//,
+                                                                        '',
+                                                                    )}
+                                                                    <ExternalLink className="size-3" />
+                                                                </a>
+                                                            ) : (
+                                                                app.typeLabel
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="px-4 py-3.5">
+                                                <DeploymentStatusDot
+                                                    status={app.latestStatus}
+                                                />
+                                            </td>
+                                            <td className="px-4 py-3.5 text-xs text-muted-foreground">
+                                                {app.template ? (
+                                                    <span className="inline-flex items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1 font-medium text-foreground">
+                                                        <Package className="size-3.5 text-primary" />
+                                                        {app.template.name}{' '}
+                                                        {app.template.version}
                                                     </span>
                                                 ) : (
-                                                    app.typeLabel
+                                                    <span className="inline-flex items-center gap-1.5 font-mono">
+                                                        <GitBranch className="size-3.5 text-muted-foreground" />
+                                                        {app.repository ??
+                                                            app.typeLabel}{' '}
+                                                        <span className="text-muted-foreground">
+                                                            ({app.branch})
+                                                        </span>
+                                                    </span>
                                                 )}
-                                            </div>
-                                        </td>
-                                        <td className="px-3 py-2.5">
-                                            <DeploymentStatusDot
-                                                status={app.latestStatus}
-                                            />
-                                        </td>
-                                        <td className="px-3 py-2.5 text-muted-foreground">
-                                            <span className="font-mono text-xs">
-                                                {app.repository}
-                                            </span>{' '}
-                                            <span className="text-xs">
-                                                ({app.branch})
-                                            </span>
-                                        </td>
-                                        <td className="px-3 py-2.5">
-                                            <Link
-                                                href={`/servers/${app.server.ulid}`}
-                                                className="hover:underline"
-                                            >
-                                                {app.server.name}
-                                            </Link>
-                                        </td>
-                                    </tr>
-                                ))}
+                                            </td>
+                                            <td className="px-4 py-3.5">
+                                                <Link
+                                                    href={`/servers/${app.server.ulid}`}
+                                                    className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                                                >
+                                                    <ServerIcon className="size-3.5" />
+                                                    {app.server.name}
+                                                </Link>
+                                            </td>
+                                            <td className="px-4 py-3.5 text-right">
+                                                <div className="inline-flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            toggleFavorite({
+                                                                id: favId,
+                                                                title: app.name,
+                                                                href: `/apps/${app.ulid}`,
+                                                                kind: 'app',
+                                                            })
+                                                        }
+                                                        aria-label={
+                                                            starred
+                                                                ? 'Remove from favorites'
+                                                                : 'Add to favorites'
+                                                        }
+                                                        className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                                    >
+                                                        <Star
+                                                            className={`size-4 ${
+                                                                starred
+                                                                    ? 'fill-amber-400 text-amber-400'
+                                                                    : ''
+                                                            }`}
+                                                        />
+                                                    </button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        asChild
+                                                    >
+                                                        <Link
+                                                            href={`/apps/${app.ulid}`}
+                                                        >
+                                                            Manage
+                                                        </Link>
+                                                    </Button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>

@@ -45,6 +45,9 @@ interface CloudProvider
     public function resize(string $providerId, string $size): void;
 
     /** @throws ProviderException */
+    public function snapshot(string $providerId, string $name): void;
+
+    /** @throws ProviderException */
     public function getMetrics(string $providerId): ProviderMetrics;
 
     /** @throws ProviderException */

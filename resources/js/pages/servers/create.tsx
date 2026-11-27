@@ -1,11 +1,15 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { Cloud, KeyRound, Server } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Cloud, KeyRound, RefreshCw, Server } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/upentra/empty-state';
+import {
+    PlanLimitAlert,
+    type QuotaStatus,
+} from '@/components/upentra/plan-limit-alert';
 import { cn } from '@/lib/utils';
 
 type Mode = 'managed' | 'own_provider' | 'byo';
@@ -70,13 +74,18 @@ export default function CreateServer({
     managedTypes,
     providerAccounts,
     catalog,
+    catalogErrors = {},
+    quota,
 }: {
     modes: { managed: boolean; ownProvider: boolean; byo: boolean };
     managedTypes: Option[];
     providerAccounts: Account[];
     catalog: Catalog;
+    catalogErrors?: Record<string, string>;
+    quota?: QuotaStatus;
 }) {
     const { currentTeam } = usePage().props;
+    const [syncing, setSyncing] = useState(false);
     const form = useForm({
         mode: '' as Mode | '',
         name: '',
@@ -133,6 +142,10 @@ export default function CreateServer({
                         Choose where your server should live.
                     </p>
                 </div>
+
+                {quota?.reached ? (
+                    <PlanLimitAlert quota={quota} className="max-w-4xl" />
+                ) : null}
 
                 <fieldset className="grid max-w-4xl gap-3 md:grid-cols-3">
                     <legend className="sr-only">Way to add a server</legend>
@@ -310,7 +323,44 @@ export default function CreateServer({
                                 )}
 
                                 <div className="grid max-w-sm gap-2">
-                                    <Label htmlFor="region">Region</Label>
+                                    <div className="flex items-center justify-between">
+                                        <Label htmlFor="region">Region</Label>
+                                        {providerType !== '' && (
+                                            <button
+                                                type="button"
+                                                disabled={syncing}
+                                                onClick={() => {
+                                                    setSyncing(true);
+                                                    router.post(
+                                                        '/servers/sync-catalog',
+                                                        {
+                                                            provider_type:
+                                                                providerType,
+                                                        },
+                                                        {
+                                                            preserveScroll: true,
+                                                            onFinish: () =>
+                                                                setSyncing(
+                                                                    false,
+                                                                ),
+                                                        },
+                                                    );
+                                                }}
+                                                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+                                            >
+                                                <RefreshCw
+                                                    className={cn(
+                                                        'size-3',
+                                                        syncing &&
+                                                            'animate-spin',
+                                                    )}
+                                                />
+                                                {syncing
+                                                    ? 'Syncing…'
+                                                    : 'Refresh regions'}
+                                            </button>
+                                        )}
+                                    </div>
                                     <select
                                         id="region"
                                         value={data.region}
@@ -325,14 +375,21 @@ export default function CreateServer({
                                         required
                                     >
                                         <option value="" disabled>
-                                            Choose a region
+                                            {typeCatalog.regions.length === 0
+                                                ? 'No regions available — click Refresh regions'
+                                                : 'Choose a region'}
                                         </option>
                                         {typeCatalog.regions.map((r) => (
                                             <option key={r.slug} value={r.slug}>
-                                                {r.name}
+                                                {r.name} ({r.slug})
                                             </option>
                                         ))}
                                     </select>
+                                    {catalogErrors[providerType] && (
+                                        <InputError
+                                            message={`Could not load regions: ${catalogErrors[providerType]}`}
+                                        />
+                                    )}
                                     <InputError message={errors.region} />
                                 </div>
 
@@ -423,21 +480,12 @@ export default function CreateServer({
                                                 </a>
                                             </p>
                                         ) : null}
-                                        {billingErrors.plan ? (
-                                            <p className="text-sm text-halt">
-                                                {billingErrors.plan}{' '}
-                                                <a
-                                                    href="/billing"
-                                                    className="underline"
-                                                >
-                                                    See plans
-                                                </a>
-                                            </p>
-                                        ) : null}
                                     </fieldset>
                                 ) : null}
                             </>
                         )}
+
+                        <PlanLimitAlert message={billingErrors.plan} />
 
                         <div>
                             <Button disabled={processing}>

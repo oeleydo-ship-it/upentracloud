@@ -7,7 +7,9 @@ use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Enums\ServerTaskStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerTask;
+use App\Domains\Ssh\Services\PhpseclibSshService;
 use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Support\Facades\Cache;
 
 it('closes a task left running when its job is interrupted and says so', function () {
     $server = Server::factory()->create(['status' => ServerStatus::Provisioning]);
@@ -32,4 +34,14 @@ it('runs long server jobs on one supervisor only', function () {
         ->and($defaults['supervisor-long']['queue'])->toContain('provisioning')->toContain('ssh')
         ->and($defaults['supervisor-long']['connection'])->toBe('redis-long')
         ->and(config('queue.connections.redis-long.retry_after'))->toBeGreaterThan($defaults['supervisor-long']['timeout']);
+});
+
+it('releases an orphaned SSH script lock when an interrupted step fails', function () {
+    $server = Server::factory()->create(['status' => ServerStatus::Provisioning]);
+    $lockKey = PhpseclibSshService::scriptLockKey($server->id);
+    expect(Cache::lock($lockKey, 3560)->get())->toBeTrue();
+
+    (new RunProvisioningScript($server->id))->failed(new MaxAttemptsExceededException('attempted too many times'));
+
+    expect(Cache::lock($lockKey, 60)->get())->toBeTrue();
 });

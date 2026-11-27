@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domains\Servers\Presenters;
 
+use App\Domains\Applications\Models\Application;
+use App\Domains\Backups\Models\BackupSchedule;
+use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Provisioning\ProvisioningPipeline;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Models\ServerSnapshot;
 use App\Domains\Servers\Models\ServerTask;
 
 /**
@@ -31,19 +35,54 @@ final class ServerPresenter
      */
     public function summary(Server $server): array
     {
+        $lastSnapshot = $server->relationLoaded('latestSnapshot')
+            ? $server->latestSnapshot
+            : ServerSnapshot::query()->where('server_id', $server->id)->latest('id')->first();
+
+        $appsCount = $server->getAttribute('applications_count')
+            ?? Application::query()->where('server_id', $server->id)->count();
+        $databasesCount = $server->getAttribute('databases_count')
+            ?? DatabaseInstance::query()->where('server_id', $server->id)->count();
+        $hasBackupSchedule = $server->getAttribute('backup_schedules_count') !== null
+            ? (int) $server->getAttribute('backup_schedules_count') > 0
+            : BackupSchedule::query()->where('server_id', $server->id)->exists();
+
         return [
             'ulid' => $server->ulid,
             'name' => $server->name,
             'status' => $server->status->value,
             'statusLabel' => $server->status->label(),
+            'statusStepText' => $this->statusStepText($server),
             'mode' => $server->mode->value,
             'modeLabel' => $server->mode->label(),
             'provider' => $server->provider_type?->label(),
             'region' => $server->region,
             'size' => $server->size,
+            'tags' => $server->tags ?? [],
             'ipv4' => $server->ipv4,
+            'monthlyCost' => $server->monthly_cost,
+            'appsCount' => (int) $appsCount,
+            'databasesCount' => (int) $databasesCount,
+            'provisionedAt' => $server->provisioned_at?->toIso8601String(),
+            'lastBackupAt' => $lastSnapshot?->created_at?->toIso8601String(),
+            'hasBackupSchedule' => $hasBackupSchedule,
+            'latestMetric' => $this->latestMetric($server),
             'createdAt' => $server->created_at?->toIso8601String(),
         ];
+    }
+
+    private function statusStepText(Server $server): ?string
+    {
+        return match ($server->status) {
+            ServerStatus::Deleting => 'Detaching volumes & tearing down…',
+            ServerStatus::Creating => 'Creating server at provider…',
+            ServerStatus::WaitingForIp => 'Waiting for public IP…',
+            ServerStatus::Connecting => 'Connecting over SSH…',
+            ServerStatus::Provisioning => $this->isInstallingAgent($server) ? 'Installing metrics agent…' : 'Installing server stack…',
+            ServerStatus::Failed => $server->failure_reason ?: 'Setup interrupted — check details',
+            ServerStatus::Offline => 'Powered off',
+            default => null,
+        };
     }
 
     /**
@@ -59,6 +98,7 @@ final class ServerPresenter
             'failureReason' => $server->failure_reason,
             'provisionedAt' => $server->provisioned_at?->toIso8601String(),
             'lastSeenAt' => $server->last_seen_at?->toIso8601String(),
+            'hourlyCost' => $server->hourly_cost,
             'monthlyCost' => $server->monthly_cost,
             'publicKey' => $server->sshKey?->public_key,
         ];

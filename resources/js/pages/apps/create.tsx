@@ -7,6 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/upentra/empty-state';
+import {
+    PlanLimitAlert,
+    type QuotaStatus,
+} from '@/components/upentra/plan-limit-alert';
 import { cn } from '@/lib/utils';
 import type { Option } from '@/types/apps';
 
@@ -33,10 +37,12 @@ export default function CreateApp({
     servers,
     types,
     github,
+    quota,
 }: {
     servers: { ulid: string; name: string }[];
     types: Option[];
     github: { username: string } | null;
+    quota?: QuotaStatus;
 }) {
     const [source, setSource] = useState<Source>(github ? 'github' : 'url');
     const [repositories, setRepositories] = useState<Repository[] | null>(null);
@@ -51,6 +57,7 @@ export default function CreateApp({
         branch: 'main',
     });
     const { data, setData, errors, processing } = form;
+    const billingErrors = errors as Record<string, string | undefined>;
 
     useEffect(() => {
         if (source !== 'github' || repositories !== null) {
@@ -133,6 +140,8 @@ export default function CreateApp({
                         can deploy it.
                     </p>
                 </div>
+
+                {quota?.reached ? <PlanLimitAlert quota={quota} /> : null}
 
                 <fieldset className="flex flex-col gap-4">
                     <legend className="mb-3 text-base font-semibold">
@@ -343,6 +352,8 @@ export default function CreateApp({
                         <InputError message={errors.type} />
                     </div>
                 </fieldset>
+
+                <PlanLimitAlert message={billingErrors.plan} />
 
                 <div>
                     <Button disabled={processing}>Create app</Button>

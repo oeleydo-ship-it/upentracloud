@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Teams;
 
 use App\Domains\Providers\Enums\ProviderType;
+use App\Domains\Providers\Jobs\SyncProviderCatalog;
 use App\Domains\Providers\Models\ProviderAccount;
+use App\Domains\Providers\Models\ProviderRegion;
+use App\Domains\Providers\ProviderManager;
 use App\Domains\Providers\Repositories\ProviderAccountRepository;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
@@ -15,6 +18,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class ProviderAccountController extends Controller
 {
@@ -32,7 +36,7 @@ class ProviderAccountController extends Controller
         ]);
     }
 
-    public function store(StoreProviderAccountRequest $request, Team $team): RedirectResponse
+    public function store(StoreProviderAccountRequest $request, Team $team, ProviderManager $providers): RedirectResponse
     {
         Gate::authorize('manageProviders', $team);
 
@@ -42,6 +46,14 @@ class ProviderAccountController extends Controller
             $request->string('name')->trim()->toString(),
             $request->string('token')->trim()->toString(),
         );
+
+        if (ProviderRegion::query()->where('provider_type', $account->type)->where('available', true)->doesntExist()) {
+            try {
+                (new SyncProviderCatalog($account->type))->handle($providers);
+            } catch (Throwable) {
+                SyncProviderCatalog::dispatch($account->type);
+            }
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$account->name} connected."]);
 

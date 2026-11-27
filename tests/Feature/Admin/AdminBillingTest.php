@@ -73,7 +73,16 @@ it('creates and removes markup rules and previews customer prices for every size
     $this->actingAs($this->admin)->get('/admin/markup')->assertInertia(fn (AssertableInertia $page) => $page
         ->component('admin/markup')
         ->has('rules', 2)
-        ->where('preview.0', ['provider' => 'Fake (local only)', 'size' => 'Small', 'cost' => '5.00', 'rule' => 'Fake (local only) Small: +$3.00', 'price' => '8.00', 'hourly' => '0.01096']));
+        ->where('preview.0', [
+            'provider' => 'Fake (local only)',
+            'size' => 'Small',
+            'cost' => '5.00',
+            'rule' => 'Fake (local only) Small: +$3.00',
+            'price' => '8.00',
+            'hourly' => '0.01096',
+            'margin' => '3.00',
+            'marginPercent' => '60.0',
+        ]));
 
     $this->actingAs($this->admin)->post('/admin/markup', ['scope' => 'global', 'type' => 'percent', 'value' => '30'])
         ->assertSessionHasErrors(['scope' => 'There is already a rule for this scope. Edit that one instead.']);
@@ -81,6 +90,11 @@ it('creates and removes markup rules and previews customer prices for every size
         ->assertSessionHasErrors('size_slug');
 
     $rule = MarkupRule::query()->where('scope', 'provider_size')->sole();
+    $this->actingAs($this->admin)->put("/admin/markup/{$rule->ulid}", ['type' => 'percent', 'value' => '50'])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+    expect($rule->fresh()->only(['type', 'value']))->toBe(['type' => 'percent', 'value' => '50.00']);
+
     $this->actingAs($this->admin)->delete("/admin/markup/{$rule->ulid}")->assertRedirect();
     expect(MarkupRule::query()->count())->toBe(1);
 });

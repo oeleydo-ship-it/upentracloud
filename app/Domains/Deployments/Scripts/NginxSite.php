@@ -26,15 +26,31 @@ final class NginxSite
 
     private const WEB_DIRECTORY = '/^(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9._\/-]{0,99}$/';
 
+    private const BODY_SIZE = '/^(16|32|64|128|256|512|1024)m$/';
+
     /**
      * Hostnames listed in `certificates` (each must also be a server name) get their own
      * HTTPS server with the Let's Encrypt certificate stored under that hostname, and
-     * their plain-HTTP requests are redirected. The others are served over HTTP.
+     * their plain-HTTP requests are redirected (when `forceHttps` is true).
      *
      * Hostnames listed in `origin` are free addresses behind the Cloudflare proxy: HTTPS
      * with the platform's Cloudflare origin certificate, plain HTTP redirected.
      *
-     * @param  array{slug: string, mode: 'php'|'static'|'proxy', serverNames: list<string>, webDirectory?: string|null, spa?: bool, certificates?: list<string>, origin?: list<string>}  $site
+     * @param  array{
+     *     slug: string,
+     *     mode: 'php'|'static'|'proxy',
+     *     serverNames: list<string>,
+     *     webDirectory?: string|null,
+     *     spa?: bool,
+     *     certificates?: list<string>,
+     *     origin?: list<string>,
+     *     clientMaxBodySize?: string,
+     *     proxyReadTimeout?: int,
+     *     forceHttps?: bool,
+     *     securityHeaders?: bool,
+     *     basicAuth?: bool,
+     *     maintenanceMode?: bool
+     * }  $site
      */
     public static function render(array $site): string
     {
@@ -42,20 +58,39 @@ final class NginxSite
         $names = array_values(array_unique(array_map(fn (string $name) => self::check(strtolower($name), self::HOSTNAME, 'hostname'), $site['serverNames'])));
         $secure = array_values(array_intersect($names, array_map(strtolower(...), $site['certificates'] ?? [])));
         $origin = array_values(array_diff(array_intersect($names, array_map(strtolower(...), $site['origin'] ?? [])), $secure));
-        $plain = array_values(array_diff($names, $secure, $origin));
+        $forceHttps = $site['forceHttps'] ?? true;
+        $plain = $forceHttps
+            ? array_values(array_diff($names, $secure, $origin))
+            : $names;
 
         if ($names === []) {
             throw new InvalidArgumentException('An nginx site needs at least one hostname.');
         }
 
+        $maxBody = self::check($site['clientMaxBodySize'] ?? '64m', self::BODY_SIZE, 'client_max_body_size');
+        $timeout = max(30, min(900, (int) ($site['proxyReadTimeout'] ?? 300)));
+        $securityHeaders = (bool) ($site['securityHeaders'] ?? false);
+        $basicAuth = (bool) ($site['basicAuth'] ?? false);
+        $maintenanceMode = (bool) ($site['maintenanceMode'] ?? false);
+
+        $authDirectives = $basicAuth
+            ? "        auth_basic \"Restricted\";\n        auth_basic_user_file /etc/nginx/upentra/{$slug}.htpasswd;\n"
+            : '';
+
         $current = "/home/upentra/apps/{$slug}/current";
-        $body = match ($site['mode']) {
-            'php' => self::php($current.'/'.self::check(trim($site['webDirectory'] ?? 'public', '/'), self::WEB_DIRECTORY, 'web directory')),
-            'static' => self::static(self::root($current, $site['webDirectory'] ?? null), (bool) ($site['spa'] ?? false)),
-            'proxy' => self::proxy($slug),
-        };
+        $body = $maintenanceMode
+            ? self::maintenance()
+            : match ($site['mode']) {
+                'php' => self::php($current.'/'.self::check(trim($site['webDirectory'] ?? 'public', '/'), self::WEB_DIRECTORY, 'web directory'), $authDirectives),
+                'static' => self::static(self::root($current, $site['webDirectory'] ?? null), (bool) ($site['spa'] ?? false), $authDirectives),
+                'proxy' => self::proxy($slug, $timeout, $authDirectives),
+            };
+
         $acme = "    location ^~ /.well-known/acme-challenge/ {\n        root /var/www/letsencrypt;\n        default_type text/plain;\n    }\n";
-        $logs = "    client_max_body_size 64m;\n    access_log /var/log/nginx/upentra-{$slug}.access.log;\n    error_log /var/log/nginx/upentra-{$slug}.error.log;\n";
+        $headersBlock = $securityHeaders
+            ? "    add_header X-Frame-Options \"SAMEORIGIN\" always;\n    add_header X-Content-Type-Options \"nosniff\" always;\n    add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;\n"
+            : '';
+        $logs = "    client_max_body_size {$maxBody};\n    access_log /var/log/nginx/upentra-{$slug}.access.log;\n    error_log /var/log/nginx/upentra-{$slug}.error.log;\n{$headersBlock}";
 
         $config = "# Managed by Upentra. Changes are overwritten on the next deploy.\n";
 
@@ -67,7 +102,7 @@ final class NginxSite
             $config .= "server {\n    listen 80;\n    listen [::]:80;\n    server_name ".implode(' ', $plain).";\n{$logs}\n{$acme}\n{$body}}\n";
         }
 
-        if ([...$secure, ...$origin] !== []) {
+        if ($forceHttps && [...$secure, ...$origin] !== []) {
             $config .= "\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name ".implode(' ', [...$secure, ...$origin]).";\n\n{$acme}\n    location / {\n        return 301 https://\$host\$request_uri;\n    }\n}\n";
         }
 
@@ -85,14 +120,21 @@ final class NginxSite
         return $config;
     }
 
-    private static function php(string $root): string
+    private static function maintenance(): string
+    {
+        $html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maintenance</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center}div{max-width:420px;padding:2rem}h1{font-size:1.5rem;margin-bottom:.5rem}p{color:#94a3b8;font-size:.95rem;line-height:1.5}</style></head><body><div><h1>Scheduled Maintenance</h1><p>This application is temporarily offline for maintenance. Please check back in a few moments.</p></div></body></html>';
+
+        return "    error_page 503 @maintenance;\n    location / {\n        return 503;\n    }\n    location @maintenance {\n        default_type text/html;\n        add_header Retry-After 300 always;\n        return 503 '{$html}';\n    }\n";
+    }
+
+    private static function php(string $root, string $authDirectives): string
     {
         return <<<NGINX
                 root {$root};
                 index index.php index.html;
 
                 location / {
-                    try_files \$uri \$uri/ /index.php?\$query_string;
+            {$authDirectives}        try_files \$uri \$uri/ /index.php?\$query_string;
                 }
 
                 location ~ \.php$ {
@@ -110,7 +152,7 @@ final class NginxSite
             NGINX;
     }
 
-    private static function static(string $root, bool $spa): string
+    private static function static(string $root, bool $spa, string $authDirectives): string
     {
         $fallback = $spa ? '/index.html' : '=404';
 
@@ -119,7 +161,7 @@ final class NginxSite
                 index index.html;
 
                 location / {
-                    try_files \$uri \$uri/ {$fallback};
+            {$authDirectives}        try_files \$uri \$uri/ {$fallback};
                 }
 
                 location ~ /\.(?!well-known) {
@@ -129,11 +171,11 @@ final class NginxSite
             NGINX;
     }
 
-    private static function proxy(string $slug): string
+    private static function proxy(string $slug, int $timeout, string $authDirectives): string
     {
         return <<<NGINX
                 location / {
-                    proxy_pass http://upentra_{$slug};
+            {$authDirectives}        proxy_pass http://upentra_{$slug};
                     proxy_http_version 1.1;
                     proxy_set_header Host \$host;
                     proxy_set_header X-Real-IP \$remote_addr;
@@ -141,7 +183,7 @@ final class NginxSite
                     proxy_set_header X-Forwarded-Proto \$scheme;
                     proxy_set_header Upgrade \$http_upgrade;
                     proxy_set_header Connection \$connection_upgrade;
-                    proxy_read_timeout 300s;
+                    proxy_read_timeout {$timeout}s;
                 }
 
             NGINX;

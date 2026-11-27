@@ -1,5 +1,5 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { type FormEvent, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,21 +21,153 @@ type PreviewRow = {
     rule: string | null;
     price: string | null;
     hourly: string | null;
+    margin: string | null;
+    marginPercent: string | null;
 };
 
 const SELECT =
     'h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+
+function RuleRow({ rule }: { rule: Rule }) {
+    const [editing, setEditing] = useState(false);
+    const editForm = useForm({
+        type: rule.type,
+        value: rule.value,
+    });
+
+    const save = (event: FormEvent) => {
+        event.preventDefault();
+        editForm.put(`/admin/markup/${rule.ulid}`, {
+            preserveScroll: true,
+            onSuccess: () => setEditing(false),
+        });
+    };
+
+    if (editing) {
+        return (
+            <li className="px-4 py-3">
+                <form
+                    onSubmit={save}
+                    className="flex flex-wrap items-end gap-3"
+                >
+                    <span className="mr-auto text-sm font-medium">
+                        {rule.label}
+                    </span>
+                    <div className="grid gap-1">
+                        <Label
+                            htmlFor={`edit-type-${rule.ulid}`}
+                            className="text-xs"
+                        >
+                            Markup
+                        </Label>
+                        <select
+                            id={`edit-type-${rule.ulid}`}
+                            className={SELECT}
+                            value={editForm.data.type}
+                            onChange={(e) =>
+                                editForm.setData('type', e.target.value)
+                            }
+                        >
+                            <option value="percent">Percent</option>
+                            <option value="fixed">Fixed $ a month</option>
+                        </select>
+                    </div>
+                    <div className="grid gap-1">
+                        <Label
+                            htmlFor={`edit-value-${rule.ulid}`}
+                            className="text-xs"
+                        >
+                            {editForm.data.type === 'percent'
+                                ? 'Percent'
+                                : 'Dollars'}
+                        </Label>
+                        <Input
+                            id={`edit-value-${rule.ulid}`}
+                            inputMode="decimal"
+                            className="w-28"
+                            value={editForm.data.value}
+                            onChange={(e) =>
+                                editForm.setData('value', e.target.value)
+                            }
+                        />
+                    </div>
+                    <Button size="sm" disabled={editForm.processing}>
+                        Save
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                            editForm.reset();
+                            editForm.clearErrors();
+                            setEditing(false);
+                        }}
+                    >
+                        Cancel
+                    </Button>
+                    <div className="w-full">
+                        <InputError
+                            message={
+                                editForm.errors.type ?? editForm.errors.value
+                            }
+                        />
+                    </div>
+                </form>
+            </li>
+        );
+    }
+
+    return (
+        <li className="flex items-center justify-between gap-3 px-4 py-2">
+            <span>{rule.label}</span>
+            <div className="flex items-center gap-1">
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setEditing(true)}
+                >
+                    Edit
+                </Button>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive"
+                    onClick={() => {
+                        if (
+                            window.confirm(
+                                `Remove "${rule.label}"? New servers use the next matching rule.`,
+                            )
+                        ) {
+                            router.delete(`/admin/markup/${rule.ulid}`, {
+                                preserveScroll: true,
+                            });
+                        }
+                    }}
+                >
+                    Remove
+                </Button>
+            </div>
+        </li>
+    );
+}
 
 export default function AdminMarkup({
     rules,
     preview,
     providers,
     sizes,
+    managedEnabled = true,
+    platformProvidersCount = 0,
+    lastCatalogSync = null,
 }: {
     rules: Rule[];
     preview: PreviewRow[];
     providers: { value: string; label: string }[];
     sizes: { providerType: string; slug: string; name: string }[];
+    managedEnabled?: boolean;
+    platformProvidersCount?: number;
+    lastCatalogSync?: string | null;
 }) {
     const form = useForm({
         scope: 'global',
@@ -44,6 +176,7 @@ export default function AdminMarkup({
         type: 'percent',
         value: '',
     });
+    const [syncing, setSyncing] = useState(false);
     const hasGlobal = rules.some((r) => r.scope === 'global');
 
     const add = (event: FormEvent) => {
@@ -54,21 +187,83 @@ export default function AdminMarkup({
         });
     };
 
+    const syncCatalog = () => {
+        setSyncing(true);
+        router.post(
+            '/admin/providers/sync',
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setSyncing(false),
+            },
+        );
+    };
+
     return (
         <>
             <Head title="Markup" />
             <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8">
-                <div>
-                    <h1 className="text-3xl font-semibold tracking-tight">
-                        Managed server markup
-                    </h1>
-                    <p className="mt-1 max-w-prose text-muted-foreground">
-                        Customers pay the provider&apos;s monthly cost plus this
-                        markup. The most specific rule wins: a size, then a
-                        provider, then everything. Existing servers keep the
-                        price they were created at.
-                    </p>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <h1 className="text-3xl font-semibold tracking-tight">
+                            Managed server markup
+                        </h1>
+                        <p className="mt-1 max-w-prose text-muted-foreground">
+                            Customers pay the provider&apos;s monthly cost plus
+                            this markup. The most specific rule wins: a size,
+                            then a provider, then everything. Existing servers
+                            keep the price they were created at.
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            variant="outline"
+                            disabled={syncing}
+                            onClick={syncCatalog}
+                        >
+                            {syncing
+                                ? 'Syncing…'
+                                : 'Sync catalog & pricing'}
+                        </Button>
+                        <Button variant="ghost" asChild>
+                            <Link href="/admin/servers?mode=managed">
+                                Managed servers
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
+
+                {!managedEnabled ? (
+                    <div
+                        role="alert"
+                        className="max-w-3xl rounded-lg border border-caution/50 bg-caution/10 p-4 text-sm"
+                    >
+                        Managed servers mode is currently turned off in{' '}
+                        <Link
+                            href="/admin/settings"
+                            className="font-medium underline"
+                        >
+                            Platform settings
+                        </Link>
+                        .
+                    </div>
+                ) : null}
+
+                {platformProvidersCount === 0 ? (
+                    <div
+                        role="alert"
+                        className="max-w-3xl rounded-lg border border-caution/50 bg-caution/10 p-4 text-sm"
+                    >
+                        No platform provider API tokens are connected yet.{' '}
+                        <Link
+                            href="/admin/providers"
+                            className="font-medium underline"
+                        >
+                            Connect a provider account
+                        </Link>{' '}
+                        to provision managed servers and sync pricing.
+                    </div>
+                ) : null}
 
                 {!hasGlobal ? (
                     <div
@@ -92,31 +287,7 @@ export default function AdminMarkup({
                     ) : (
                         <ul className="divide-y rounded-lg border bg-card">
                             {rules.map((rule) => (
-                                <li
-                                    key={rule.ulid}
-                                    className="flex items-center justify-between gap-3 px-4 py-2"
-                                >
-                                    <span>{rule.label}</span>
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        className="text-destructive"
-                                        onClick={() => {
-                                            if (
-                                                window.confirm(
-                                                    `Remove "${rule.label}"? New servers use the next matching rule.`,
-                                                )
-                                            ) {
-                                                router.delete(
-                                                    `/admin/markup/${rule.ulid}`,
-                                                    { preserveScroll: true },
-                                                );
-                                            }
-                                        }}
-                                    >
-                                        Remove
-                                    </Button>
-                                </li>
+                                <RuleRow key={rule.ulid} rule={rule} />
                             ))}
                         </ul>
                     )}
@@ -240,9 +411,16 @@ export default function AdminMarkup({
                     aria-labelledby="preview"
                     className="flex flex-col gap-3"
                 >
-                    <h2 id="preview" className="text-base font-semibold">
-                        What customers pay
-                    </h2>
+                    <div className="flex items-baseline justify-between gap-4 max-w-5xl">
+                        <h2 id="preview" className="text-base font-semibold">
+                            What customers pay
+                        </h2>
+                        {lastCatalogSync ? (
+                            <span className="text-xs text-muted-foreground">
+                                Catalog updated {lastCatalogSync}
+                            </span>
+                        ) : null}
+                    </div>
                     <div className="max-w-5xl overflow-x-auto rounded-lg border bg-card">
                         <table className="w-full text-sm">
                             <thead className="text-left text-xs text-muted-foreground">
@@ -277,6 +455,12 @@ export default function AdminMarkup({
                                     >
                                         Customer price
                                     </th>
+                                    <th
+                                        scope="col"
+                                        className="px-4 py-2 text-right font-medium"
+                                    >
+                                        Margin
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
@@ -298,6 +482,11 @@ export default function AdminMarkup({
                                             {row.price === null
                                                 ? 'Not on sale'
                                                 : `$${row.price} / month · $${row.hourly} / hour`}
+                                        </td>
+                                        <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">
+                                            {row.margin === null
+                                                ? '—'
+                                                : `+$${row.margin} (${row.marginPercent}%)`}
                                         </td>
                                     </tr>
                                 ))}

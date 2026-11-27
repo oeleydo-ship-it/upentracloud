@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Servers;
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Backups\Models\BackupSchedule;
+use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Billing\Services\ServerPricing;
 use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
+use App\Domains\Providers\Jobs\SyncProviderCatalog;
 use App\Domains\Providers\Models\ProviderAccount;
 use App\Domains\Providers\Models\ProviderRegion;
 use App\Domains\Providers\Models\ProviderSize;
+use App\Domains\Providers\ProviderManager;
 use App\Domains\Providers\Repositories\ProviderAccountRepository;
 use App\Domains\Scheduling\Services\CronSchedule;
 use App\Domains\Servers\Actions\ByoConnection;
@@ -19,6 +23,7 @@ use App\Domains\Servers\Actions\CreateServer;
 use App\Domains\Servers\Enums\ServerMode;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Models\ServerSnapshot;
 use App\Domains\Servers\Presenters\OperatePresenter;
 use App\Domains\Servers\Presenters\ServerPresenter;
 use App\Domains\Teams\Models\Team;
@@ -29,25 +34,36 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class ServerController extends Controller
 {
     public function __construct(private readonly ServerPresenter $presenter) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         Gate::authorize('viewAny', Server::class);
 
+        /** @var User|null $user */
+        $user = $request->user();
+
         return Inertia::render('servers/index', [
-            'servers' => Server::query()->latest('id')->get()
+            'servers' => Server::query()
+                ->with(['latestMetric', 'latestSnapshot'])
+                ->withCount(['applications', 'databases', 'backupSchedules'])
+                ->latest('id')
+                ->get()
                 ->map(fn (Server $server) => $this->presenter->summary($server))->values()->all(),
+            'projects' => $user === null ? [] : $user->teams()->orderBy('name')->get(['teams.ulid', 'teams.name'])
+                ->map(fn (Team $t) => ['ulid' => $t->ulid, 'name' => $t->name])->values()->all(),
             'can' => ['create' => Gate::allows('create', Server::class)],
         ]);
     }
 
-    public function create(PlatformSettings $settings, ProviderAccountRepository $accounts): Response
+    public function create(PlatformSettings $settings, ProviderAccountRepository $accounts, ProviderManager $providers, PlanLimitGuard $limits): Response
     {
         Gate::authorize('create', Server::class);
 
@@ -61,6 +77,17 @@ class ServerController extends Controller
         ));
         $types = collect([...$managedTypes, ...$teamAccounts->map(fn (ProviderAccount $a) => $a->type)])->unique()->values();
 
+        $catalogErrors = [];
+        foreach ($types as $type) {
+            if (ProviderRegion::query()->where('provider_type', $type)->where('available', true)->doesntExist()) {
+                try {
+                    (new SyncProviderCatalog($type))->handle($providers);
+                } catch (Throwable $e) {
+                    $catalogErrors[$type->value] = $e->getMessage();
+                }
+            }
+        }
+
         return Inertia::render('servers/create', [
             'modes' => [
                 'managed' => $switches['managed'] && $managedTypes !== [],
@@ -72,7 +99,29 @@ class ServerController extends Controller
                 'ulid' => $a->ulid, 'name' => $a->name, 'type' => $a->type->value, 'typeLabel' => $a->type->label(),
             ])->values()->all(),
             'catalog' => $types->mapWithKeys(fn (ProviderType $type) => [$type->value => self::catalog($type)])->all(),
+            'catalogErrors' => $catalogErrors,
+            'quota' => $limits->quota($team, 'servers'),
         ]);
+    }
+
+    public function syncCatalog(Request $request, ProviderManager $providers): RedirectResponse
+    {
+        Gate::authorize('create', Server::class);
+
+        $data = $request->validate([
+            'provider_type' => ['required', Rule::enum(ProviderType::class)],
+        ]);
+
+        $type = ProviderType::from($data['provider_type']);
+
+        try {
+            (new SyncProviderCatalog($type))->handle($providers);
+            Inertia::flash('toast', ['type' => 'success', 'message' => "{$type->label()} regions and sizes refreshed."]);
+        } catch (Throwable $e) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => "Could not sync {$type->label()}: {$e->getMessage()}"]);
+        }
+
+        return back();
     }
 
     public function store(StoreServerRequest $request, CreateServer $createServer, ByoConnection $byo): RedirectResponse
@@ -112,6 +161,21 @@ class ServerController extends Controller
             'workers' => $operate->workers($server),
             'laravelApps' => $operate->laravelApps($server),
             'cronPresets' => CronSchedule::presets(),
+            'snapshots' => ServerSnapshot::query()->where('server_id', $server->id)->latest('id')->get()
+                ->map(fn (ServerSnapshot $sn) => [
+                    'ulid' => $sn->ulid,
+                    'name' => $sn->name,
+                    'status' => $sn->status,
+                    'createdAt' => $sn->created_at->toIso8601String(),
+                ])->values()->all(),
+            'backupSchedules' => BackupSchedule::query()->with('destination')->where('server_id', $server->id)->latest('id')->get()
+                ->map(fn (BackupSchedule $bs) => [
+                    'ulid' => $bs->ulid,
+                    'frequency' => $bs->frequency,
+                    'retentionDays' => $bs->retention_days,
+                    'destinationName' => $bs->destination->name,
+                    'lastRunAt' => $bs->last_run_at?->toIso8601String(),
+                ])->values()->all(),
             'can' => [
                 'manage' => Gate::allows('manage', $server),
                 'manageDatabases' => Gate::allows('create', [DatabaseInstance::class, $server]),

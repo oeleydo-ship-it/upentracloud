@@ -10,6 +10,7 @@ use App\Domains\Applications\Actions\UpdateApplication;
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Presenters\ApplicationPresenter;
+use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\SourceControl\Services\GitHubAccounts;
@@ -34,18 +35,20 @@ class AppController extends Controller
         Gate::authorize('viewAny', Application::class);
 
         return Inertia::render('apps/index', [
-            'apps' => Application::query()->with('server')->latest('id')->get()
+            'apps' => Application::query()->with(['server', 'templateInstall.template'])->latest('id')->get()
                 ->map(fn (Application $a) => $this->presenter->summary($a))->values()->all(),
             'can' => ['create' => Gate::allows('create', Application::class)],
         ]);
     }
 
-    public function create(Request $request, GitHubAccounts $accounts): Response
+    public function create(Request $request, GitHubAccounts $accounts, PlanLimitGuard $limits): Response
     {
         Gate::authorize('create', Application::class);
 
         /** @var User $user */
         $user = $request->user();
+        /** @var Team $team */
+        $team = app(CurrentTeam::class)->get();
         $github = $accounts->for($user);
 
         return Inertia::render('apps/create', [
@@ -53,6 +56,7 @@ class AppController extends Controller
                 ->map(fn (Server $s) => ['ulid' => $s->ulid, 'name' => $s->name])->values()->all(),
             'types' => array_map(fn (AppType $t) => ['value' => $t->value, 'label' => $t->label()], AppType::cases()),
             'github' => $github === null ? null : ['username' => $github->username],
+            'quota' => $limits->quota($team, 'apps'),
         ]);
     }
 
@@ -75,16 +79,19 @@ class AppController extends Controller
     public function show(Request $request, Application $app): Response
     {
         Gate::authorize('view', $app);
+        $app->loadMissing(['server', 'templateInstall.template']);
 
         /** @var User $user */
         $user = $request->user();
 
+        $viewSecrets = $user->can('viewSecrets', $app);
+
         return Inertia::render('apps/show', [
-            'app' => $this->presenter->detail($app),
+            'app' => $this->presenter->detail($app, $viewSecrets),
             'latestDeployment' => $this->presenter->latestDeployment($app),
             'deployments' => $this->presenter->deployments($app),
             'domains' => $this->presenter->domains($app),
-            'environment' => $this->presenter->environment($app, $user->can('viewSecrets', $app)),
+            'environment' => $this->presenter->environment($app, $viewSecrets),
             'types' => array_map(fn (AppType $t) => ['value' => $t->value, 'label' => $t->label()], AppType::cases()),
             'can' => [
                 'update' => $user->can('update', $app),
@@ -99,19 +106,39 @@ class AppController extends Controller
     {
         Gate::authorize('update', $app);
 
-        /** @var array{branch: string, auto_deploy: bool, health_check_path: string, type: string} $input */
+        $isTemplate = $app->isTemplate();
+
         $input = $request->validate([
-            'branch' => ['required', 'string', 'max:200', 'regex:'.StoreAppRequest::BRANCH],
-            'auto_deploy' => ['required', 'boolean'],
-            'health_check_path' => ['required', 'string', 'max:200', 'regex:/^\/[A-Za-z0-9._~\/?=&%-]*$/'],
-            'type' => ['required', Rule::enum(AppType::class)],
+            'name' => ['sometimes', 'required', 'string', 'max:50'],
+            'branch' => [$isTemplate ? 'sometimes' : 'required', 'string', 'max:200', 'regex:'.StoreAppRequest::BRANCH],
+            'auto_deploy' => [$isTemplate ? 'sometimes' : 'required', 'boolean'],
+            'health_check_path' => ['sometimes', 'required', 'string', 'max:200', 'regex:/^\/[A-Za-z0-9._~\/?=&%-]*$/'],
+            'type' => [$isTemplate ? 'sometimes' : 'required', Rule::enum(AppType::class)],
+            'web_directory' => ['sometimes', 'nullable', 'string', 'max:100', 'regex:/^(?!.*\.\.)[A-Za-z0-9_.\/-]*$/'],
+            'deploy_script' => ['sometimes', 'nullable', 'string', 'max:10000'],
+            'client_max_body_size' => ['sometimes', 'string', Rule::in(['16m', '32m', '64m', '128m', '256m', '512m', '1024m'])],
+            'proxy_read_timeout' => ['sometimes', 'integer', 'min:30', 'max:900'],
+            'force_https' => ['sometimes', 'boolean'],
+            'security_headers' => ['sometimes', 'boolean'],
+            'maintenance_mode' => ['sometimes', 'boolean'],
+            'basic_auth_enabled' => ['sometimes', 'boolean'],
+            'basic_auth_user' => ['sometimes', 'nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._-]+$/'],
+            'basic_auth_password' => ['sometimes', 'nullable', 'string', 'min:6', 'max:120'],
         ], [
             'branch.regex' => "That isn't a valid branch name.",
             'health_check_path.regex' => 'Use a path that starts with /, like /up.',
+            'web_directory.regex' => 'Use a safe relative directory path like public or dist.',
+            'basic_auth_user.regex' => 'Use letters, numbers, dots, dashes or underscores.',
         ]);
 
-        $updateApplication->handle($app, $input);
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Settings saved. They apply to the next deploy.']);
+        $reloadedLive = $updateApplication->handle($app, $input);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $reloadedLive
+                ? 'Settings saved and applied live on '.$app->server->name.'.'
+                : 'Settings saved.',
+        ]);
 
         return back();
     }

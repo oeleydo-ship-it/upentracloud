@@ -239,3 +239,68 @@ it('waits for a slow app to start answering before judging it', function () {
         ->and($result->output())->toContain('Waiting for the app to start')
         ->toContain('::http:: 200');
 })->skipOnWindows();
+
+it('includes ERESOLVE --legacy-peer-deps fallback in the npm install script', function () {
+    $script = deployScript('install-node', [...deployData(), 'packageManager' => 'npm']);
+
+    expect($script)->toContain('npm ci')
+        ->toContain('npm install --no-audit --no-fund')
+        ->toContain('ERESOLVE')
+        ->toContain('--legacy-peer-deps');
+});
+
+it('retries npm install with --legacy-peer-deps only on ERESOLVE peer dependency conflicts', function () {
+    $dir = sys_get_temp_dir().'/npm-install-'.uniqid();
+    mkdir("{$dir}/bin", 0755, true);
+    mkdir("{$dir}/shared", 0755, true);
+    mkdir("{$dir}/release", 0755, true);
+    touch("{$dir}/shared/.env.node");
+
+    $script = deployScript('install-node', [
+        ...deployData(),
+        'appPath' => $dir,
+        'release' => "{$dir}/release",
+        'packageManager' => 'npm',
+    ]);
+    file_put_contents("{$dir}/install.sh", $script);
+
+    $run = fn () => Process::env(['PATH' => "{$dir}/bin:".getenv('PATH')])->run(['bash', "{$dir}/install.sh"]);
+
+    // 1. Normal install succeeds without --legacy-peer-deps.
+    file_put_contents("{$dir}/bin/npm", "#!/bin/bash\necho \"npm \$*\" >> {$dir}/calls.log\nexit 0\n");
+    chmod("{$dir}/bin/npm", 0755);
+    $ok = $run();
+    expect($ok->successful())->toBeTrue($ok->output())
+        ->and(file_get_contents("{$dir}/calls.log"))->toBe("npm install --no-audit --no-fund\n");
+
+    // 2. ERESOLVE conflict with package-lock.json retries with npm ci --legacy-peer-deps and succeeds.
+    @unlink("{$dir}/calls.log");
+    touch("{$dir}/release/package-lock.json");
+    file_put_contents("{$dir}/bin/npm", <<<BASH
+#!/bin/bash
+echo "npm \$*" >> {$dir}/calls.log
+for arg in "\$@"; do
+    if [ "\$arg" = "--legacy-peer-deps" ]; then
+        exit 0
+    fi
+done
+echo "npm error code ERESOLVE" >&2
+echo "npm error Conflicting peer dependency: esbuild@0.28.2" >&2
+exit 1
+BASH
+    );
+    chmod("{$dir}/bin/npm", 0755);
+    $eresolve = $run();
+    expect($eresolve->successful())->toBeTrue($eresolve->output())
+        ->and($eresolve->output())->toContain('retrying with --legacy-peer-deps')
+        ->and(file_get_contents("{$dir}/calls.log"))->toBe("npm ci\nnpm ci --legacy-peer-deps\n");
+
+    // 3. Non-ERESOLVE failure does not retry with --legacy-peer-deps and exits non-zero.
+    @unlink("{$dir}/calls.log");
+    @unlink("{$dir}/release/package-lock.json");
+    file_put_contents("{$dir}/bin/npm", "#!/bin/bash\necho \"npm \$*\" >> {$dir}/calls.log\necho \"npm error code ENOTFOUND\" >&2\nexit 1\n");
+    chmod("{$dir}/bin/npm", 0755);
+    $otherFailure = $run();
+    expect($otherFailure->successful())->toBeFalse()
+        ->and(file_get_contents("{$dir}/calls.log"))->toBe("npm install --no-audit --no-fund\n");
+})->skipOnWindows();

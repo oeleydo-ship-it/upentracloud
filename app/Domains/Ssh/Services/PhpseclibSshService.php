@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Domains\Ssh\Services;
 
 use App\Domains\Servers\Models\Server;
+use App\Domains\Shared\Support\Shell;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Exceptions\HostKeyMismatch;
 use App\Domains\Ssh\Exceptions\SshException;
 use App\Domains\Ssh\KeyGenerator;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use phpseclib3\Crypt\Common\PrivateKey;
@@ -47,20 +49,42 @@ final class PhpseclibSshService implements SshService
         return new CommandResult(is_int($exitCode) ? $exitCode : -1, $output, $timedOut);
     }
 
+    public static function scriptLockKey(int $serverId): string
+    {
+        return "ssh:script:{$serverId}";
+    }
+
+    public static function releaseScriptLock(int $serverId): void
+    {
+        Cache::lock(self::scriptLockKey($serverId))->forceRelease();
+    }
+
     public function runScript(Server $server, string $script, ?callable $onOutput = null, int $timeout = 1800): CommandResult
     {
-        $lock = Cache::lock("ssh:script:{$server->id}", $timeout + 60);
+        $lock = Cache::lock(self::scriptLockKey($server->id), $timeout + 60);
 
-        if (! $lock->block(30)) {
-            throw new SshException('Another task is still running on this server. Try again when it finishes.');
+        try {
+            $lock->block(30);
+        } catch (LockTimeoutException $e) {
+            throw new SshException('Another task is still running on this server. Try again when it finishes.', previous: $e);
         }
 
         try {
             $path = self::SCRIPT_DIR.'/'.Str::uuid().'.sh';
-            $this->execute($server, 'mkdir -p '.self::SCRIPT_DIR.' && chmod 700 '.self::SCRIPT_DIR, timeout: 30);
-            $this->upload($server, $script, $path);
+            $prep = $this->execute($server, 'mkdir -p '.self::SCRIPT_DIR.' && chmod 700 '.self::SCRIPT_DIR, timeout: 30);
+            if ($prep->exitCode !== 0) {
+                $detail = trim($prep->output);
+                if (str_contains(strtolower($detail), 'password has expired') || str_contains(strtolower($detail), 'password change required')) {
+                    throw new SshException('Root password on this VM was expired by the cloud provider before SSH key registration. Use "Recreate VM" to provision a clean instance.');
+                }
 
-            $quoted = escapeshellarg($path);
+                throw new SshException($detail !== '' ? "SSH command rejected: {$detail}" : "Couldn't prepare ".self::SCRIPT_DIR.' on the server.');
+            }
+
+            $normalized = str_replace(["\r\n", "\r"], "\n", $script);
+            $this->upload($server, $normalized, $path);
+
+            $quoted = Shell::quote($path);
 
             return $this->execute(
                 $server,
@@ -75,13 +99,28 @@ final class PhpseclibSshService implements SshService
 
     public function upload(Server $server, string $contents, string $remotePath): void
     {
-        $sftp = $this->connect($server);
+        try {
+            $sftp = $this->connect($server);
+            $ok = $sftp->put($remotePath, $contents);
+            $sftp->disconnect();
 
-        if (! $sftp->put($remotePath, $contents)) {
-            throw new SshException("Couldn't write {$remotePath} on the server.");
+            if ($ok) {
+                return;
+            }
+        } catch (HostKeyMismatch $e) {
+            throw $e;
+        } catch (Throwable) {
+            // Fall back to SSH exec + base64 when SFTP subsystem closes or is unavailable.
         }
 
-        $sftp->disconnect();
+        $encoded = Shell::quote(base64_encode($contents));
+        $target = Shell::quote($remotePath);
+        $result = $this->execute($server, "printf '%s' {$encoded} | base64 -d > {$target}", timeout: 60);
+
+        if ($result->exitCode !== 0) {
+            $detail = trim($result->output);
+            throw new SshException($detail !== '' ? "Couldn't write {$remotePath}: {$detail}" : "Couldn't write {$remotePath} on the server.");
+        }
     }
 
     public function download(Server $server, string $remotePath): string
@@ -112,12 +151,12 @@ final class PhpseclibSshService implements SshService
 
     public function restartService(Server $server, string $service): CommandResult
     {
-        return $this->execute($server, 'systemctl restart '.escapeshellarg($service), timeout: 120);
+        return $this->execute($server, 'systemctl restart '.Shell::quote($service), timeout: 120);
     }
 
     public function readLog(Server $server, string $path, int $lines = 200): string
     {
-        return $this->execute($server, 'tail -n '.max(1, $lines).' '.escapeshellarg($path), timeout: 30)->output;
+        return $this->execute($server, 'tail -n '.max(1, $lines).' '.Shell::quote($path), timeout: 30)->output;
     }
 
     /**

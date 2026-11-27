@@ -35,6 +35,10 @@ final class SuspendUser
             throw ValidationException::withMessages(['user' => 'Remove super admin from this account before suspending it.']);
         }
 
+        if ($user->suspended_at !== null) {
+            throw ValidationException::withMessages(['user' => "{$user->name} is already suspended."]);
+        }
+
         $user->forceFill(['suspended_at' => now(), 'suspension_reason' => $reason])->save();
         $user->tokens()->delete();
 

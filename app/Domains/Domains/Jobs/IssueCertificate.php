@@ -47,10 +47,17 @@ final class IssueCertificate implements ShouldQueue
         $app = $domain->application;
         $domain->forceFill(['certificate_status' => 'pending', 'failure_reason' => null])->save();
 
+        $configuredEmail = (string) config('domains.acme_email');
+        $ownerEmail = $app->team->owner->email ?? '';
+        $candidateEmail = ($configuredEmail !== '' && $configuredEmail !== 'ssl@upentra.app')
+            ? $configuredEmail
+            : $ownerEmail;
+        $email = self::isPublicEmail($candidateEmail) ? $candidateEmail : null;
+
         try {
             $result = $ssh->runScript($app->server, $scripts->render('domains.issue-certificate', [
                 'hostname' => $domain->hostname,
-                'email' => (string) config('domains.acme_email'),
+                'email' => $email,
             ]), timeout: 240);
         } catch (SshException $e) {
             $this->failWith($domain, "Couldn't reach the server to request a certificate: {$e->getMessage()}");
@@ -87,10 +94,23 @@ final class IssueCertificate implements ShouldQueue
         }
     }
 
+    private static function isPublicEmail(string $email): bool
+    {
+        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return false;
+        }
+
+        return preg_match('/\.(test|local|localhost|internal|example|invalid)$/i', $email) !== 1;
+    }
+
     private function explain(string $output, string $host, string $ip): string
     {
         if (preg_match('/too many (certificates|failed authorizations)|rateLimited/i', $output) === 1) {
             return "Let's Encrypt's limit for {$host} was reached. Upentra will try again later.";
+        }
+
+        if (preg_match('/invalidContact|invalid email/i', $output) === 1) {
+            return "Let's Encrypt rejected the ACME contact email address. Set DOMAINS_ACME_EMAIL to a valid public email.";
         }
 
         return "Let's Encrypt couldn't reach {$host}. Check the A record points to {$ip} and port 80 is open.";

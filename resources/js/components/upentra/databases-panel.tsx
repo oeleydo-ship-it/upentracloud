@@ -1,5 +1,13 @@
-import { router, useForm, usePage } from '@inertiajs/react';
-import { Check, Copy } from 'lucide-react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
+import {
+    Check,
+    CheckCircle2,
+    Copy,
+    Link2,
+    Plug,
+    RefreshCw,
+    XCircle,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
@@ -7,6 +15,12 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    type ConnectionCheckResult,
+    DatabaseConnectDialog,
+    type ServerAppOption,
+    verifyDatabaseOnServer,
+} from '@/components/upentra/database-connect-dialog';
 import { useClipboard } from '@/hooks/use-clipboard';
 import type {
     DatabaseEngine,
@@ -55,8 +69,8 @@ function PasswordBox({ password }: { password: OneTimePassword }) {
                 </Button>
             </div>
             <p className="text-sm text-muted-foreground">
-                Copy it now. You won't see it again; if it's lost, change the
-                password.
+                Copy it now. You won&apos;t see it again; if it&apos;s lost,
+                change the password.
             </p>
         </div>
     );
@@ -129,6 +143,10 @@ function Access({
 
 export function DatabasesPanel({
     serverUlid,
+    serverName = 'Server',
+    serverIpv4 = null,
+    serverSshPort = 22,
+    apps = [],
     databases,
     users,
     postgresInstalled,
@@ -136,6 +154,10 @@ export function DatabasesPanel({
     password,
 }: {
     serverUlid: string;
+    serverName?: string;
+    serverIpv4?: string | null;
+    serverSshPort?: number;
+    apps?: ServerAppOption[];
     databases: DatabaseRow[];
     users: DatabaseUserRow[];
     postgresInstalled: boolean;
@@ -153,6 +175,24 @@ export function DatabasesPanel({
         databases: [] as string[],
     });
     const base = `/servers/${serverUlid}`;
+
+    const [connectTargetUlid, setConnectTargetUlid] = useState<string | null>(
+        null,
+    );
+    const [testingUlid, setTestingUlid] = useState<string | null>(null);
+    const [checks, setChecks] = useState<Record<string, ConnectionCheckResult>>(
+        {},
+    );
+
+    const activeConnectDb =
+        databases.find((d) => d.ulid === connectTargetUlid) ?? null;
+
+    const runTest = async (dbUlid: string) => {
+        setTestingUlid(dbUlid);
+        const res = await verifyDatabaseOnServer(serverUlid, dbUlid);
+        setChecks((prev) => ({ ...prev, [dbUlid]: res }));
+        setTestingUlid(null);
+    };
 
     const createDatabase = (event: FormEvent) => {
         event.preventDefault();
@@ -186,50 +226,135 @@ export function DatabasesPanel({
                     </p>
                 ) : (
                     <ul className="divide-y rounded-lg border bg-card">
-                        {databases.map((db) => (
-                            <li
-                                key={db.ulid}
-                                className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3"
-                            >
-                                <span className="font-mono text-sm font-medium">
-                                    {db.name}
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                    {db.engineLabel}
-                                </span>
-                                <span className="font-mono text-xs text-muted-foreground">{`${db.host}:${db.port}`}</span>
-                                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                                    {db.users.length > 0
-                                        ? `Users: ${db.users.join(', ')}`
-                                        : 'No users yet'}
-                                </span>
-                                {canManage ? (
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        className="text-destructive"
-                                        aria-label={`Delete ${db.name}`}
-                                        onClick={() => {
-                                            const confirm = confirmTyped(
-                                                db.name,
-                                                'database and all its data',
-                                            );
-                                            if (confirm) {
-                                                router.delete(
-                                                    `${base}/databases/${db.ulid}`,
-                                                    {
-                                                        data: { confirm },
-                                                        preserveScroll: true,
-                                                    },
-                                                );
+                        {databases.map((db) => {
+                            const check = checks[db.ulid];
+                            const isTesting = testingUlid === db.ulid;
+
+                            return (
+                                <li
+                                    key={db.ulid}
+                                    className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
+                                >
+                                    <span className="font-mono text-sm font-medium">
+                                        {db.name}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">
+                                        {db.engineLabel}
+                                    </span>
+                                    <span className="font-mono text-xs text-muted-foreground">{`${db.host}:${db.port}`}</span>
+                                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                                        {db.users.length > 0
+                                            ? `Users: ${db.users.join(', ')}`
+                                            : 'No users yet'}
+                                        {db.connectedApps &&
+                                        db.connectedApps.length > 0 ? (
+                                            <span className="ml-2 inline-flex flex-wrap items-center gap-1 align-middle">
+                                                {db.connectedApps.map((app) => (
+                                                    <span
+                                                        key={app.ulid}
+                                                        className="inline-flex flex-wrap items-center gap-1"
+                                                    >
+                                                        <Link
+                                                            href={`/apps/${app.ulid}`}
+                                                            className="inline-flex items-center gap-1 rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-medium text-primary hover:bg-primary/20"
+                                                        >
+                                                            <Link2 className="size-2.5" />
+                                                            {app.name}
+                                                        </Link>
+                                                        {app.url ? (
+                                                            <a
+                                                                href={app.url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="font-mono text-[11px] text-muted-foreground hover:text-primary hover:underline"
+                                                            >
+                                                                {app.domain ??
+                                                                    app.url.replace(
+                                                                        /^https?:\/\//,
+                                                                        '',
+                                                                    )}
+                                                            </a>
+                                                        ) : null}
+                                                    </span>
+                                                ))}
+                                            </span>
+                                        ) : null}
+                                        {check ? (
+                                            <span
+                                                className={`ml-3 inline-flex items-center gap-1 font-medium ${
+                                                    check.connected
+                                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                                        : 'text-destructive'
+                                                }`}
+                                            >
+                                                {check.connected ? (
+                                                    <CheckCircle2 className="size-3" />
+                                                ) : (
+                                                    <XCircle className="size-3" />
+                                                )}
+                                                {check.connected
+                                                    ? `Online (v${check.engineVersion} · ${check.tables ?? 0} tables · ${check.sizeMb ?? '0.00'} MB)`
+                                                    : check.message}
+                                            </span>
+                                        ) : null}
+                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={isTesting}
+                                            onClick={() =>
+                                                void runTest(db.ulid)
                                             }
-                                        }}
-                                    >
-                                        Delete
-                                    </Button>
-                                ) : null}
-                            </li>
-                        ))}
+                                        >
+                                            <RefreshCw
+                                                className={`mr-1 size-3.5 ${isTesting ? 'animate-spin' : ''}`}
+                                            />
+                                            Test
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            onClick={() =>
+                                                setConnectTargetUlid(db.ulid)
+                                            }
+                                        >
+                                            <Plug className="mr-1 size-3.5" />
+                                            Connect
+                                        </Button>
+                                        {canManage ? (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                className="text-destructive"
+                                                aria-label={`Delete ${db.name}`}
+                                                onClick={() => {
+                                                    const confirm =
+                                                        confirmTyped(
+                                                            db.name,
+                                                            'database and all its data',
+                                                        );
+                                                    if (confirm) {
+                                                        router.delete(
+                                                            `${base}/databases/${db.ulid}`,
+                                                            {
+                                                                data: {
+                                                                    confirm,
+                                                                },
+                                                                preserveScroll: true,
+                                                            },
+                                                        );
+                                                    }
+                                                }}
+                                            >
+                                                Delete
+                                            </Button>
+                                        ) : null}
+                                    </div>
+                                </li>
+                            );
+                        })}
                     </ul>
                 )}
                 <InputError message={errors.confirm} />
@@ -468,12 +593,45 @@ export function DatabasesPanel({
                         </div>
                         <InputError message={errors.username} />
                         <p className="text-xs text-muted-foreground">
-                            Databases listen on this server only (127.0.0.1).
-                            Use them from apps on the same server.
+                            Databases listen on this server (127.0.0.1). Click{' '}
+                            <strong>Connect</strong> on any database above to
+                            link an app or connect remotely over SSH.
                         </p>
                     </form>
                 ) : null}
             </section>
+
+            <DatabaseConnectDialog
+                open={activeConnectDb !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setConnectTargetUlid(null);
+                    }
+                }}
+                db={
+                    activeConnectDb
+                        ? {
+                              ...activeConnectDb,
+                              serverUlid,
+                              serverName,
+                              serverIpv4,
+                              serverSshPort,
+                          }
+                        : null
+                }
+                serverUsers={users}
+                serverApps={apps}
+                canManage={canManage}
+                password={password}
+                initialCheck={
+                    activeConnectDb
+                        ? (checks[activeConnectDb.ulid] ?? null)
+                        : null
+                }
+                onCheckResult={(ulid, res) =>
+                    setChecks((prev) => ({ ...prev, [ulid]: res }))
+                }
+            />
         </div>
     );
 }

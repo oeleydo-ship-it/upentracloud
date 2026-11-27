@@ -60,6 +60,24 @@ final class ServerPricing
         }
     }
 
+    /**
+     * Compute monthly margin amount and percentage from provider cost and customer price.
+     *
+     * @return array{amount: string, percent: string}
+     */
+    public static function margin(string|float $cost, string|float $price): array
+    {
+        $costVal = (float) $cost;
+        $priceVal = (float) $price;
+        $amount = $priceVal - $costVal;
+        $percent = $costVal > 0 ? ($amount / $costVal) * 100 : 0.0;
+
+        return [
+            'amount' => number_format($amount, 2, '.', ''),
+            'percent' => number_format($percent, 1, '.', ''),
+        ];
+    }
+
     /** Rounds up, ignoring float noise below a millionth of the last place. */
     private static function ceil(float $value, int $places): float
     {

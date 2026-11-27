@@ -30,16 +30,68 @@ final class HetznerProvider extends HttpCloudProvider
 
     public function createServer(CreateServerData $data): ProviderServer
     {
-        $json = $this->send('POST', '/servers', [
+        $payload = [
             'name' => $data->name,
             'server_type' => $data->size,
             'location' => $data->region,
             'image' => self::IMAGE,
             'user_data' => $data->userData,
             'labels' => ['managed_by' => 'upentra', ...$data->labels],
-        ]);
+        ];
+
+        if ($data->publicKey !== null) {
+            $keyId = $this->ensureSshKey($data->name, $data->publicKey);
+            if ($keyId !== null) {
+                $payload['ssh_keys'] = [$keyId];
+            }
+        }
+
+        $json = $this->send('POST', '/servers', $payload);
 
         return $this->toServer($json['server'] ?? []);
+    }
+
+    private function ensureSshKey(string $name, string $publicKey): ?int
+    {
+        $fingerprint = self::md5Fingerprint($publicKey);
+
+        if ($fingerprint !== null) {
+            try {
+                /** @var list<array{id?: int}> $existing */
+                $existing = $this->send('GET', '/ssh_keys', ['fingerprint' => $fingerprint])['ssh_keys'] ?? [];
+                if (isset($existing[0]['id'])) {
+                    return $existing[0]['id'];
+                }
+            } catch (\Throwable) {
+                // Create below.
+            }
+        }
+
+        try {
+            $created = $this->send('POST', '/ssh_keys', [
+                'name' => "upentra-{$name}",
+                'public_key' => trim($publicKey),
+            ])['ssh_key']['id'] ?? null;
+
+            return is_int($created) ? $created : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private static function md5Fingerprint(string $publicKey): ?string
+    {
+        $parts = preg_split('/\s+/', trim($publicKey));
+        if (! is_array($parts) || ! isset($parts[1])) {
+            return null;
+        }
+
+        $blob = base64_decode($parts[1], true);
+        if (! is_string($blob) || $blob === '') {
+            return null;
+        }
+
+        return implode(':', str_split(md5($blob), 2));
     }
 
     public function findByLabel(string $key, string $value): ?ProviderServer
@@ -78,6 +130,11 @@ final class HetznerProvider extends HttpCloudProvider
     public function resize(string $providerId, string $size): void
     {
         $this->send('POST', "/servers/{$providerId}/actions/change_type", ['server_type' => $size, 'upgrade_disk' => false]);
+    }
+
+    public function snapshot(string $providerId, string $name): void
+    {
+        $this->send('POST', "/servers/{$providerId}/actions/create_image", ['type' => 'snapshot', 'description' => $name]);
     }
 
     public function getMetrics(string $providerId): ProviderMetrics

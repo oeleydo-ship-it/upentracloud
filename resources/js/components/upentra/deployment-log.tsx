@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { DeploymentTrack } from '@/components/upentra/deployment-track';
-import { cn } from '@/lib/utils';
 import { STAGE_LABELS } from '@/types/apps';
 import type { DeploymentStageRow, StageName } from '@/types/apps';
 
@@ -15,7 +14,7 @@ function focusStage(stages: DeploymentStageRow[]): StageName {
 
 /**
  * A deployment's track with each station's output underneath. Follows the live stage
- * until the reader picks a station; the log sticks to the bottom unless scrolled up.
+ * until the reader picks a station on the track; the log sticks to the bottom unless scrolled up.
  */
 export function DeploymentLog({
     stages,
@@ -48,35 +47,12 @@ export function DeploymentLog({
                     label: STAGE_LABELS[s.stage],
                     status: s.status,
                 }))}
+                selectedKey={selected}
+                onSelect={(key) => {
+                    pinned.current = true;
+                    setPicked(key as StageName);
+                }}
             />
-            <div
-                role="group"
-                aria-label="Show the output of"
-                className="flex flex-wrap gap-1"
-            >
-                {stages.map((s) => (
-                    <button
-                        key={s.stage}
-                        type="button"
-                        aria-pressed={s.stage === selected}
-                        onClick={() => {
-                            pinned.current = true;
-                            setPicked(s.stage);
-                        }}
-                        className={cn(
-                            'rounded-md px-2.5 py-1 text-[13px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                            s.stage === selected
-                                ? 'bg-foreground text-background'
-                                : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-                            s.status === 'failed' &&
-                                s.stage !== selected &&
-                                'text-halt',
-                        )}
-                    >
-                        {STAGE_LABELS[s.stage]}
-                    </button>
-                ))}
-            </div>
             <section
                 aria-label={`${label} output`}
                 className="overflow-hidden rounded-lg border bg-graphite text-[#d9dfe4]"

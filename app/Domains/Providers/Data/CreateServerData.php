@@ -15,5 +15,6 @@ final readonly class CreateServerData
         public string $size,
         public string $userData,
         public array $labels = [],
+        public ?string $publicKey = null,
     ) {}
 }

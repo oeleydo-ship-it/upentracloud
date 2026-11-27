@@ -39,7 +39,7 @@ it('gives the server page its databases, cron jobs, workers and service state', 
         ->where('server.postgresInstalled', false)
         ->where('server.crontabOutOfSync', true)
         ->where('server.workersOutOfSync', false)
-        ->where('databases.0', ['ulid' => $this->db->ulid, 'name' => 'shop', 'engine' => 'mysql', 'engineLabel' => 'MySQL', 'host' => '127.0.0.1', 'port' => 3306, 'users' => ['shop_app']])
+        ->where('databases.0', ['ulid' => $this->db->ulid, 'name' => 'shop', 'engine' => 'mysql', 'engineLabel' => 'MySQL', 'host' => '127.0.0.1', 'port' => 3306, 'users' => ['shop_app'], 'connectedApps' => []])
         ->where('databaseUsers.0', ['ulid' => $this->user->ulid, 'username' => 'shop_app', 'engine' => 'mysql', 'databases' => [$this->db->ulid]])
         ->where('cronJobs.0.expression', '*/5 * * * *')
         ->where('cronJobs.0.appName', 'Shop')

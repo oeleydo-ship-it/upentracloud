@@ -6,6 +6,7 @@ namespace App\Domains\Deployments\Pipeline\Stages;
 
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Services\EnvRenderer;
+use App\Domains\Applications\Services\LaravelAppSetup;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
@@ -77,6 +78,10 @@ final class ActivateStage implements PipelineStage
 
         $previous = DeploymentContext::marker($result->output, 'previous');
         $context->previousRelease = $previous !== null && $previous !== '' && $previous !== $context->releasePath ? $previous : null;
+
+        if ($context->type === AppType::Laravel) {
+            app(LaravelAppSetup::class)->syncEnabledServices($app, $context->deployment->triggeredBy);
+        }
     }
 
     /**

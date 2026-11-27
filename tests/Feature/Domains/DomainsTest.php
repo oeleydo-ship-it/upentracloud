@@ -17,6 +17,7 @@ use App\Domains\Ssh\Testing\FakeSshService;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Domains\Teams\Models\Team;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
     config(['domains.platform_domain' => 'upentra.test']);
@@ -208,4 +209,147 @@ it('still refuses adding the same hostname twice to one app', function () {
 
     $this->actingAs(domainOwner($app))->post("/apps/{$app->ulid}/domains", ['hostname' => 'shop.example.com'])
         ->assertSessionHasErrors(['hostname' => 'This app already has that domain.']);
+});
+
+it('renders the dedicated domain management page with live DNS records', function () {
+    $app = Application::factory()->create();
+    $domain = Domain::query()->forceCreate([
+        'ulid' => (string) Str::ulid(),
+        'team_id' => $app->team_id,
+        'application_id' => $app->id,
+        'hostname' => 'shop.example.com',
+        'kind' => 'custom',
+        'verified_at' => now(),
+    ]);
+
+    $this->resolver->setRecords('shop.example.com', [
+        'A' => [$app->server->ipv4],
+        'AAAA' => ['2001:db8::1'],
+        'CNAME' => [],
+        'TXT' => ['v=spf1 ~all'],
+        'NS' => ['ns1.example.com'],
+    ]);
+
+    $this->actingAs(domainOwner($app))
+        ->get("/domains/{$domain->ulid}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('domains/show')
+            ->where('domain.hostname', 'shop.example.com')
+            ->where('application.ulid', $app->ulid)
+            ->where('dnsRecords.A', [$app->server->ipv4])
+            ->where('dnsRecords.AAAA', ['2001:db8::1'])
+            ->where('dnsRecords.TXT', ['v=spf1 ~all'])
+            ->where('dnsRecords.NS', ['ns1.example.com'])
+        );
+
+    $stranger = User::factory()->withPersonalTeam()->create();
+    $this->actingAs($stranger)->get("/domains/{$domain->ulid}")->assertNotFound();
+});
+
+it('returns live DNS records, HTTP/HTTPS status, and port 80/443 connectivity on test', function () {
+    $app = Application::factory()->create();
+    $ip = Server::withoutTeamScope()->whereKey($app->server_id)->value('ipv4');
+    $domain = Domain::query()->forceCreate([
+        'ulid' => (string) Str::ulid(),
+        'team_id' => $app->team_id,
+        'application_id' => $app->id,
+        'hostname' => 'shop.example.com',
+        'kind' => 'custom',
+    ]);
+
+    $this->resolver->setRecords('shop.example.com', [
+        'A' => [$ip],
+        'AAAA' => ['2001:db8::1'],
+        'NS' => ['ns1.example.com'],
+    ]);
+
+    Http::fake([
+        'http://shop.example.com*' => Http::response('OK', 200),
+        'https://shop.example.com*' => Http::response('OK', 200),
+    ]);
+
+    $this->actingAs(domainOwner($app))
+        ->postJson("/apps/{$app->ulid}/domains/{$domain->ulid}/test")
+        ->assertOk()
+        ->assertJson([
+            'dnsResolvedIp' => $ip,
+            'serverIp' => $ip,
+            'matchesServer' => true,
+            'httpStatus' => 200,
+            'httpsStatus' => 200,
+            'port80Open' => true,
+            'port443Open' => true,
+            'records' => [
+                'A' => [$ip],
+                'AAAA' => ['2001:db8::1'],
+                'CNAME' => [],
+                'TXT' => [],
+                'NS' => ['ns1.example.com'],
+            ],
+        ]);
+});
+
+it('sets a verified domain as primary and restores platform primary on removal', function () {
+    $app = deployedApp();
+    $platform = app(CreatePlatformDomain::class)->handle($app);
+    $custom = Domain::query()->forceCreate([
+        'ulid' => (string) Str::ulid(),
+        'team_id' => $app->team_id,
+        'application_id' => $app->id,
+        'hostname' => 'shop.example.com',
+        'kind' => 'custom',
+        'verified_at' => now(),
+    ]);
+
+    expect($platform->fresh()->is_primary)->toBeTrue();
+
+    $this->actingAs(domainOwner($app))
+        ->post("/apps/{$app->ulid}/domains/{$custom->ulid}/primary")
+        ->assertRedirect();
+
+    expect($custom->fresh()->is_primary)->toBeTrue()
+        ->and($platform->fresh()->is_primary)->toBeFalse()
+        ->and(AuditLog::query()->where('action', 'domain.primary_set')->exists())->toBeTrue();
+
+    $this->actingAs(domainOwner($app))
+        ->delete("/apps/{$app->ulid}/domains/{$custom->ulid}", ['redirect_to_index' => true])
+        ->assertRedirect(route('domains.index'));
+
+    expect($platform->fresh()->is_primary)->toBeTrue();
+});
+
+it('refuses setting an unverified domain as primary', function () {
+    $app = Application::factory()->create();
+    $unverified = Domain::query()->forceCreate([
+        'ulid' => (string) Str::ulid(),
+        'team_id' => $app->team_id,
+        'application_id' => $app->id,
+        'hostname' => 'pending.example.com',
+        'kind' => 'custom',
+    ]);
+
+    $this->actingAs(domainOwner($app))
+        ->post("/apps/{$app->ulid}/domains/{$unverified->ulid}/primary")
+        ->assertSessionHasErrors('hostname');
+
+    expect($unverified->fresh()->is_primary)->toBeFalse();
+});
+
+it('toggles force HTTPS from the domain page', function () {
+    $app = deployedApp(['force_https' => true]);
+    $domain = Domain::query()->forceCreate([
+        'ulid' => (string) Str::ulid(),
+        'team_id' => $app->team_id,
+        'application_id' => $app->id,
+        'hostname' => 'shop.example.com',
+        'kind' => 'custom',
+        'verified_at' => now(),
+    ]);
+
+    $this->actingAs(domainOwner($app))
+        ->post("/apps/{$app->ulid}/domains/{$domain->ulid}/force-https", ['force_https' => false])
+        ->assertRedirect();
+
+    expect($app->fresh()->force_https)->toBeFalse();
 });

@@ -13,6 +13,17 @@ mkdir -p /root/.upentra
 echo '::step:: system'
 cloud-init status --wait >/dev/null 2>&1 || true
 hostnamectl set-hostname "$SERVER_NAME" || true
+if [ "$(swapon --show | wc -l)" -eq 0 ]; then
+    MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+    DISK_AVAIL_MB=$(df -BM --output=avail / | tail -1 | tr -dc '0-9')
+    if [ "${MEM_MB:-4096}" -lt 2048 ] && [ "${DISK_AVAIL_MB:-0}" -gt 3072 ] && [ ! -f /swapfile ]; then
+        SWAP_SIZE="1G"
+        [ "${DISK_AVAIL_MB:-0}" -gt 8192 ] && SWAP_SIZE="2G"
+        (fallocate -l "$SWAP_SIZE" /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none) && \
+            chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && \
+            grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab || true
+    fi
+fi
 $APT update
 $APT -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
 $APT install software-properties-common ca-certificates curl gnupg lsb-release unzip zip git acl jq
@@ -90,14 +101,30 @@ chmod 600 /home/upentra/.ssh/authorized_keys
 echo '::step:: ssh'
 # sshd uses the first value it reads and drop-ins load in name order, so 00- wins
 # over image defaults such as 50-cloud-init.conf that may allow passwords.
+# Also neutralise any explicit PasswordAuthentication/KbdInteractiveAuthentication yes
+# in /etc/ssh/sshd_config (before Include or inside Match blocks) and provider drop-ins.
+mkdir -p /etc/ssh/sshd_config.d /run/sshd
+for ssh_cfg in /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; do
+    [ -f "$ssh_cfg" ] || continue
+    [ "$ssh_cfg" = "/etc/ssh/sshd_config.d/00-upentra.conf" ] && continue
+    sed -i -E 's/^[[:space:]]*PasswordAuthentication[[:space:]]+yes/PasswordAuthentication no/Ig' "$ssh_cfg"
+    sed -i -E 's/^[[:space:]]*KbdInteractiveAuthentication[[:space:]]+yes/KbdInteractiveAuthentication no/Ig' "$ssh_cfg"
+    sed -i -E 's/^[[:space:]]*ChallengeResponseAuthentication[[:space:]]+yes/ChallengeResponseAuthentication no/Ig' "$ssh_cfg"
+done
+if ! grep -Eq '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config; then
+    sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
+fi
 cat > /etc/ssh/sshd_config.d/00-upentra.conf <<'CONF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
+ChallengeResponseAuthentication no
 PermitRootLogin prohibit-password
 CONF
 sshd -t
-systemctl reload ssh
-if ! sshd -T | grep -qi '^passwordauthentication no'; then
+systemctl reload ssh || systemctl restart ssh
+# Capture sshd -T into a variable before grep -q so set -o pipefail never trips on SIGPIPE.
+SSHD_EFFECTIVE=$(sshd -T)
+if ! grep -qi '^passwordauthentication no' <<<"$SSHD_EFFECTIVE"; then
     echo 'Password logins are still enabled by another SSH setting. Remove it and retry.' >&2
     exit 1
 fi

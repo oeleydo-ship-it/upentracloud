@@ -36,7 +36,8 @@ final class Page
     /** The search term from `?q=`: trimmed, at most 100 characters, null when empty. */
     public static function search(Request $request): ?string
     {
-        $q = Str::limit(trim((string) $request->query('q', '')), 100, '');
+        $raw = $request->query('q', '');
+        $q = is_string($raw) ? Str::limit(trim($raw), 100, '') : '';
 
         return $q === '' ? null : $q;
     }

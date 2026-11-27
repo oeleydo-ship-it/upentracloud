@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int $application_id
  * @property string $hostname
  * @property string $kind platform|custom
+ * @property bool $is_primary
  * @property Carbon|null $verified_at
  * @property string $certificate_status none|pending|issued|failed
  * @property Carbon|null $certificate_expires_at
@@ -29,11 +30,12 @@ class Domain extends Model
 {
     use BelongsToTeam, HasPublicUlid;
 
-    protected $fillable = ['team_id', 'application_id', 'hostname', 'kind', 'verified_at', 'certificate_status', 'certificate_expires_at', 'failure_reason', 'expiry_notified_at'];
+    protected $fillable = ['team_id', 'application_id', 'hostname', 'kind', 'is_primary', 'verified_at', 'certificate_status', 'certificate_expires_at', 'failure_reason', 'expiry_notified_at'];
 
     protected function casts(): array
     {
         return [
+            'is_primary' => 'boolean',
             'verified_at' => 'datetime',
             'certificate_expires_at' => 'datetime',
             'expiry_notified_at' => 'datetime',

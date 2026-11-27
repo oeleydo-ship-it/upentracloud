@@ -1,10 +1,13 @@
 <?php
 
+use App\Http\Middleware\EnforceTeamIpAllowlist;
 use App\Http\Middleware\EnsureAccountActive;
+use App\Http\Middleware\EnsureEmailIsVerifiedWhenEnabled;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveCurrentTeam;
+use App\Http\Middleware\WebApplicationFirewall;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -30,16 +33,26 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
-        $middleware->alias(['super-admin' => EnsureSuperAdmin::class]);
+        $middleware->alias([
+            'super-admin' => EnsureSuperAdmin::class,
+            'verified' => EnsureEmailIsVerifiedWhenEnabled::class,
+        ]);
 
         // Called with curl from customers' servers; protected by the single-use token instead.
         $middleware->validateCsrfTokens(except: ['byo/*', 'webhooks/*']);
 
-        $middleware->api(append: [EnsureAccountActive::class, ResolveCurrentTeam::class]);
-
-        $middleware->web(append: [
+        $middleware->api(append: [
+            WebApplicationFirewall::class,
             EnsureAccountActive::class,
             ResolveCurrentTeam::class,
+            EnforceTeamIpAllowlist::class,
+        ]);
+
+        $middleware->web(append: [
+            WebApplicationFirewall::class,
+            EnsureAccountActive::class,
+            ResolveCurrentTeam::class,
+            EnforceTeamIpAllowlist::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

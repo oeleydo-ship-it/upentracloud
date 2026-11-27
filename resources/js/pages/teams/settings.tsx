@@ -95,6 +95,22 @@ export default function TeamSettings({
                         >
                             Email notifications
                         </Link>
+                        {can.manageMembers ? (
+                            <>
+                                <Link
+                                    href={`${base}/audit-logs`}
+                                    className="text-signal underline-offset-4 hover:underline"
+                                >
+                                    Activity log
+                                </Link>
+                                <Link
+                                    href={`${base}/ip-restrictions`}
+                                    className="text-signal underline-offset-4 hover:underline"
+                                >
+                                    IP allowlist
+                                </Link>
+                            </>
+                        ) : null}
                     </p>
                 </div>
 
