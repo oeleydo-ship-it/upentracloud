@@ -1,36 +1,39 @@
-import { Form, Head, router, usePage } from '@inertiajs/react';
-import { Check, Copy } from 'lucide-react';
-import Heading from '@/components/heading';
-import InputError from '@/components/input-error';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { useClipboard } from '@/hooks/use-clipboard';
+import { Form, Head, router, usePage } from "@inertiajs/react";
+import { Check, Copy } from "lucide-react";
+import Heading from "@/components/heading";
+import InputError from "@/components/input-error";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useClipboard } from "@/hooks/use-clipboard";
 
 type Token = {
     id: number;
     name: string;
+    team: string | null;
     abilities: string[];
     lastUsedAt: string | null;
     createdAt: string | null;
 };
 
 const abilityHelp: Record<string, string> = {
-    read: 'See servers, apps and deployments',
-    write: 'Create and change resources',
-    deploy: 'Start deployments and rollbacks',
+    read: "See servers, apps and deployments",
+    write: "Create and change resources",
+    deploy: "Start deployments and rollbacks",
 };
 
 function formatDate(value: string | null): string {
-    return value ? new Date(value).toLocaleDateString() : 'Never';
+    return value ? new Date(value).toLocaleDateString() : "Never";
 }
 
 export default function ApiTokens({
     tokens,
     availableAbilities,
+    currentTeam,
 }: {
     tokens: Token[];
     availableAbilities: string[];
+    currentTeam: string | null;
 }) {
     const plainToken = (usePage().flash as { plainToken?: string } | undefined)
         ?.plainToken;
@@ -71,7 +74,7 @@ export default function ApiTokens({
                                 ) : (
                                     <Copy className="size-4" />
                                 )}
-                                {copiedText === plainToken ? 'Copied' : 'Copy'}
+                                {copiedText === plainToken ? "Copied" : "Copy"}
                             </Button>
                         </div>
                     </div>
@@ -97,6 +100,16 @@ export default function ApiTokens({
                                 />
                                 <InputError message={errors.name} />
                             </div>
+                            {currentTeam ? (
+                                <p className="text-sm text-muted-foreground">
+                                    This token will only work on{" "}
+                                    <span className="font-medium text-foreground">
+                                        {currentTeam}
+                                    </span>
+                                    . Switch team first to make a token for
+                                    another one.
+                                </p>
+                            ) : null}
                             <fieldset className="grid gap-2">
                                 <legend className="mb-1 text-sm font-medium">
                                     Permissions
@@ -110,7 +123,7 @@ export default function ApiTokens({
                                             type="checkbox"
                                             name="abilities[]"
                                             value={ability}
-                                            defaultChecked={ability === 'read'}
+                                            defaultChecked={ability === "read"}
                                             className="size-4 accent-[var(--signal)]"
                                         />
                                         <span className="capitalize">
@@ -144,6 +157,7 @@ export default function ApiTokens({
                             <thead className="text-muted-foreground">
                                 <tr className="border-b">
                                     <th className="py-2 font-medium">Name</th>
+                                    <th className="py-2 font-medium">Team</th>
                                     <th className="py-2 font-medium">
                                         Permissions
                                     </th>
@@ -163,7 +177,15 @@ export default function ApiTokens({
                                     >
                                         <td className="py-2.5">{token.name}</td>
                                         <td className="py-2.5 text-muted-foreground">
-                                            {token.abilities.join(', ')}
+                                            {token.team ?? (
+                                                <span className="text-destructive">
+                                                    None: revoke and create a
+                                                    new token
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className="py-2.5 text-muted-foreground">
+                                            {token.abilities.join(", ")}
                                         </td>
                                         <td className="py-2.5 text-muted-foreground">
                                             {formatDate(token.lastUsedAt)}

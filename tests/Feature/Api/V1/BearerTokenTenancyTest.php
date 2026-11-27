@@ -13,7 +13,7 @@ use App\Models\User;
 test('bearer token lists the token team servers', function () {
     $user = User::factory()->withPersonalTeam()->create();
     Server::factory()->create(['team_id' => $user->currentTeam->id, 'status' => ServerStatus::Ready]);
-    $plain = $user->createToken('cli', ['read'])->plainTextToken;
+    $plain = apiToken($user);
 
     $this->withToken($plain)
         ->getJson('/api/v1/servers')
@@ -27,7 +27,7 @@ test('bearer token is blocked outside the team ip allowlist', function () {
         'team_id' => $user->currentTeam->id,
         'ip_or_cidr' => '203.0.113.0/24',
     ]);
-    $plain = $user->createToken('cli', ['read'])->plainTextToken;
+    $plain = apiToken($user);
 
     $this->withToken($plain)
         ->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])

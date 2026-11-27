@@ -37,6 +37,20 @@ function onPlan(Team $team, string $price, string $status = 'active'): Team
     return $team;
 }
 
+/**
+ * A plain-text API token bound to $team (default: the user's current team), as the
+ * settings page creates them. Send it with $this->withToken().
+ *
+ * @param  list<string>  $abilities
+ */
+function apiToken(User $user, array $abilities = ['read'], ?Team $team = null): string
+{
+    $token = $user->createToken('test', $abilities);
+    $token->accessToken->forceFill(['team_id' => ($team ?? $user->currentTeam)->id])->save();
+
+    return $token->plainTextToken;
+}
+
 /** A new user with $role on the server's team, switched to that team. */
 function serverMember(Server $server, TeamRole $role): User
 {

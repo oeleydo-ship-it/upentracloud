@@ -9,11 +9,13 @@ use App\Domains\Platform\Health\Checks\RedisCheck;
 use App\Domains\Platform\Health\Checks\ReverbCheck;
 use App\Domains\Platform\Health\Checks\SchedulerCheck;
 use App\Domains\Platform\Health\SystemHealth;
+use App\Models\PersonalAccessToken;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -38,6 +40,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
+
         $this->configureDefaults();
     }
 
