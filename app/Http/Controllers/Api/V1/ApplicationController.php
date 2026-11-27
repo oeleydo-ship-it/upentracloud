@@ -15,7 +15,6 @@ class ApplicationController extends Controller
 {
     public function index(Request $request, ApplicationPresenter $presenter): JsonResponse
     {
-        abort_unless($request->user()?->tokenCan('read') ?? false, 403, 'Token lacks read ability.');
         Gate::authorize('viewAny', Application::class);
 
         $apps = Application::query()
@@ -36,7 +35,6 @@ class ApplicationController extends Controller
 
     public function show(Request $request, Application $application, ApplicationPresenter $presenter): JsonResponse
     {
-        abort_unless($request->user()?->tokenCan('read') ?? false, 403, 'Token lacks read ability.');
         Gate::authorize('view', $application);
 
         $application->load(['server', 'domains', 'templateInstall.template']);

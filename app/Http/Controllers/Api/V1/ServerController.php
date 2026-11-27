@@ -16,7 +16,6 @@ class ServerController extends Controller
 {
     public function index(Request $request, ServerPresenter $presenter): JsonResponse
     {
-        abort_unless($request->user()?->tokenCan('read') ?? false, 403, 'Token lacks read ability.');
         Gate::authorize('viewAny', Server::class);
 
         $servers = Server::query()
@@ -36,7 +35,6 @@ class ServerController extends Controller
 
     public function show(Request $request, Server $server, ServerPresenter $presenter): JsonResponse
     {
-        abort_unless($request->user()?->tokenCan('read') ?? false, 403, 'Token lacks read ability.');
         Gate::authorize('view', $server);
 
         return response()->json(['data' => $presenter->detail($server)]);
@@ -44,7 +42,6 @@ class ServerController extends Controller
 
     public function reboot(Request $request, Server $server, ServerPower $power): JsonResponse
     {
-        abort_unless($request->user()?->tokenCan('write') ?? false, 403, 'Token lacks write ability.');
         Gate::authorize('manage', $server);
 
         $power->reboot($server);

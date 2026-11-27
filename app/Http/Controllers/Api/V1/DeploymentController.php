@@ -19,7 +19,6 @@ class DeploymentController extends Controller
 {
     public function index(Request $request, Application $application, ApplicationPresenter $presenter): JsonResponse
     {
-        abort_unless($request->user()?->tokenCan('read') ?? false, 403, 'Token lacks read ability.');
         Gate::authorize('view', $application);
 
         return response()->json(['data' => $presenter->deployments($application)]);
@@ -27,7 +26,6 @@ class DeploymentController extends Controller
 
     public function deploy(Request $request, Application $application, QueueDeployment $queueDeployment): JsonResponse
     {
-        abort_unless($request->user()?->tokenCan('deploy') ?? false, 403, 'Token lacks deploy ability.');
         Gate::authorize('deploy', $application);
 
         /** @var User $user */
@@ -46,7 +44,6 @@ class DeploymentController extends Controller
 
     public function rollback(Request $request, Application $application, Deployment $deployment, Rollback $rollback): JsonResponse
     {
-        abort_unless($request->user()?->tokenCan('deploy') ?? false, 403, 'Token lacks deploy ability.');
         Gate::authorize('deploy', $application);
 
         /** @var User $user */

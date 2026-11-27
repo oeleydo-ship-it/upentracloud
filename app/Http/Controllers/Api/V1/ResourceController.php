@@ -19,7 +19,6 @@ class ResourceController extends Controller
 {
     public function databases(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->tokenCan('read') ?? false, 403, 'Token lacks read ability.');
         Gate::authorize('viewAny', Server::class);
 
         $databases = DatabaseInstance::query()
@@ -39,7 +38,6 @@ class ResourceController extends Controller
 
     public function domains(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->tokenCan('read') ?? false, 403, 'Token lacks read ability.');
         Gate::authorize('viewAny', Application::class);
 
         $domains = Domain::query()
@@ -64,7 +62,6 @@ class ResourceController extends Controller
 
     public function templates(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->tokenCan('read') ?? false, 403, 'Token lacks read ability.');
 
         $templates = Template::query()
             ->where('is_active', true)
