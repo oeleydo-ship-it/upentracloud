@@ -6,6 +6,7 @@ namespace App\Domains\Domains\Actions;
 
 use App\Domains\Applications\Models\Application;
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Deployments\Scripts\NginxSite;
 use App\Domains\Domains\Models\Domain;
 use App\Domains\Teams\Models\Team;
@@ -27,6 +28,8 @@ final class AddDomain
         $this->validate($app, $hostname);
 
         $domain = DB::transaction(function () use ($app, $hostname): Domain {
+            app(PlanLimitGuard::class)->ensure(Team::query()->findOrFail($app->team_id), 'domains');
+
             $existing = Domain::withoutTeamScope()->where('hostname', $hostname)->lockForUpdate()->first();
 
             if ($existing !== null && $existing->application_id === $app->id) {

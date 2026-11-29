@@ -10,6 +10,8 @@ use App\Domains\Backups\Jobs\RunBackupJob;
 use App\Domains\Backups\Models\Backup;
 use App\Domains\Backups\Models\BackupDestination;
 use App\Domains\Backups\Models\BackupSchedule;
+use App\Domains\Billing\Services\PlanLimitGuard;
+use App\Domains\Billing\Services\TeamPlan;
 use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Providers\ProviderManager;
 use App\Domains\Servers\Enums\ServerMode;
@@ -18,6 +20,8 @@ use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerSnapshot;
 use App\Domains\Shared\Support\Shell;
 use App\Domains\Ssh\Contracts\SshService;
+use App\Domains\Teams\Models\Team;
+use App\Domains\Teams\Tenancy\CurrentTeam;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -29,7 +33,7 @@ use Throwable;
 
 class BackupsController extends Controller
 {
-    public function index(): Response
+    public function index(PlanLimitGuard $limits): Response
     {
         Gate::authorize('viewAny', Server::class);
 
@@ -122,7 +126,32 @@ class BackupsController extends Controller
             'snapshots' => $snapshots,
             'servers' => $servers,
             'databases' => $databases,
+            'backupRules' => $this->rules($limits),
         ]);
+    }
+
+    /**
+     * What the current team's plan allows for new schedules. Existing schedules outside
+     * these rules (after a downgrade) keep running.
+     *
+     * @return array{maxRetentionDays: int|null, hourly: bool, hourlyMessage: string|null, quota: array<string, mixed>}|null
+     */
+    private function rules(PlanLimitGuard $limits): ?array
+    {
+        $team = app(CurrentTeam::class)->get();
+
+        if ($team === null) {
+            return null;
+        }
+
+        $hourly = $limits->features($team)['hourlyBackups'];
+
+        return [
+            'maxRetentionDays' => TeamPlan::for($team)->max_backup_retention_days,
+            'hourly' => $hourly,
+            'hourlyMessage' => $hourly ? null : PlanLimitGuard::featureMessage('hourly_backups'),
+            'quota' => $limits->quota($team, 'backup_schedules'),
+        ];
     }
 
     /**
@@ -234,7 +263,7 @@ class BackupsController extends Controller
         return back();
     }
 
-    public function storeSchedule(Request $request, AuditLogger $audit): RedirectResponse
+    public function storeSchedule(Request $request, AuditLogger $audit, PlanLimitGuard $limits): RedirectResponse
     {
         Gate::authorize('create', Server::class);
 
@@ -252,14 +281,29 @@ class BackupsController extends Controller
             ? DatabaseInstance::query()->where('ulid', $data['database_ulid'])->firstOrFail()
             : null;
 
-        $schedule = BackupSchedule::query()->create([
-            'backup_destination_id' => $destination->id,
-            'server_id' => $server->id,
-            'database_instance_id' => $database?->id,
-            'frequency' => $data['frequency'],
-            'retention_days' => (int) $data['retention_days'],
-            'is_active' => true,
-        ]);
+        $team = Team::query()->findOrFail($server->team_id);
+        $maxRetention = TeamPlan::for($team)->max_backup_retention_days;
+
+        if ($maxRetention !== null && (int) $data['retention_days'] > $maxRetention) {
+            $plan = TeamPlan::for($team)->name;
+
+            throw ValidationException::withMessages(['retention_days' => "Your {$plan} plan keeps backups up to {$maxRetention} days. Upgrade to keep them longer."]);
+        }
+
+        if ($data['frequency'] === 'hourly') {
+            $limits->ensureFeature($team, 'hourly_backups', 'frequency');
+        }
+
+        $schedule = $limits->within($team, 'backup_schedules', function () use ($destination, $server, $database, $data): BackupSchedule {
+            return BackupSchedule::query()->create([
+                'backup_destination_id' => $destination->id,
+                'server_id' => $server->id,
+                'database_instance_id' => $database?->id,
+                'frequency' => $data['frequency'],
+                'retention_days' => (int) $data['retention_days'],
+                'is_active' => true,
+            ]);
+        });
 
         $audit->record('backup.schedule_created', $schedule, ['frequency' => $schedule->frequency]);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Backup schedule created.']);

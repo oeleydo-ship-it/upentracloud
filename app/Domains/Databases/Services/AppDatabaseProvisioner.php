@@ -185,7 +185,8 @@ final class AppDatabaseProvisioner
             return null;
         }
 
-        return $this->createAndAttach($app, $type, $engine, $by);
+        // Deploy-time provisioning: a deploy never fails on the database quota (it still counts).
+        return $this->createAndAttach($app, $type, $engine, $by, enforcePlan: false);
     }
 
     /**
@@ -195,7 +196,7 @@ final class AppDatabaseProvisioner
      *
      * @throws ValidationException
      */
-    public function createAndAttach(Application $app, AppType $type, DatabaseEngine $engine, ?User $by = null): array
+    public function createAndAttach(Application $app, AppType $type, DatabaseEngine $engine, ?User $by = null, bool $enforcePlan = true): array
     {
         $server = $app->server;
         $base = preg_replace('/[^a-z0-9_]/', '_', strtolower($app->slug)) ?? 'app';
@@ -207,7 +208,7 @@ final class AppDatabaseProvisioner
         $dbName = $this->uniqueDbName($server->id, $engine, substr($base, 0, 26).'_db');
         $username = $this->uniqueUsername($server->id, $engine, substr($base, 0, 24).'_user');
 
-        $db = $this->createDatabase->handle($server, $dbName, $engine, $by);
+        $db = $this->createDatabase->handle($server, $dbName, $engine, $by, $enforcePlan);
         [, $password] = $this->createUser->handle($server, $username, $engine, [$db->ulid], $by);
 
         $host = $type === AppType::Docker ? 'host.docker.internal' : '127.0.0.1';
