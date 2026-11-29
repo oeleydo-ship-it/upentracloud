@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/upentra/empty-state';
+import { PlanLimitAlert } from '@/components/upentra/plan-limit-alert';
 
 type IpRule = {
     ulid: string;
@@ -17,10 +18,15 @@ export default function IpRestrictions({
     team,
     rules,
     currentIp,
+    available,
+    upgradeMessage,
 }: {
     team: { ulid: string; name: string };
     rules: IpRule[];
     currentIp: string | null;
+    /** The plan allows adding rules. Existing rules are enforced either way. */
+    available: boolean;
+    upgradeMessage: string | null;
 }) {
     const base = `/teams/${team.ulid}`;
 
@@ -61,6 +67,17 @@ export default function IpRestrictions({
                     )}
                 </div>
 
+                {!available ? (
+                    <PlanLimitAlert
+                        className="max-w-2xl"
+                        message={
+                            rules.length > 0
+                                ? `${upgradeMessage} The rules below are still enforced, and you can remove them.`
+                                : upgradeMessage
+                        }
+                    />
+                ) : null}
+
                 <Form
                     action={`${base}/ip-restrictions`}
                     method="post"
@@ -89,9 +106,18 @@ export default function IpRestrictions({
                                 />
                                 <InputError message={errors.label} />
                             </div>
-                            <Button type="submit" disabled={processing}>
+                            <Button
+                                type="submit"
+                                disabled={processing || !available}
+                            >
                                 Add IP
                             </Button>
+                            {errors.plan ? (
+                                <PlanLimitAlert
+                                    className="basis-full"
+                                    message={errors.plan}
+                                />
+                            ) : null}
                         </>
                     )}
                 </Form>

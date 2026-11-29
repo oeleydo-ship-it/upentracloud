@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Laravel\Cashier\Billable;
 
@@ -75,6 +76,16 @@ class Team extends Model
             ->as('membership')
             ->withPivot('role')
             ->withTimestamps();
+    }
+
+    /**
+     * Used by the scoped `teams/{team}/ip-restrictions/{ipRestriction}` binding.
+     *
+     * @return HasMany<IpRestriction, $this>
+     */
+    public function ipRestrictions(): HasMany
+    {
+        return $this->hasMany(IpRestriction::class);
     }
 
     protected static function newFactory(): TeamFactory

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Teams;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Teams\Models\IpRestriction;
 use App\Domains\Teams\Models\Team;
 use App\Http\Controllers\Controller;
@@ -17,7 +18,7 @@ use Inertia\Response;
 
 class IpRestrictionController extends Controller
 {
-    public function index(Request $request, Team $team): Response
+    public function index(Request $request, Team $team, PlanLimitGuard $limits): Response
     {
         Gate::authorize('manageMembers', $team);
 
@@ -34,16 +35,22 @@ class IpRestrictionController extends Controller
             ->values()
             ->all();
 
+        $available = $limits->features($team)['ipAllowlist'];
+
         return Inertia::render('teams/ip-restrictions', [
             'team' => ['ulid' => $team->ulid, 'name' => $team->name],
             'rules' => $rules,
             'currentIp' => $request->ip(),
+            // Without the feature, existing rules stay enforced and deletable; none can be added.
+            'available' => $available,
+            'upgradeMessage' => $available ? null : PlanLimitGuard::featureMessage('ip_allowlist'),
         ]);
     }
 
-    public function store(Request $request, Team $team, AuditLogger $audit): RedirectResponse
+    public function store(Request $request, Team $team, AuditLogger $audit, PlanLimitGuard $limits): RedirectResponse
     {
         Gate::authorize('manageMembers', $team);
+        $limits->ensureFeature($team, 'ip_allowlist');
 
         $data = $request->validate([
             'ip_or_cidr' => ['required', 'string', 'max:64'],
