@@ -62,3 +62,19 @@ it('records each server hour once', function () {
 it('uses the fake billing gateway in tests', function () {
     expect(app(BillingGateway::class))->toBeInstanceOf(FakeBillingGateway::class);
 });
+
+it('seeds each plan with its quotas and feature switches', function () {
+    $this->seed(PlanSeeder::class);
+
+    expect(Plan::query()->orderBy('sort')->get()->map(fn (Plan $p) => [
+        $p->slug, $p->max_databases, $p->max_domains, $p->max_backup_schedules, $p->max_backup_retention_days,
+        $p->hourly_backups, $p->api_access, $p->max_api_tokens, $p->api_requests_per_minute, $p->ip_allowlist,
+    ])->all())->toBe([
+        ['free', 2, 2, 1, 7, false, false, 0, 60, false],
+        ['starter', 10, 20, 5, 14, false, true, 3, 60, false],
+        ['pro', 50, 100, 25, 30, true, true, 10, 120, true],
+        ['business', null, null, null, 90, true, true, null, 300, true],
+    ]);
+
+    expect(Schema::hasTable('plan_limit_warnings'))->toBeTrue();
+});

@@ -20,6 +20,15 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $max_apps
  * @property int|null $max_deploys_per_month
  * @property int|null $max_members
+ * @property int|null $max_databases
+ * @property int|null $max_domains custom domains across the team
+ * @property int|null $max_backup_schedules
+ * @property int|null $max_backup_retention_days
+ * @property bool $hourly_backups
+ * @property bool $api_access may create API tokens
+ * @property int|null $max_api_tokens unexpired tokens bound to the team
+ * @property int $api_requests_per_minute per token
+ * @property bool $ip_allowlist may add IP allowlist rules
  * @property bool $priority_support
  * @property string|null $price_monthly
  * @property string|null $stripe_price_id
@@ -34,7 +43,8 @@ class Plan extends Model
 
     protected $fillable = [
         'slug', 'name', 'max_servers', 'max_apps', 'max_deploys_per_month', 'max_members',
-        'priority_support', 'price_monthly', 'stripe_price_id', 'is_active', 'sort',
+        'max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'hourly_backups',
+        'api_access', 'max_api_tokens', 'api_requests_per_minute', 'ip_allowlist', 'priority_support', 'price_monthly', 'stripe_price_id', 'is_active', 'sort',
     ];
 
     protected function casts(): array
@@ -44,6 +54,15 @@ class Plan extends Model
             'max_apps' => 'integer',
             'max_deploys_per_month' => 'integer',
             'max_members' => 'integer',
+            'max_databases' => 'integer',
+            'max_domains' => 'integer',
+            'max_backup_schedules' => 'integer',
+            'max_backup_retention_days' => 'integer',
+            'hourly_backups' => 'boolean',
+            'api_access' => 'boolean',
+            'max_api_tokens' => 'integer',
+            'api_requests_per_minute' => 'integer',
+            'ip_allowlist' => 'boolean',
             'priority_support' => 'boolean',
             'is_active' => 'boolean',
             'sort' => 'integer',
