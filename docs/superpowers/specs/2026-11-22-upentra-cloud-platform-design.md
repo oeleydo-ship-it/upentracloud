@@ -220,6 +220,8 @@ interface SshService {
 | Pro | 15 | unlimited | 5,000 | 10 | ✓ |
 | Business | unlimited | unlimited | unlimited | unlimited | ✓ + priority |
 
+Added 2026-11-30 (plan `2026-11-30-plans-pricing-gating-quotas.md`): databases 2 / 10 / 50 / ∞, custom domains 2 / 20 / 100 / ∞, backup schedules 1 / 5 / 25 / ∞, backup retention 7 / 14 / 30 / 90 days, hourly backups Pro+, API access Starter+ with 0 / 3 / 10 / ∞ tokens and 60 / 60 / 120 / 300 requests a minute, IP allowlist Pro+. A banner shows from 80% of a quota and owners get one email per quota a month; at 100% new items are refused with an upgrade prompt. A downgrade never removes, pauses or revokes anything.
+
 Limits live in a `plans` table (editable by super admin), enforced by `PlanLimitGuard` in Actions. Prices are placeholders the super admin sets. Usage (server count, deployment count, bandwidth from agent) is tracked in `usage_records`.
 
 ### 9.2 Managed servers & markup
