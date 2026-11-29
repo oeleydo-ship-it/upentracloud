@@ -132,3 +132,30 @@ it('tells the admin what is wrong with the Stripe usage price', function () {
     $this->actingAs($this->admin)->get('/admin/plans')->assertInertia(fn (AssertableInertia $page) => $page
         ->where('usagePriceProblem', 'The usage price must cost 0.001 cents per unit.'));
 });
+
+it('edits a plan quotas and feature switches', function () {
+    $pro = Plan::query()->where('slug', 'pro')->firstOrFail();
+
+    $this->actingAs($this->admin)->put("/admin/plans/{$pro->ulid}", [
+        'name' => 'Pro', 'max_servers' => 15, 'max_apps' => null, 'max_deploys_per_month' => 5000, 'max_members' => 10, 'is_active' => true,
+        'max_databases' => 60, 'max_domains' => null, 'max_backup_schedules' => 30, 'max_backup_retention_days' => 60, 'max_api_tokens' => 12,
+        'api_requests_per_minute' => 150, 'api_access' => true, 'ip_allowlist' => false, 'hourly_backups' => true,
+    ])->assertSessionHasNoErrors();
+
+    expect($pro->fresh()->only(['max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'max_api_tokens', 'api_requests_per_minute', 'api_access', 'ip_allowlist', 'hourly_backups']))
+        ->toBe(['max_databases' => 60, 'max_domains' => null, 'max_backup_schedules' => 30, 'max_backup_retention_days' => 60, 'max_api_tokens' => 12, 'api_requests_per_minute' => 150, 'api_access' => true, 'ip_allowlist' => false, 'hourly_backups' => true]);
+
+    $this->actingAs($this->admin)->get('/admin/plans')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('plans.2.maxDatabases', 60)->where('plans.2.ipAllowlist', false));
+
+    $this->actingAs($this->admin)->put("/admin/plans/{$pro->ulid}", ['name' => 'Pro', 'is_active' => true, 'api_requests_per_minute' => 0, 'max_backup_retention_days' => 9999])
+        ->assertSessionHasErrors(['api_requests_per_minute', 'max_backup_retention_days']);
+});
+
+it('leaves quotas and features a request leaves out unchanged', function () {
+    $pro = Plan::query()->where('slug', 'pro')->firstOrFail();
+
+    $this->actingAs($this->admin)->put("/admin/plans/{$pro->ulid}", ['name' => 'Pro', 'max_servers' => 15, 'is_active' => true])->assertSessionHasNoErrors();
+
+    expect($pro->fresh()->only(['max_databases', 'ip_allowlist', 'api_requests_per_minute']))->toBe(['max_databases' => 50, 'ip_allowlist' => true, 'api_requests_per_minute' => 120]);
+});

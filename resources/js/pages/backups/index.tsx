@@ -15,6 +15,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/upentra/empty-state';
+import { PlanLimitAlert } from '@/components/upentra/plan-limit-alert';
+import type { QuotaStatus } from '@/components/upentra/plan-limit-alert';
 import { type Status, StatusDot } from '@/components/upentra/status-dot';
 import { cn } from '@/lib/utils';
 
@@ -69,6 +71,16 @@ type ServerOption = {
 
 type Tab = 'snapshots' | 'schedules' | 'destinations';
 
+/** What the team's plan allows for new schedules; existing ones keep running. */
+type BackupRules = {
+    maxRetentionDays: number | null;
+    hourly: boolean;
+    hourlyMessage: string | null;
+    quota: QuotaStatus;
+};
+
+const RETENTION_DAYS = [7, 14, 30, 90];
+
 function backupDot(status: string): Status {
     switch (status) {
         case 'completed':
@@ -89,6 +101,7 @@ export default function BackupsIndex({
     snapshots = [],
     servers,
     databases,
+    backupRules = null,
 }: {
     destinations: Destination[];
     schedules: Schedule[];
@@ -96,7 +109,16 @@ export default function BackupsIndex({
     snapshots?: SnapshotRow[];
     servers: ServerOption[];
     databases: Array<{ ulid: string; name: string }>;
+    backupRules?: BackupRules | null;
 }) {
+    const allowedRetention = RETENTION_DAYS.filter(
+        (days) =>
+            backupRules?.maxRetentionDays == null ||
+            days <= backupRules.maxRetentionDays,
+    );
+    const defaultRetention = String(
+        Math.max(...allowedRetention.filter((days) => days <= 14), 7),
+    );
     const [tab, setTab] = useState<Tab>('snapshots');
     const [driver, setDriver] = useState<string>('s3');
 
@@ -453,8 +475,17 @@ export default function BackupsIndex({
                                     method="post"
                                     className="mt-5 grid gap-3 sm:grid-cols-5"
                                 >
-                                    {({ processing }) => (
+                                    {({ processing, errors }) => (
                                         <>
+                                            <PlanLimitAlert
+                                                className="sm:col-span-5"
+                                                quota={backupRules?.quota}
+                                                message={
+                                                    errors.plan ??
+                                                    errors.retention_days ??
+                                                    errors.frequency
+                                                }
+                                            />
                                             <select
                                                 name="destination_ulid"
                                                 aria-label="Destination"
@@ -508,8 +539,22 @@ export default function BackupsIndex({
                                                 className="flex h-9 rounded-md border border-input bg-background px-3 text-sm"
                                                 defaultValue="daily"
                                             >
-                                                <option value="hourly">
+                                                <option
+                                                    value="hourly"
+                                                    disabled={
+                                                        backupRules?.hourly ===
+                                                        false
+                                                    }
+                                                    title={
+                                                        backupRules?.hourlyMessage ??
+                                                        undefined
+                                                    }
+                                                >
                                                     Hourly
+                                                    {backupRules?.hourly ===
+                                                    false
+                                                        ? ' (upgrade)'
+                                                        : ''}
                                                 </option>
                                                 <option value="daily">
                                                     Daily
@@ -523,24 +568,38 @@ export default function BackupsIndex({
                                                     name="retention_days"
                                                     aria-label="Retention"
                                                     className="flex h-9 flex-1 rounded-md border border-input bg-background px-2 text-sm"
-                                                    defaultValue="14"
+                                                    defaultValue={
+                                                        defaultRetention
+                                                    }
                                                 >
-                                                    <option value="7">
-                                                        7d
-                                                    </option>
-                                                    <option value="14">
-                                                        14d
-                                                    </option>
-                                                    <option value="30">
-                                                        30d
-                                                    </option>
-                                                    <option value="90">
-                                                        90d
-                                                    </option>
+                                                    {RETENTION_DAYS.map(
+                                                        (days) => (
+                                                            <option
+                                                                key={days}
+                                                                value={days}
+                                                                disabled={
+                                                                    !allowedRetention.includes(
+                                                                        days,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {days}d
+                                                                {allowedRetention.includes(
+                                                                    days,
+                                                                )
+                                                                    ? ''
+                                                                    : ' (upgrade)'}
+                                                            </option>
+                                                        ),
+                                                    )}
                                                 </select>
                                                 <Button
                                                     type="submit"
-                                                    disabled={processing}
+                                                    disabled={
+                                                        processing ||
+                                                        backupRules?.quota
+                                                            .reached === true
+                                                    }
                                                 >
                                                     Schedule
                                                 </Button>

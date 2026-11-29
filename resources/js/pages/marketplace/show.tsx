@@ -93,9 +93,7 @@ export default function InstallTemplate({
                     </div>
                 </header>
 
-                {can.install && quota?.reached ? (
-                    <PlanLimitAlert quota={quota} />
-                ) : null}
+                {can.install ? <PlanLimitAlert quota={quota} /> : null}
 
                 {!can.install ? (
                     <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">

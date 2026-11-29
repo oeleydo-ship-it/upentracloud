@@ -9,10 +9,15 @@ export type QuotaStatus = {
     used: number;
     limit: number | null;
     reached: boolean;
+    /** At least 80% used, not yet reached. */
+    nearing?: boolean;
     message: string | null;
 };
 
-/** Prominent banner when a team hits its plan quota or fails plan validation. */
+/**
+ * Banner for a plan quota: a caution note from 80%, a prominent one when the
+ * limit is reached or the server refused something for the plan (`message`).
+ */
 export function PlanLimitAlert({
     message,
     quota,
@@ -24,8 +29,10 @@ export function PlanLimitAlert({
 }) {
     const { currentTeam } = usePage().props;
     const activeMessage = message || (quota?.reached ? quota.message : null);
+    const nearing =
+        !activeMessage && quota?.nearing === true && quota.limit !== null;
 
-    if (!activeMessage) {
+    if (!activeMessage && !nearing) {
         return null;
     }
 
@@ -33,31 +40,50 @@ export function PlanLimitAlert({
         ? `/teams/${currentTeam.ulid}/billing`
         : '/billing';
 
-    const title =
-        quota?.reached && quota.limit !== null
-            ? `Plan limit reached (${quota.used}/${quota.limit} on ${quota.plan})`
-            : 'Plan limit reached';
+    const title = nearing
+        ? `Nearing your plan limit (${quota!.used}/${quota!.limit} on ${quota!.plan})`
+        : quota?.reached && quota.limit !== null
+          ? `Plan limit reached (${quota.used}/${quota.limit} on ${quota.plan})`
+          : 'Not on your plan';
 
     return (
         <Alert
-            variant="destructive"
+            variant={nearing ? 'default' : 'destructive'}
             className={cn(
-                'border-halt/50 bg-halt/10 text-foreground [&>svg]:text-halt',
+                nearing
+                    ? 'border-caution/50 bg-caution/10 text-foreground [&>svg]:text-caution'
+                    : 'border-halt/50 bg-halt/10 text-foreground [&>svg]:text-halt',
                 className,
             )}
         >
             <AlertTriangle className="size-4" />
-            <AlertTitle className="font-semibold text-halt">{title}</AlertTitle>
+            <AlertTitle
+                className={cn(
+                    'font-semibold',
+                    nearing ? 'text-caution' : 'text-halt',
+                )}
+            >
+                {title}
+            </AlertTitle>
             <AlertDescription className="text-foreground/90">
-                <p>{activeMessage}</p>
+                <p>
+                    {nearing
+                        ? 'When you reach the limit, adding more needs a bigger plan. Nothing you have is removed.'
+                        : activeMessage}
+                </p>
                 <div className="mt-1.5">
                     <Button
                         asChild
                         size="sm"
                         variant="outline"
-                        className="h-7 border-halt/40 bg-background/80 text-xs font-medium hover:bg-background"
+                        className={cn(
+                            'h-7 bg-background/80 text-xs font-medium hover:bg-background',
+                            nearing ? 'border-caution/40' : 'border-halt/40',
+                        )}
                     >
-                        <Link href={billingHref}>Upgrade plan</Link>
+                        <Link href={billingHref}>
+                            {nearing ? 'See plans' : 'Upgrade plan'}
+                        </Link>
                     </Button>
                 </div>
             </AlertDescription>

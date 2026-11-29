@@ -4,6 +4,7 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PlanLimitAlert } from '@/components/upentra/plan-limit-alert';
 import { StatusDot } from '@/components/upentra/status-dot';
 import type { AppDomain } from '@/types/apps';
 
@@ -147,6 +148,7 @@ export function DomainsPanel({
                 })}
             </ul>
             <InputError message={errors.hostname} />
+            <PlanLimitAlert message={errors.plan} />
 
             {canManage ? (
                 <form onSubmit={add} className="flex flex-col gap-2">

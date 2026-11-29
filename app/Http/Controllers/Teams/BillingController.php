@@ -8,6 +8,7 @@ use App\Domains\Billing\Actions\ChangePlan;
 use App\Domains\Billing\Actions\StartCheckout;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Models\Plan;
+use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Billing\Services\TeamPlan;
 use App\Domains\Billing\Services\UsageMeter;
 use App\Domains\Teams\Models\Team;
@@ -32,7 +33,7 @@ class BillingController extends Controller
         return to_route('teams.billing.show', $team);
     }
 
-    public function show(Team $team, UsageMeter $meter): Response
+    public function show(Team $team, UsageMeter $meter, PlanLimitGuard $limits): Response
     {
         Gate::authorize('view', $team);
         $plan = TeamPlan::for($team);
@@ -44,6 +45,7 @@ class BillingController extends Controller
             'subscribed' => $team->subscription('default')?->valid() === true,
             'pastDue' => $team->past_due_since !== null,
             'usage' => $meter->currentMonth($team),
+            'quotas' => $limits->quotas($team),
             'can' => ['manageBilling' => Gate::allows('manageBilling', $team)],
         ]);
     }
@@ -94,7 +96,14 @@ class BillingController extends Controller
                 'apps' => $plan->max_apps,
                 'deploysPerMonth' => $plan->max_deploys_per_month,
                 'members' => $plan->max_members,
+                'databases' => $plan->max_databases,
+                'domains' => $plan->max_domains,
+                'backupSchedules' => $plan->max_backup_schedules,
+                'backupRetentionDays' => $plan->max_backup_retention_days,
+                'apiTokens' => $plan->max_api_tokens,
+                'apiRequestsPerMinute' => $plan->api_requests_per_minute,
             ],
+            'features' => PlanLimitGuard::planFeatures($plan),
             'prioritySupport' => $plan->priority_support,
         ];
     }

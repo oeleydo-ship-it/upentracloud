@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-/** How much of a plan limit is used. Status colour only once the limit is reached. */
+/** How much of a plan limit is used. Caution colour from 80% (the warning point) on. */
 export function UsageBar({
     label,
     used,
@@ -11,6 +11,8 @@ export function UsageBar({
     limit: number | null;
 }) {
     const full = limit !== null && used >= limit;
+    const nearing =
+        !full && limit !== null && limit > 0 && used >= Math.ceil(limit * 0.8);
     const percent =
         limit === null || limit === 0
             ? 0
@@ -38,7 +40,7 @@ export function UsageBar({
                     <div
                         className={cn(
                             'h-full rounded-full bg-signal',
-                            full && 'bg-caution',
+                            (full || nearing) && 'bg-caution',
                         )}
                         style={{ width: `${percent}%` }}
                     />

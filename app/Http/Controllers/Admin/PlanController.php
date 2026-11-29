@@ -13,6 +13,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,6 +21,12 @@ use Inertia\Response;
 /** Plans (limits, prices, Stripe prices) and the unpaid-invoice settings. */
 class PlanController extends Controller
 {
+    /** Plan fields an update may leave out (kept as they are). */
+    private const OPTIONAL = [
+        'max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'max_api_tokens',
+        'api_requests_per_minute', 'api_access', 'ip_allowlist', 'hourly_backups',
+    ];
+
     public function index(PlatformSettings $settings): Response
     {
         return Inertia::render('admin/plans', [
@@ -27,6 +34,10 @@ class PlanController extends Controller
                 'ulid' => $p->ulid, 'slug' => $p->slug, 'name' => $p->name,
                 'maxServers' => $p->max_servers, 'maxApps' => $p->max_apps,
                 'maxDeploysPerMonth' => $p->max_deploys_per_month, 'maxMembers' => $p->max_members,
+                'maxDatabases' => $p->max_databases, 'maxDomains' => $p->max_domains,
+                'maxBackupSchedules' => $p->max_backup_schedules, 'maxBackupRetentionDays' => $p->max_backup_retention_days,
+                'maxApiTokens' => $p->max_api_tokens, 'apiRequestsPerMinute' => $p->api_requests_per_minute,
+                'apiAccess' => $p->api_access, 'ipAllowlist' => $p->ip_allowlist, 'hourlyBackups' => $p->hourly_backups,
                 'priceMonthly' => $p->price_monthly, 'stripePriceId' => $p->stripe_price_id,
                 'isActive' => $p->is_active, 'available' => $p->purchasable(),
             ])->values()->all(),
@@ -48,6 +59,12 @@ class PlanController extends Controller
             'price_monthly' => ['nullable', 'decimal:0,2', 'min:0', 'max:100000'],
             'stripe_price_id' => ['nullable', 'string', 'regex:/^price_[A-Za-z0-9_]{1,90}$/'],
             'is_active' => ['required', 'boolean'],
+            // Quotas and features added on 2026-11-30: a request that leaves one out keeps its value.
+            'max_databases' => ['sometimes', ...$limit], 'max_domains' => ['sometimes', ...$limit],
+            'max_backup_schedules' => ['sometimes', ...$limit], 'max_api_tokens' => ['sometimes', ...$limit],
+            'max_backup_retention_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:3650'],
+            'api_requests_per_minute' => ['sometimes', 'integer', 'min:1', 'max:100000'],
+            'api_access' => ['sometimes', 'boolean'], 'ip_allowlist' => ['sometimes', 'boolean'], 'hourly_backups' => ['sometimes', 'boolean'],
         ], ['stripe_price_id.regex' => 'Use a Stripe price ID, like price_1Abc….']);
 
         if ($plan->slug === Plan::FREE && ! $data['is_active']) {
@@ -64,6 +81,7 @@ class PlanController extends Controller
             'price_monthly' => $data['price_monthly'] ?? null,
             'stripe_price_id' => $data['stripe_price_id'] ?? null,
             'is_active' => (bool) $data['is_active'],
+            ...Arr::only($data, self::OPTIONAL),
         ])->save();
         $plan->rememberOldPrice($previousPrice);
 

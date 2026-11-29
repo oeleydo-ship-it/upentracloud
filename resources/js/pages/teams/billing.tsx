@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
+import type { QuotaStatus } from '@/components/upentra/plan-limit-alert';
 import { UsageBar } from '@/components/upentra/usage-bar';
 import { cn } from '@/lib/utils';
 
@@ -8,7 +9,41 @@ type Limits = {
     apps: number | null;
     deploysPerMonth: number | null;
     members: number | null;
+    databases: number | null;
+    domains: number | null;
+    backupSchedules: number | null;
+    backupRetentionDays: number | null;
+    apiTokens: number | null;
+    apiRequestsPerMinute: number;
 };
+
+type Features = {
+    apiAccess: boolean;
+    ipAllowlist: boolean;
+    hourlyBackups: boolean;
+};
+
+type QuotaKey =
+    | 'servers'
+    | 'apps'
+    | 'deploys'
+    | 'members'
+    | 'databases'
+    | 'domains'
+    | 'backup_schedules'
+    | 'api_tokens';
+
+/** Usage bars on the billing page, in order. */
+const QUOTA_LABELS: [QuotaKey, string][] = [
+    ['servers', 'Servers'],
+    ['apps', 'Apps'],
+    ['deploys', 'Deploys this month'],
+    ['members', 'Members'],
+    ['databases', 'Databases'],
+    ['domains', 'Custom domains'],
+    ['backup_schedules', 'Backup schedules'],
+    ['api_tokens', 'API tokens'],
+];
 
 type PlanInfo = {
     slug: string;
@@ -16,6 +51,7 @@ type PlanInfo = {
     priceMonthly: string | null;
     available: boolean;
     limits: Limits;
+    features: Features;
     prioritySupport: boolean;
 };
 
@@ -44,6 +80,7 @@ export default function TeamBilling({
     subscribed,
     pastDue,
     usage,
+    quotas,
     can,
 }: {
     team: { ulid: string; name: string };
@@ -52,6 +89,7 @@ export default function TeamBilling({
     subscribed: boolean;
     pastDue: boolean;
     usage: Usage;
+    quotas: Record<QuotaKey, QuotaStatus>;
     can: { manageBilling: boolean };
 }) {
     const base = `/teams/${team.ulid}/billing`;
@@ -111,26 +149,14 @@ export default function TeamBilling({
                         This month
                     </h2>
                     <div className="grid gap-5 rounded-lg border bg-card p-5 sm:grid-cols-2">
-                        <UsageBar
-                            label="Servers"
-                            used={usage.servers}
-                            limit={plan.limits.servers}
-                        />
-                        <UsageBar
-                            label="Apps"
-                            used={usage.apps}
-                            limit={plan.limits.apps}
-                        />
-                        <UsageBar
-                            label="Deploys"
-                            used={usage.deploys}
-                            limit={plan.limits.deploysPerMonth}
-                        />
-                        <UsageBar
-                            label="Members"
-                            used={usage.members}
-                            limit={plan.limits.members}
-                        />
+                        {QUOTA_LABELS.map(([key, label]) => (
+                            <UsageBar
+                                key={key}
+                                label={label}
+                                used={quotas[key].used}
+                                limit={quotas[key].limit}
+                            />
+                        ))}
                     </div>
                     <dl className="grid gap-4 sm:grid-cols-2">
                         <div className="rounded-lg border bg-card p-4">
@@ -233,6 +259,42 @@ export default function TeamBilling({
                                                 'members',
                                             )}
                                         </li>
+                                        <li>
+                                            {limitText(
+                                                p.limits.databases,
+                                                'database',
+                                                'databases',
+                                            )}
+                                        </li>
+                                        <li>
+                                            {limitText(
+                                                p.limits.domains,
+                                                'custom domain',
+                                                'custom domains',
+                                            )}
+                                        </li>
+                                        <li>
+                                            {limitText(
+                                                p.limits.backupSchedules,
+                                                'backup schedule',
+                                                'backup schedules',
+                                            )}
+                                            {p.limits.backupRetentionDays ===
+                                            null
+                                                ? ''
+                                                : `, kept up to ${p.limits.backupRetentionDays} days`}
+                                            {p.features.hourlyBackups
+                                                ? ', hourly'
+                                                : ''}
+                                        </li>
+                                        <li>
+                                            {p.features.apiAccess
+                                                ? `API: ${limitText(p.limits.apiTokens, 'token', 'tokens').toLowerCase()}, ${p.limits.apiRequestsPerMinute} requests a minute`
+                                                : 'No API access'}
+                                        </li>
+                                        {p.features.ipAllowlist ? (
+                                            <li>IP allowlist</li>
+                                        ) : null}
                                         <li>
                                             Marketplace apps
                                             {p.prioritySupport

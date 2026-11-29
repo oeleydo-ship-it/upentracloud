@@ -21,6 +21,7 @@ import {
     type ServerAppOption,
     verifyDatabaseOnServer,
 } from '@/components/upentra/database-connect-dialog';
+import { PlanLimitAlert } from '@/components/upentra/plan-limit-alert';
 import { useClipboard } from '@/hooks/use-clipboard';
 import type {
     DatabaseEngine,
@@ -400,6 +401,7 @@ export function DatabasesPanel({
                             </Button>
                         </div>
                         <InputError message={errors.name} />
+                        <PlanLimitAlert message={errors.plan} />
                     </form>
                 ) : null}
 

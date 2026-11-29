@@ -13,6 +13,15 @@ type AdminPlan = {
     maxApps: number | null;
     maxDeploysPerMonth: number | null;
     maxMembers: number | null;
+    maxDatabases: number | null;
+    maxDomains: number | null;
+    maxBackupSchedules: number | null;
+    maxBackupRetentionDays: number | null;
+    maxApiTokens: number | null;
+    apiRequestsPerMinute: number;
+    apiAccess: boolean;
+    ipAllowlist: boolean;
+    hourlyBackups: boolean;
     priceMonthly: string | null;
     stripePriceId: string | null;
     isActive: boolean;
@@ -29,6 +38,16 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
         max_apps: plan.maxApps?.toString() ?? '',
         max_deploys_per_month: plan.maxDeploysPerMonth?.toString() ?? '',
         max_members: plan.maxMembers?.toString() ?? '',
+        max_databases: plan.maxDatabases?.toString() ?? '',
+        max_domains: plan.maxDomains?.toString() ?? '',
+        max_backup_schedules: plan.maxBackupSchedules?.toString() ?? '',
+        max_backup_retention_days:
+            plan.maxBackupRetentionDays?.toString() ?? '',
+        max_api_tokens: plan.maxApiTokens?.toString() ?? '',
+        api_requests_per_minute: plan.apiRequestsPerMinute.toString(),
+        api_access: plan.apiAccess,
+        ip_allowlist: plan.ipAllowlist,
+        hourly_backups: plan.hourlyBackups,
         price_monthly: plan.priceMonthly ?? '',
         stripe_price_id: plan.stripePriceId ?? '',
         is_active: plan.isActive,
@@ -42,6 +61,12 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
             max_apps: limit(data.max_apps),
             max_deploys_per_month: limit(data.max_deploys_per_month),
             max_members: limit(data.max_members),
+            max_databases: limit(data.max_databases),
+            max_domains: limit(data.max_domains),
+            max_backup_schedules: limit(data.max_backup_schedules),
+            max_backup_retention_days: limit(data.max_backup_retention_days),
+            max_api_tokens: limit(data.max_api_tokens),
+            api_requests_per_minute: Number(data.api_requests_per_minute),
             price_monthly:
                 data.price_monthly === '' ? null : data.price_monthly,
             stripe_price_id:
@@ -55,7 +80,12 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
             | 'max_servers'
             | 'max_apps'
             | 'max_deploys_per_month'
-            | 'max_members',
+            | 'max_members'
+            | 'max_databases'
+            | 'max_domains'
+            | 'max_backup_schedules'
+            | 'max_backup_retention_days'
+            | 'max_api_tokens',
         label: string,
     ) => (
         <div className="grid gap-1.5">
@@ -69,6 +99,21 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
             />
             <InputError message={form.errors[key]} />
         </div>
+    );
+
+    const feature = (
+        key: 'api_access' | 'ip_allowlist' | 'hourly_backups',
+        label: string,
+    ) => (
+        <label className="flex items-center gap-2 text-sm">
+            <input
+                type="checkbox"
+                checked={form.data[key]}
+                onChange={(e) => form.setData(key, e.target.checked)}
+                className="accent-[var(--signal)]"
+            />
+            {label}
+        </label>
     );
 
     return (
@@ -89,7 +134,35 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
                 {field('max_apps', 'Apps')}
                 {field('max_deploys_per_month', 'Deploys a month')}
                 {field('max_members', 'Members')}
+                {field('max_databases', 'Databases')}
+                {field('max_domains', 'Custom domains')}
+                {field('max_backup_schedules', 'Backup schedules')}
+                {field('max_backup_retention_days', 'Backup retention (days)')}
+                {field('max_api_tokens', 'API tokens')}
+                <div className="grid gap-1.5">
+                    <Label htmlFor={`${plan.slug}-api-rate`}>
+                        API requests a minute
+                    </Label>
+                    <Input
+                        id={`${plan.slug}-api-rate`}
+                        inputMode="numeric"
+                        value={form.data.api_requests_per_minute}
+                        onChange={(e) =>
+                            form.setData(
+                                'api_requests_per_minute',
+                                e.target.value,
+                            )
+                        }
+                    />
+                    <InputError message={form.errors.api_requests_per_minute} />
+                </div>
             </div>
+            <fieldset className="flex flex-wrap gap-x-6 gap-y-2">
+                <legend className="mb-2 text-sm font-medium">Features</legend>
+                {feature('api_access', 'API access')}
+                {feature('ip_allowlist', 'IP allowlist')}
+                {feature('hourly_backups', 'Hourly backups')}
+            </fieldset>
             <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
                 <div className="grid gap-1.5">
                     <Label htmlFor={`${plan.slug}-price`}>
@@ -170,9 +243,11 @@ export default function AdminPlans({
                         Plans
                     </h1>
                     <p className="mt-1 max-w-prose text-muted-foreground">
-                        Limits apply at once to every team on the plan. Leave a
-                        limit empty for unlimited. A plan goes on sale once it
-                        has a Stripe price.
+                        Limits and features apply at once to every team on the
+                        plan. Leave a limit empty for unlimited. Teams over a
+                        limit, or that lose a feature, keep what they have but
+                        can&apos;t add more. A plan goes on sale once it has a
+                        Stripe price.
                     </p>
                 </div>
                 {usagePriceProblem ? (

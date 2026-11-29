@@ -141,7 +141,7 @@ export default function CreateApp({
                     </p>
                 </div>
 
-                {quota?.reached ? <PlanLimitAlert quota={quota} /> : null}
+                <PlanLimitAlert quota={quota} />
 
                 <fieldset className="flex flex-col gap-4">
                     <legend className="mb-3 text-base font-semibold">
