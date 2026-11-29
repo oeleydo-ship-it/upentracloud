@@ -5,6 +5,7 @@ use App\Domains\Billing\Jobs\AccrueManagedUsage;
 use App\Domains\Billing\Jobs\EnforceDunning;
 use App\Domains\Billing\Jobs\RecordBandwidth;
 use App\Domains\Billing\Jobs\ReportUsage;
+use App\Domains\Billing\Jobs\WarnNearPlanLimits;
 use App\Domains\Monitoring\Jobs\CheckHeartbeats;
 use App\Domains\Monitoring\Jobs\FlushMetrics;
 use App\Domains\Monitoring\Jobs\PruneMetrics;
@@ -65,6 +66,12 @@ Schedule::call(fn () => app()->call([new ReportUsage, 'handle']))
 Schedule::call(fn () => (new EnforceDunning)->handle())
     ->dailyAt('10:00')
     ->name('Enforce unpaid invoices')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::call(fn () => (new WarnNearPlanLimits)->handle())
+    ->dailyAt('09:00')
+    ->name('Warn teams near a plan limit')
     ->withoutOverlapping()
     ->onOneServer();
 
