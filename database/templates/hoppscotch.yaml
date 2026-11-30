@@ -1,0 +1,93 @@
+name: Hoppscotch
+slug: hoppscotch
+icon: send
+category: dev_tools
+description: An open-source API client for REST, GraphQL and WebSocket requests. The app works without an account; signing in and the /admin dashboard need SMTP or an OAuth provider configured.
+version: '2026.11.0'
+web_port: 80
+min_ram_mb: 2048
+ready_path: /
+ready_timeout: 600
+environment_variables:
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: DATA_ENCRYPTION_KEY,
+          label: Data encryption key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: JWT_SECRET,
+          label: JWT secret,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: SESSION_SECRET,
+          label: Session secret,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+compose: |
+    x-hoppscotch: &hoppscotch
+      image: hoppscotch/hoppscotch:2026.11.0
+      environment:
+        DATABASE_URL: "postgresql://hoppscotch:{{DB_PASSWORD}}@db:5432/hoppscotch"
+        DATA_ENCRYPTION_KEY: "{{DATA_ENCRYPTION_KEY}}"
+        JWT_SECRET: "{{JWT_SECRET}}"
+        SESSION_SECRET: "{{SESSION_SECRET}}"
+        TOKEN_SALT_COMPLEXITY: "10"
+        MAGIC_LINK_TOKEN_VALIDITY: "3"
+        REFRESH_TOKEN_VALIDITY: "604800000"
+        ACCESS_TOKEN_VALIDITY: "86400000"
+        ALLOW_SECURE_COOKIES: "true"
+        ENABLE_SUBPATH_BASED_ACCESS: "true"
+        REDIRECT_URL: "{{UPENTRA_URL}}"
+        WHITELISTED_ORIGINS: "{{UPENTRA_URL}}/backend,{{UPENTRA_URL}},{{UPENTRA_URL}}/admin"
+        VITE_BASE_URL: "{{UPENTRA_URL}}"
+        VITE_SHORTCODE_BASE_URL: "{{UPENTRA_URL}}"
+        VITE_ADMIN_URL: "{{UPENTRA_URL}}/admin"
+        VITE_BACKEND_GQL_URL: "{{UPENTRA_URL}}/backend/graphql"
+        VITE_BACKEND_WS_URL: "wss://{{UPENTRA_DOMAIN}}/backend/graphql"
+        VITE_BACKEND_API_URL: "{{UPENTRA_URL}}/backend/v1"
+    services:
+      hoppscotch:
+        <<: *hoppscotch
+        restart: unless-stopped
+        depends_on:
+          migrate:
+            condition: service_completed_successfully
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+      migrate:
+        <<: *hoppscotch
+        restart: "no"
+        depends_on:
+          db:
+            condition: service_healthy
+        entrypoint: ["sh", "-c"]
+        command: ["pnpm exec prisma migrate deploy"]
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: hoppscotch
+          POSTGRES_USER: hoppscotch
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U hoppscotch"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      db:

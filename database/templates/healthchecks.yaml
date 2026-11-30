@@ -1,0 +1,89 @@
+name: Healthchecks
+slug: healthchecks
+icon: heart-pulse
+category: dev_tools
+description: Get alerted when your cron jobs and scheduled tasks stop checking in. Sign in with your admin email and ADMIN_PASSWORD from the Environment tab.
+version: '5.0.3'
+web_port: 8000
+min_ram_mb: 512
+ready_path: /
+ready_timeout: 300
+environment_variables:
+    - {
+          key: ADMIN_EMAIL,
+          label: Admin email,
+          default: null,
+          required: true,
+          generate: none,
+      }
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: SECRET_KEY,
+          label: Secret key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    x-healthchecks: &healthchecks
+      image: healthchecks/healthchecks:v5.0.3
+      environment:
+        DB: postgres
+        DB_HOST: db
+        DB_PORT: "5432"
+        DB_NAME: healthchecks
+        DB_USER: healthchecks
+        DB_PASSWORD: "{{DB_PASSWORD}}"
+        SECRET_KEY: "{{SECRET_KEY}}"
+        SITE_ROOT: "{{UPENTRA_URL}}"
+        REGISTRATION_OPEN: "False"
+        HC_ADMIN_EMAIL: "{{ADMIN_EMAIL}}"
+        HC_ADMIN_PASSWORD: "{{ADMIN_PASSWORD}}"
+    services:
+      web:
+        <<: *healthchecks
+        restart: unless-stopped
+        depends_on:
+          setup:
+            condition: service_completed_successfully
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:8000"
+      setup:
+        <<: *healthchecks
+        restart: "no"
+        depends_on:
+          db:
+            condition: service_healthy
+        entrypoint: ["sh", "-c"]
+        command:
+          - >
+            python /opt/healthchecks/manage.py migrate &&
+            python /opt/healthchecks/manage.py shell -c "import os; from django.contrib.auth.models import User; User.objects.filter(username='admin').exists() or User.objects.create_superuser('admin', os.environ['HC_ADMIN_EMAIL'], os.environ['HC_ADMIN_PASSWORD'])"
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: healthchecks
+          POSTGRES_USER: healthchecks
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U healthchecks"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      db:

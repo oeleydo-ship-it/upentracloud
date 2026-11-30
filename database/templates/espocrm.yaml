@@ -1,0 +1,77 @@
+name: EspoCRM
+slug: espocrm
+icon: users
+category: crm
+description: A CRM for contacts, leads, opportunities and customer support. Installs itself; sign in as admin with ADMIN_PASSWORD from the Environment tab.
+version: '10.1.4'
+web_port: 80
+min_ram_mb: 1024
+ready_path: /
+ready_timeout: 600
+environment_variables:
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      espocrm:
+        image: espocrm/espocrm:10.1.4-apache
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        environment:
+          ESPOCRM_DATABASE_PLATFORM: Mysql
+          ESPOCRM_DATABASE_HOST: db
+          ESPOCRM_DATABASE_NAME: espocrm
+          ESPOCRM_DATABASE_USER: espocrm
+          ESPOCRM_DATABASE_PASSWORD: "{{DB_PASSWORD}}"
+          ESPOCRM_ADMIN_USERNAME: admin
+          ESPOCRM_ADMIN_PASSWORD: "{{ADMIN_PASSWORD}}"
+          ESPOCRM_SITE_URL: "{{UPENTRA_URL}}"
+        volumes:
+          - data:/var/www/html/data
+          - custom:/var/www/html/custom
+          - client_custom:/var/www/html/client/custom
+      daemon:
+        image: espocrm/espocrm:10.1.4-apache
+        restart: unless-stopped
+        entrypoint: docker-daemon.sh
+        depends_on:
+          - espocrm
+        volumes:
+          - data:/var/www/html/data
+          - custom:/var/www/html/custom
+          - client_custom:/var/www/html/client/custom
+      db:
+        image: mariadb:11.4.4
+        restart: unless-stopped
+        environment:
+          MARIADB_DATABASE: espocrm
+          MARIADB_USER: espocrm
+          MARIADB_PASSWORD: "{{DB_PASSWORD}}"
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        healthcheck:
+          test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/mysql
+    volumes:
+      data:
+      custom:
+      client_custom:
+      db:

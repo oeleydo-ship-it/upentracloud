@@ -1,0 +1,56 @@
+name: Mattermost
+slug: mattermost
+icon: messages-square
+category: dev_tools
+description: Team chat with channels, threads, file sharing and integrations (Team Edition). The first account you create becomes the system admin.
+version: '12.1.0'
+web_port: 8065
+min_ram_mb: 2048
+ready_path: /api/v4/system/ping
+ready_timeout: 600
+environment_variables:
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      mattermost:
+        image: mattermost/mattermost-team-edition:12.1.0
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:8065"
+        environment:
+          MM_SQLSETTINGS_DRIVERNAME: postgres
+          MM_SQLSETTINGS_DATASOURCE: "postgres://mattermost:{{DB_PASSWORD}}@db:5432/mattermost?sslmode=disable&connect_timeout=10"
+          MM_SERVICESETTINGS_SITEURL: "{{UPENTRA_URL}}"
+        volumes:
+          - config:/mattermost/config
+          - data:/mattermost/data
+          - plugins:/mattermost/plugins
+          - client_plugins:/mattermost/client/plugins
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: mattermost
+          POSTGRES_USER: mattermost
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U mattermost"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      config:
+      data:
+      plugins:
+      client_plugins:
+      db:

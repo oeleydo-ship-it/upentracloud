@@ -1,0 +1,76 @@
+name: Kimai
+slug: kimai
+icon: clock
+category: erp
+description: Time tracking for freelancers and teams, with projects, rates, reports and invoices. Sign in with your admin email and ADMIN_PASSWORD from the Environment tab.
+version: '2.74.0'
+web_port: 8001
+min_ram_mb: 512
+ready_path: /
+ready_timeout: 300
+environment_variables:
+    - {
+          key: ADMIN_EMAIL,
+          label: Admin email,
+          default: null,
+          required: true,
+          generate: none,
+      }
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: APP_SECRET,
+          label: App secret,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      kimai:
+        image: kimai/kimai2:2.74.0
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:8001"
+        environment:
+          DATABASE_URL: "mysql://kimai:{{DB_PASSWORD}}@db:3306/kimai?charset=utf8mb4&serverVersion=11.4.4-MariaDB"
+          APP_SECRET: "{{APP_SECRET}}"
+          TRUSTED_HOSTS: "localhost,127.0.0.1,{{UPENTRA_DOMAIN}}"
+          ADMINMAIL: "{{ADMIN_EMAIL}}"
+          ADMINPASS: "{{ADMIN_PASSWORD}}"
+        volumes:
+          - data:/opt/kimai/var/data
+          - plugins:/opt/kimai/var/plugins
+      db:
+        image: mariadb:11.4.4
+        restart: unless-stopped
+        environment:
+          MARIADB_DATABASE: kimai
+          MARIADB_USER: kimai
+          MARIADB_PASSWORD: "{{DB_PASSWORD}}"
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        healthcheck:
+          test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/mysql
+    volumes:
+      data:
+      plugins:
+      db:

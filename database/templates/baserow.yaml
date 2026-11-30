@@ -1,0 +1,33 @@
+name: Baserow
+slug: baserow
+icon: table
+category: dev_tools
+description: A no-code database with a spreadsheet-like interface, forms and a REST API; an open-source Airtable alternative. Create your account on first visit.
+version: '2.4.3'
+web_port: 80
+min_ram_mb: 2048
+ready_path: /api/_health/
+ready_timeout: 600
+environment_variables:
+    - {
+          key: SECRET_KEY,
+          label: Secret key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+compose: |
+    services:
+      baserow:
+        image: baserow/baserow:2.4.3
+        restart: unless-stopped
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        environment:
+          BASEROW_PUBLIC_URL: "{{UPENTRA_URL}}"
+          BASEROW_CADDY_ADDRESSES: ":80"
+          SECRET_KEY: "{{SECRET_KEY}}"
+        volumes:
+          - data:/baserow/data
+    volumes:
+      data:

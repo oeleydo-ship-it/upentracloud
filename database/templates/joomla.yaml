@@ -1,0 +1,78 @@
+name: Joomla
+slug: joomla
+icon: globe
+category: cms
+description: A flexible CMS for websites and online publications. Installs itself; sign in at /administrator as admin with ADMIN_PASSWORD from the Environment tab.
+version: '5.4.10'
+web_port: 80
+min_ram_mb: 512
+ready_path: /
+ready_timeout: 300
+environment_variables:
+    - {
+          key: ADMIN_EMAIL,
+          label: Admin email,
+          default: null,
+          required: true,
+          generate: none,
+      }
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: SITE_NAME,
+          label: Site name,
+          default: My Joomla site,
+          required: true,
+          generate: none,
+      }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      joomla:
+        image: joomla:5.4.10-php8.3-apache
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        environment:
+          JOOMLA_DB_HOST: db
+          JOOMLA_DB_USER: joomla
+          JOOMLA_DB_PASSWORD: "{{DB_PASSWORD}}"
+          JOOMLA_DB_NAME: joomla
+          JOOMLA_SITE_NAME: "{{SITE_NAME}}"
+          JOOMLA_ADMIN_USER: Administrator
+          JOOMLA_ADMIN_USERNAME: admin
+          JOOMLA_ADMIN_PASSWORD: "{{ADMIN_PASSWORD}}"
+          JOOMLA_ADMIN_EMAIL: "{{ADMIN_EMAIL}}"
+        volumes:
+          - joomla:/var/www/html
+      db:
+        image: mariadb:11.4.4
+        restart: unless-stopped
+        environment:
+          MARIADB_DATABASE: joomla
+          MARIADB_USER: joomla
+          MARIADB_PASSWORD: "{{DB_PASSWORD}}"
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        healthcheck:
+          test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/mysql
+    volumes:
+      joomla:
+      db:

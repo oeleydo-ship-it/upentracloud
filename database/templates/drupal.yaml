@@ -1,0 +1,53 @@
+name: Drupal
+slug: drupal
+icon: droplet
+category: cms
+description: An enterprise-grade CMS for complex sites. Finish the setup in your browser; on the database step pick MariaDB, database and user drupal, DB_PASSWORD from the Environment tab, and host db under Advanced options.
+version: '11.3.23'
+web_port: 80
+min_ram_mb: 512
+ready_path: /
+ready_timeout: 180
+environment_variables:
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      drupal:
+        image: drupal:11.3.23-apache
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        volumes:
+          - modules:/var/www/html/modules
+          - profiles:/var/www/html/profiles
+          - themes:/var/www/html/themes
+          - sites:/var/www/html/sites
+      db:
+        image: mariadb:11.4.4
+        restart: unless-stopped
+        environment:
+          MARIADB_DATABASE: drupal
+          MARIADB_USER: drupal
+          MARIADB_PASSWORD: "{{DB_PASSWORD}}"
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        healthcheck:
+          test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/mysql
+    volumes:
+      modules:
+      profiles:
+      themes:
+      sites:
+      db:

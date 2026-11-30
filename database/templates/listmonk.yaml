@@ -1,0 +1,64 @@
+name: Listmonk
+slug: listmonk
+icon: mail
+category: crm
+description: Fast newsletter and mailing list manager with campaigns, templates and analytics. Sign in as admin with ADMIN_PASSWORD from the Environment tab, then add your SMTP server in Settings.
+version: '6.2.0'
+web_port: 9000
+min_ram_mb: 256
+ready_path: /
+ready_timeout: 300
+environment_variables:
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      listmonk:
+        image: listmonk/listmonk:v6.2.0
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        command: [sh, -c, "./listmonk --install --idempotent --yes --config '' && ./listmonk --upgrade --yes --config '' && ./listmonk --config ''"]
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:9000"
+        environment:
+          LISTMONK_app__address: 0.0.0.0:9000
+          LISTMONK_db__host: db
+          LISTMONK_db__port: "5432"
+          LISTMONK_db__user: listmonk
+          LISTMONK_db__password: "{{DB_PASSWORD}}"
+          LISTMONK_db__database: listmonk
+          LISTMONK_db__ssl_mode: disable
+          LISTMONK_ADMIN_USER: admin
+          LISTMONK_ADMIN_PASSWORD: "{{ADMIN_PASSWORD}}"
+        volumes:
+          - uploads:/listmonk/uploads
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: listmonk
+          POSTGRES_USER: listmonk
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U listmonk"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      uploads:
+      db:
