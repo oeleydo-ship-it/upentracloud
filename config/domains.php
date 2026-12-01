@@ -7,6 +7,10 @@ return [
 
     // 'cloudflare' or 'fake'. Without a Cloudflare token the fake driver is used, so
     // local and test setups never touch real DNS.
+    // Without Cloudflare (Super Admin → Platform settings, or the env below), free addresses
+    // are {slug}-{6 chars}.{dashed server ip}.sslip.io. Off in tests, which use the fake DNS.
+    'sslip' => (bool) env('DOMAINS_SSLIP', env('APP_ENV') !== 'testing'),
+
     'dns_driver' => env('DNS_DRIVER', env('CLOUDFLARE_API_TOKEN') ? 'cloudflare' : 'fake'),
 
     'cloudflare' => [

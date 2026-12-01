@@ -24,6 +24,10 @@ enum PlatformSettingKey: string
     case EmailVerificationEnabled = 'auth.email_verification.enabled';
     case DigitalOceanOAuthClientId = 'providers.digitalocean.oauth_client_id';
     case DigitalOceanOAuthClientSecret = 'providers.digitalocean.oauth_client_secret';
+    case CloudflareBaseDomain = 'domains.cloudflare.base_domain';
+    case CloudflareApiToken = 'domains.cloudflare.api_token';
+    case CloudflareZoneId = 'domains.cloudflare.zone_id';
+    case CloudflareProxied = 'domains.cloudflare.proxied';
     case AppName = 'app.name';
     case InstallCompletedAt = 'install.completed_at';
 
@@ -34,7 +38,8 @@ enum PlatformSettingKey: string
             self::OwnProviderServersEnabled,
             self::ByoServersEnabled,
             self::BillingRequirePaymentForManaged,
-            self::WafEnabled => true,
+            self::WafEnabled,
+            self::CloudflareProxied => true,
             self::EmailVerificationEnabled => ! app()->isLocal(),
             self::DefaultManagedProvider,
             self::DefaultManagedRegion,
@@ -45,6 +50,9 @@ enum PlatformSettingKey: string
             self::StripeMeterEvent,
             self::DigitalOceanOAuthClientId,
             self::DigitalOceanOAuthClientSecret,
+            self::CloudflareBaseDomain,
+            self::CloudflareApiToken,
+            self::CloudflareZoneId,
             self::InstallCompletedAt => null,
             self::AppName => (string) config('app.name'),
             self::BillingGraceDays => (int) config('billing.grace_days'),

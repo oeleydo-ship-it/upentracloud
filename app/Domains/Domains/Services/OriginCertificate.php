@@ -27,18 +27,30 @@ final class OriginCertificate
     /** Cloudflare's longest validity, in days (15 years). */
     private const VALIDITY_DAYS = 5475;
 
+    public function __construct(private readonly CloudflareConfig $cloudflare) {}
+
     /** Whether free addresses should be proxied: the proxy is on and a certificate exists. */
     public function enabled(): bool
     {
-        return config('domains.cloudflare.proxy') === true && $this->current() !== null;
+        return $this->cloudflare->proxied() && $this->current() !== null;
     }
 
-    /** @return array{certificate: string, key: string}|null */
+    /**
+     * The certificate for the current base domain. One issued for another base domain
+     * (the super admin changed it) doesn't count; certificates stored before the domain
+     * was recorded are assumed to match.
+     *
+     * @return array{certificate: string, key: string}|null
+     */
     public function current(): ?array
     {
         $value = PlatformSetting::query()->find(self::SETTING)?->value;
 
         if (! is_array($value) || ! is_string($value['certificate'] ?? null) || ! is_string($value['key'] ?? null)) {
+            return null;
+        }
+
+        if (is_string($value['domain'] ?? null) && $value['domain'] !== $this->cloudflare->baseDomain()) {
             return null;
         }
 
@@ -50,6 +62,7 @@ final class OriginCertificate
         PlatformSetting::query()->updateOrCreate(['key' => self::SETTING], ['value' => [
             'certificate' => $certificate,
             'key' => encrypt($key, false),
+            'domain' => $this->cloudflare->baseDomain(),
         ]]);
     }
 
@@ -63,7 +76,7 @@ final class OriginCertificate
      */
     public function issue(): array
     {
-        $domain = (string) config('domains.platform_domain');
+        $domain = $this->cloudflare->baseDomain();
         $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
         $csr = $key === false ? false : openssl_csr_new(['commonName' => $domain, 'organizationName' => 'Upentra'], $key, ['digest_alg' => 'sha256']);
 
@@ -82,7 +95,7 @@ final class OriginCertificate
             throw new DnsException('Cloudflare did not return an origin certificate.');
         }
 
-        $this->call('patch', '/zones/'.config('domains.cloudflare.zone_id').'/settings/ssl', ['value' => 'strict']);
+        $this->call('patch', '/zones/'.$this->cloudflare->zoneId().'/settings/ssl', ['value' => 'strict']);
         $this->store($certificate, $keyPem);
 
         return ['certificate' => $certificate, 'key' => $keyPem];
@@ -98,7 +111,7 @@ final class OriginCertificate
     {
         try {
             $response = Http::baseUrl('https://api.cloudflare.com/client/v4')
-                ->withToken((string) config('domains.cloudflare.token'))
+                ->withToken($this->cloudflare->token())
                 ->acceptJson()->timeout(30)->connectTimeout(5)
                 ->{$method}($path, $body);
         } catch (ConnectionException) {

@@ -7,6 +7,7 @@ namespace App\Domains\Domains\Console;
 use App\Domains\Domains\Contracts\DnsProvider;
 use App\Domains\Domains\Exceptions\DnsException;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Domains\Services\CloudflareConfig;
 use App\Domains\Domains\Services\OriginCertificate;
 use App\Domains\Domains\Services\SiteRefresher;
 use Illuminate\Console\Command;
@@ -24,10 +25,10 @@ final class UseCloudflareProxy extends Command
 
     protected $description = 'Serve free app addresses through the Cloudflare proxy with an origin certificate';
 
-    public function handle(OriginCertificate $origin, DnsProvider $dns, SiteRefresher $site): int
+    public function handle(OriginCertificate $origin, DnsProvider $dns, SiteRefresher $site, CloudflareConfig $cloudflare): int
     {
-        if (config('domains.cloudflare.proxy') !== true) {
-            $this->error('CLOUDFLARE_PROXY is off. Turn it on first.');
+        if (! $cloudflare->proxied()) {
+            $this->error('The Cloudflare proxy is off. Turn it on first (Super Admin → Platform settings, or CLOUDFLARE_PROXY).');
 
             return self::FAILURE;
         }
@@ -50,6 +51,11 @@ final class UseCloudflareProxy extends Command
 
         foreach ($domains as $domain) {
             $app = $domain->application;
+
+            // sslip.io addresses aren't in the zone.
+            if (! str_ends_with($domain->hostname, '.'.$cloudflare->baseDomain())) {
+                continue;
+            }
 
             try {
                 $dns->upsertA($domain->hostname, (string) $app->server->ipv4, proxied: true);

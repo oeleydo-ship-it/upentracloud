@@ -6,6 +6,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domains\Billing\BillingServiceProvider;
 use App\Domains\Billing\Models\MarkupRule;
+use App\Domains\Domains\Exceptions\DnsException;
+use App\Domains\Domains\Services\CloudflareConfig;
+use App\Domains\Domains\Services\CloudflareConnection;
+use App\Domains\Domains\Services\OriginCertificate;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Models\ProviderAccount;
@@ -16,6 +20,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -37,7 +42,144 @@ class PlatformSettingsController extends Controller
             'billing' => $this->billingProps($settings),
             'providerOAuth' => $this->providerOAuthProps($settings),
             'general' => ['app_name' => (string) $settings->get(PlatformSettingKey::AppName)],
+            'cloudflare' => $this->cloudflareProps(),
         ]);
+    }
+
+    /**
+     * Free app addresses under the platform's Cloudflare zone. An empty base domain turns it
+     * off: new apps go back to sslip.io. The token is checked (and the zone found) before
+     * anything is saved, and it is stored encrypted and never sent back to the browser.
+     */
+    public function updateCloudflare(Request $request, PlatformSettings $settings, CloudflareConfig $cloudflare, CloudflareConnection $connection): RedirectResponse
+    {
+        $validated = $this->validateCloudflare($request);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        if ($validated['base_domain'] === null) {
+            foreach ([PlatformSettingKey::CloudflareBaseDomain, PlatformSettingKey::CloudflareApiToken, PlatformSettingKey::CloudflareZoneId] as $key) {
+                $settings->set($key, '', $user); // the column is NOT NULL
+            }
+
+            Inertia::flash('toast', ['type' => 'success', 'message' => 'Cloudflare turned off. New apps get a sslip.io address.']);
+
+            return back();
+        }
+
+        $token = $validated['api_token'] ?? ($cloudflare->fromSettings() ? $cloudflare->token() : '');
+
+        if ($token === '') {
+            throw ValidationException::withMessages(['api_token' => 'Enter a Cloudflare API token.']);
+        }
+
+        $zone = $this->checkCloudflare($connection, $token, $validated);
+
+        $settings->set(PlatformSettingKey::CloudflareBaseDomain, $validated['base_domain'], $user);
+        $settings->set(PlatformSettingKey::CloudflareZoneId, $zone['zone_id'], $user);
+        $settings->set(PlatformSettingKey::CloudflareProxied, $validated['proxied'], $user);
+
+        if ($validated['api_token'] !== null) {
+            $settings->set(PlatformSettingKey::CloudflareApiToken, Crypt::encryptString($validated['api_token']), $user);
+        }
+
+        $message = "Cloudflare saved. New apps get a free address under {$validated['base_domain']}.";
+        Inertia::flash('toast', ['type' => $zone['warnings'] === [] ? 'success' : 'warning', 'message' => implode(' ', [$message, ...$zone['warnings']])]);
+
+        return back();
+    }
+
+    /** Checks the entered (or saved) token and zone without saving anything. */
+    public function testCloudflare(Request $request, CloudflareConfig $cloudflare, CloudflareConnection $connection): RedirectResponse
+    {
+        $validated = $this->validateCloudflare($request);
+        $token = $validated['api_token'] ?? ($cloudflare->fromSettings() ? $cloudflare->token() : '');
+
+        if ($validated['base_domain'] === null || $token === '') {
+            throw ValidationException::withMessages(['base_domain' => 'Enter a base domain and API token to test.']);
+        }
+
+        $zone = $this->checkCloudflare($connection, $token, $validated);
+        $message = "Connected to the Cloudflare zone {$zone['zone_name']} ({$zone['zone_id']}).";
+
+        Inertia::flash('toast', ['type' => $zone['warnings'] === [] ? 'success' : 'warning', 'message' => implode(' ', [$message, ...$zone['warnings']])]);
+
+        return back();
+    }
+
+    /** Has Cloudflare sign an origin certificate for *.base domain; proxied addresses need it. */
+    public function issueCloudflareOrigin(CloudflareConfig $cloudflare, OriginCertificate $origin): RedirectResponse
+    {
+        if (! $cloudflare->configured()) {
+            throw ValidationException::withMessages(['origin' => 'Save the Cloudflare settings first.']);
+        }
+
+        try {
+            $origin->issue();
+        } catch (DnsException $e) {
+            throw ValidationException::withMessages(['origin' => $e->getMessage()]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Got an origin certificate for *.{$cloudflare->baseDomain()}. New apps are now proxied through Cloudflare."]);
+
+        return back();
+    }
+
+    /** @return array{base_domain: string|null, api_token: string|null, zone_id: string|null, proxied: bool} */
+    private function validateCloudflare(Request $request): array
+    {
+        $validated = $request->validate([
+            'base_domain' => ['nullable', 'string', 'max:200', 'regex:/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\.?$/i'],
+            'api_token' => ['nullable', 'string', 'max:255'],
+            'zone_id' => ['nullable', 'string', 'regex:/^[a-f0-9]{32}$/i'],
+            'proxied' => ['required', 'boolean'],
+        ], [
+            'base_domain.regex' => 'Enter a domain like apps.example.com.',
+            'zone_id.regex' => 'A zone ID is 32 letters and digits (Cloudflare → your domain → Overview).',
+        ]);
+
+        $domain = $this->nullIfEmpty($validated['base_domain'] ?? null);
+        $zone = $this->nullIfEmpty($validated['zone_id'] ?? null);
+
+        return [
+            'base_domain' => $domain === null ? null : strtolower(rtrim($domain, '.')),
+            'api_token' => $this->nullIfEmpty($validated['api_token'] ?? null),
+            'zone_id' => $zone === null ? null : strtolower($zone),
+            'proxied' => (bool) $validated['proxied'],
+        ];
+    }
+
+    /**
+     * @param  array{base_domain: string|null, api_token: string|null, zone_id: string|null, proxied: bool}  $validated
+     * @return array{zone_id: string, zone_name: string, warnings: list<string>}
+     */
+    private function checkCloudflare(CloudflareConnection $connection, string $token, array $validated): array
+    {
+        try {
+            return $connection->check($token, (string) $validated['base_domain'], $validated['zone_id'], $validated['proxied']);
+        } catch (DnsException $e) {
+            throw ValidationException::withMessages([$validated['zone_id'] !== null ? 'zone_id' : 'api_token' => $e->getMessage()]);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function cloudflareProps(): array
+    {
+        $cloudflare = app(CloudflareConfig::class);
+        $fromSettings = $cloudflare->fromSettings();
+        $fromEnv = ! $fromSettings && $cloudflare->configured();
+
+        return [
+            'base_domain' => $fromSettings ? $cloudflare->baseDomain() : '',
+            'zone_id' => $fromSettings ? $cloudflare->zoneId() : '',
+            'proxied' => $cloudflare->proxied(),
+            'has_api_token' => $fromSettings && $cloudflare->token() !== '',
+            'configured' => $cloudflare->configured(),
+            // Set through CLOUDFLARE_API_TOKEN / PLATFORM_DOMAIN in .env instead of here.
+            'env_domain' => $fromEnv ? $cloudflare->baseDomain() : null,
+            'has_origin_certificate' => $cloudflare->configured() && app(OriginCertificate::class)->current() !== null,
+        ];
     }
 
     /** App name chosen in the setup wizard; overrides APP_NAME from the next request. */

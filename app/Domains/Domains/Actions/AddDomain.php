@@ -9,6 +9,7 @@ use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Deployments\Scripts\NginxSite;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Domains\Services\CloudflareConfig;
 use App\Domains\Teams\Models\Team;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -66,7 +67,7 @@ final class AddDomain
     /** @throws ValidationException */
     private function validate(Application $app, string $hostname): void
     {
-        $reserved = [(string) config('domains.platform_domain'), (string) config('deployments.internal_domain')];
+        $reserved = array_filter([(string) config('domains.platform_domain'), app(CloudflareConfig::class)->baseDomain(), (string) config('deployments.internal_domain')]);
 
         $error = match (true) {
             strlen($hostname) > 253 || preg_match(NginxSite::HOSTNAME, $hostname) !== 1 => 'Enter a domain name like shop.example.com.',

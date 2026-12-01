@@ -7,6 +7,7 @@ namespace App\Domains\Domains\Actions;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Domains\Contracts\DnsProvider;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Domains\Services\CloudflareConfig;
 use App\Domains\Domains\Services\SiteRefresher;
 use App\Domains\Provisioning\ScriptRenderer;
 use App\Domains\Ssh\Contracts\SshService;
@@ -50,7 +51,7 @@ final class RemoveDomain
         }
 
         try {
-            if ($domain->kind === 'platform') {
+            if ($domain->kind === 'platform' && ! CloudflareConfig::isSslip($domain->hostname)) {
                 $this->dns->delete($domain->hostname);
             }
 

@@ -23,6 +23,9 @@ Route::put('settings', [PlatformSettingsController::class, 'update'])->name('set
 Route::put('settings/general', [PlatformSettingsController::class, 'updateGeneral'])->name('settings.general.update');
 Route::put('settings/billing', [PlatformSettingsController::class, 'updateBilling'])->name('settings.billing.update');
 Route::put('settings/provider-oauth', [PlatformSettingsController::class, 'updateProviderOAuth'])->name('settings.provider-oauth.update');
+Route::put('settings/cloudflare', [PlatformSettingsController::class, 'updateCloudflare'])->name('settings.cloudflare.update');
+Route::post('settings/cloudflare/test', [PlatformSettingsController::class, 'testCloudflare'])->middleware('throttle:10,1')->name('settings.cloudflare.test');
+Route::post('settings/cloudflare/origin-certificate', [PlatformSettingsController::class, 'issueCloudflareOrigin'])->middleware('throttle:5,1')->name('settings.cloudflare.origin');
 
 Route::get('providers', [PlatformProviderController::class, 'index'])->name('providers.index');
 Route::post('providers', [PlatformProviderController::class, 'store'])->name('providers.store');
