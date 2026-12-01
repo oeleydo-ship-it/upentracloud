@@ -196,4 +196,9 @@ ls -1d "$RELEASES"/*/ | sed 's#/$##' | sort -r | tail -n +"$((KEEP_RELEASES + 1)
     rm -rf "$old"
 done
 
+# A bare `location /app` (prefix match) also swallows the panel's /apps pages and sends them to Reverb.
+if grep -rqsE 'location[[:space:]]+/app[[:space:]]*\{' /etc/nginx/ 2> /dev/null; then
+    log "Warning: an Nginx site has 'location /app {', which also catches /apps (App Platform shows \"Not found.\"). Change it to 'location ^~ /app/ {' and reload Nginx."
+fi
+
 log "Deployed $RELEASE_NAME. First deploy? Open the site and finish /install."

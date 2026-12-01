@@ -68,10 +68,12 @@ VITE_REVERB_PORT=443
 VITE_REVERB_SCHEME=https
 ```
 
-and proxy WebSockets to it in the Nginx site:
+and proxy WebSockets to it in the Nginx site. Match `/app/` **with the trailing slash**: a bare
+`location /app` is a prefix match that also catches the panel's own `/apps` pages and hands them to
+Reverb, which answers "Not found.".
 
 ```nginx
-location /app {
+location ^~ /app/ {
     proxy_pass http://127.0.0.1:8081;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
