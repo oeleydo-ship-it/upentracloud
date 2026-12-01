@@ -136,6 +136,10 @@ it('starts the ERPNext app services only after its site exists', function () {
     foreach (['backend', 'queue-long', 'queue-short', 'scheduler', 'websocket'] as $service) {
         expect($services[$service]['depends_on']['create-site']['condition'])->toBe('service_completed_successfully', $service);
     }
+
+    // bench in ERPNext v15 has no --mariadb-user-host-login-scope: it fails with "No such option".
+    expect(implode(' ', (array) $services['create-site']['command']))
+        ->toContain('bench new-site --no-mariadb-socket')->not->toContain('--mariadb-user-host-login-scope');
 });
 
 it('runs Monica in production behind the proxy with its own key', function () {

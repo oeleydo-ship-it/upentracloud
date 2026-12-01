@@ -63,7 +63,7 @@ compose: |
             wait-for-it -t 300 redis-cache:6379;
             wait-for-it -t 300 redis-queue:6379;
             until grep -qs db_host sites/common_site_config.json; do sleep 5; done;
-            test -d sites/frontend || bench new-site --mariadb-user-host-login-scope=% --admin-password={{ADMIN_PASSWORD}} --db-root-username=root --db-root-password={{DB_ROOT_PASSWORD}} --install-app erpnext --set-default frontend;
+            test -d sites/frontend || bench new-site --no-mariadb-socket --admin-password={{ADMIN_PASSWORD}} --db-root-username=root --db-root-password={{DB_ROOT_PASSWORD}} --install-app erpnext --set-default frontend;
       db:
         image: mariadb:10.6.20
         restart: unless-stopped
