@@ -106,6 +106,12 @@ final class CloneStage implements PipelineStage
 
         $app->forceFill(['detected_type' => $context->type->value])->save();
 
+        // A chosen type the repository can't run as would only fail minutes later, in the health check.
+        $mismatch = $this->detector->mismatch($context->type, $files, $context->package);
+        if ($mismatch !== null) {
+            throw new DeploymentFailed($mismatch);
+        }
+
         // Remember where a React build lands, so later nginx refreshes serve the right folder.
         if ($context->type === AppType::React && $app->web_directory === null) {
             $app->forceFill(['web_directory' => $this->detector->buildDirectory($context->package ?? [])])->save();

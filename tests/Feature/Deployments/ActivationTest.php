@@ -177,3 +177,27 @@ it('records who deployed on the worker sync a laravel release triggers', functio
         ->sole();
     expect($task->user_id)->toBe($user->id);
 });
+
+it('stops a Next.js app whose repository is not Next.js before installing or starting anything', function () {
+    $package = base64_encode(json_encode(['dependencies' => ['react' => '19', 'vite' => '8'], 'scripts' => ['build' => 'vite build']]));
+    $ssh = FakeSshService::install()
+        ->respondTo('/git clone/', new CommandResult(0, "::sha:: abc1234\n::message:: Go\n", false))
+        ->respondTo('/echo "::files::/', new CommandResult(0, '::files:: '.base64_encode("package.json\nindex.html\nvite.config.ts\n")."\n::package:: {$package}\n", false));
+    $app = Application::factory()->type(AppType::NextJs)->create(['slug' => 'kes', 'name' => 'kes']);
+
+    $deployment = app(QueueDeployment::class)->handle($app, 'manual');
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed)
+        ->and($deployment->fresh()->failure_reason)->toStartWith("This app is set to Next.js, but the repository doesn't depend on next. It looks like a React (static build) app")
+        ->and(scriptsRun($ssh))->not->toContain('pm2 start')
+        ->not->toContain('http_code');
+});
+
+it('shows the pm2 logs of a node release that never answers', function () {
+    $ssh = nodeServer("Waiting for the app to start...\n::http:: 000\n", 1);
+    $app = nodeApp();
+
+    app(QueueDeployment::class)->handle($app, 'manual');
+
+    expect(scriptsRun($ssh))->toContain("pm2 logs 'api-blue' --lines 40 --nostream --raw");
+});

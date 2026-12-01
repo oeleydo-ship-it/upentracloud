@@ -46,7 +46,8 @@ final class HealthCheckStage implements PipelineStage
 
         if ($context->type->isProxied()) {
             $port = $context->color === 'blue' ? $app->port_blue : $app->port_green;
-            $code = $this->check($context, "http://127.0.0.1:{$port}{$path}", null);
+            $pm2Name = $context->type === AppType::Docker ? null : "{$app->slug}-{$context->color}";
+            $code = $this->check($context, "http://127.0.0.1:{$port}{$path}", null, $pm2Name);
 
             if ($code !== null) {
                 $this->stopColor($context, (string) $context->color);
@@ -107,10 +108,10 @@ final class HealthCheckStage implements PipelineStage
     }
 
     /** @return string|null the failing HTTP code ('000' for no response), or null when healthy */
-    private function check(DeploymentContext $context, string $url, ?string $host): ?string
+    private function check(DeploymentContext $context, string $url, ?string $host, ?string $pm2Name = null): ?string
     {
-        // Up to 60 s waiting for the app to answer, then three tries.
-        $result = $context->attempt('deploy.health-check', ['url' => $url, 'hostHeader' => $host], timeout: 200);
+        // Up to 60 s waiting for the app to answer, then three tries; a pm2 app's logs are shown on failure.
+        $result = $context->attempt('deploy.health-check', ['url' => $url, 'hostHeader' => $host, 'pm2Name' => $pm2Name], timeout: 200);
 
         if ($result->successful() && ! $result->timedOut) {
             return null;

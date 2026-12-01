@@ -304,3 +304,14 @@ BASH
     expect($otherFailure->successful())->toBeFalse()
         ->and(file_get_contents("{$dir}/calls.log"))->toBe("npm install --no-audit --no-fund\n");
 })->skipOnWindows();
+
+it('prints the pm2 logs only for a pm2 app whose health check fails', function () {
+    $pm2 = deployScript('health-check', [...deployData(), 'pm2Name' => 'shop-green']);
+    $plain = deployScript('health-check', deployData());
+
+    expect($pm2)->toContain("pm2 describe 'shop-green'")
+        ->toContain("pm2 logs 'shop-green' --lines 40 --nostream --raw")
+        ->and(strpos($pm2, 'pm2 logs'))->toBeGreaterThan(strpos($pm2, '::http::'))
+        ->and($plain)->not->toContain('pm2 logs')->not->toContain('pm2 describe');
+    bashAccepts($pm2);
+});

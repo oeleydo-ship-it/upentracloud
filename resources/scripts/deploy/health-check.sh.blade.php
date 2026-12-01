@@ -21,4 +21,10 @@ for attempt in 1 2 3; do
     esac
     if [ "$attempt" -lt 3 ]; then sleep $((attempt * 2)); fi
 done
+@if (($pm2Name ?? null) !== null)
+# Show why the process never answered: a crash, a missing start script, the wrong port.
+echo '--- pm2 process '@sh($pm2Name)' ---'
+pm2 describe @sh($pm2Name) 2>&1 | grep -E 'status|restarts|script args|exec cwd' || true
+pm2 logs @sh($pm2Name) --lines 40 --nostream --raw 2>&1 || true
+@endif
 exit 1
