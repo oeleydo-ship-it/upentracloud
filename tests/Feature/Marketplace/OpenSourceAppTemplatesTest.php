@@ -27,6 +27,9 @@ dataset('open source apps', [
     'healthchecks' => ['healthchecks', 'dev_tools', 8000, 'healthchecks/healthchecks:v5.0.3'],
     'hoppscotch' => ['hoppscotch', 'dev_tools', 80, 'hoppscotch/hoppscotch:2026.11.0'],
     'baserow' => ['baserow', 'dev_tools', 80, 'baserow/baserow:2.4.3'],
+    'frappe-crm' => ['frappe-crm', 'crm', 8080, 'ghcr.io/frappe/crm:v16.5.1'],
+    'monica' => ['monica', 'crm', 80, 'monica:4.1.2-apache'],
+    'corteza' => ['corteza', 'crm', 80, 'cortezaproject/corteza:2026.9.0'],
 ]);
 
 it('publishes the official image on its web port', function (string $slug, string $category, int $port, string $image) {
@@ -111,4 +114,43 @@ it('points Mattermost at its own Postgres and public URL', function () {
     expect($env['MM_SQLSETTINGS_DRIVERNAME'])->toBe('postgres')
         ->and($env['MM_SQLSETTINGS_DATASOURCE'])->toStartWith('postgres://mattermost:{{DB_PASSWORD}}@db:5432/mattermost')
         ->and($env['MM_SERVICESETTINGS_SITEURL'])->toBe('{{UPENTRA_URL}}');
+});
+
+it('creates the Frappe CRM site with the crm app before serving it', function () {
+    $services = seededCompose('frappe-crm')['services'];
+    $createSite = implode(' ', (array) $services['create-site']['command']);
+
+    // gunicorn preloads the site: started before the site exists, it stays broken ("Module Core not found").
+    foreach (['backend', 'queue', 'scheduler', 'websocket'] as $service) {
+        expect($services[$service]['depends_on']['create-site']['condition'])->toBe('service_completed_successfully');
+    }
+
+    expect($createSite)->toContain('--install-app crm')->toContain('--admin-password={{ADMIN_PASSWORD}}')
+        ->and($services['frontend']['environment']['BACKEND'])->toBe('backend:8000')
+        ->and($services['frontend']['environment']['SOCKETIO'])->toBe('websocket:9000');
+});
+
+it('starts the ERPNext app services only after its site exists', function () {
+    $services = seededCompose('erpnext')['services'];
+
+    foreach (['backend', 'queue-long', 'queue-short', 'scheduler', 'websocket'] as $service) {
+        expect($services[$service]['depends_on']['create-site']['condition'])->toBe('service_completed_successfully', $service);
+    }
+});
+
+it('runs Monica in production behind the proxy with its own key', function () {
+    $env = seededCompose('monica')['services']['monica']['environment'];
+
+    expect($env['APP_ENV'])->toBe('production')
+        ->and($env['APP_KEY'])->toBe('{{APP_KEY}}')
+        ->and($env['APP_URL'])->toBe('{{UPENTRA_URL}}')
+        ->and($env['APP_TRUSTED_PROXIES'])->toBe('*');
+});
+
+it('keeps Corteza sign-ins across restarts and points it at its own Postgres', function () {
+    $env = seededCompose('corteza')['services']['corteza']['environment'];
+
+    expect($env['AUTH_JWT_SECRET'])->toBe('{{AUTH_JWT_SECRET}}')
+        ->and($env['DB_DSN'])->toStartWith('postgres://corteza:{{DB_PASSWORD}}@db:5432/corteza')
+        ->and($env['DOMAIN'])->toBe('{{UPENTRA_DOMAIN}}');
 });

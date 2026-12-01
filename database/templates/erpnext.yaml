@@ -30,9 +30,13 @@ compose: |
       volumes:
         - sites:/home/frappe/frappe-bench/sites
         - logs:/home/frappe/frappe-bench/logs
+    x-after-site: &after-site
+      depends_on:
+        create-site:
+          condition: service_completed_successfully
     services:
       backend:
-        <<: *erpnext
+        <<: [*erpnext, *after-site]
       configurator:
         <<: *erpnext
         restart: "no"
@@ -94,16 +98,16 @@ compose: |
           - backend
           - websocket
       queue-long:
-        <<: *erpnext
+        <<: [*erpnext, *after-site]
         command: ["bench", "worker", "--queue", "long,default,short"]
       queue-short:
-        <<: *erpnext
+        <<: [*erpnext, *after-site]
         command: ["bench", "worker", "--queue", "short,default"]
       scheduler:
-        <<: *erpnext
+        <<: [*erpnext, *after-site]
         command: ["bench", "schedule"]
       websocket:
-        <<: *erpnext
+        <<: [*erpnext, *after-site]
         command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
       redis-queue:
         image: redis:6.2.16-alpine
