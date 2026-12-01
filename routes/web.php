@@ -1,23 +1,34 @@
 <?php
 
+use App\Domains\Servers\Tools\DockerManager;
 use App\Http\Controllers\ApiDocsController;
 use App\Http\Controllers\Apps\AppController;
 use App\Http\Controllers\Apps\AppRuntimeController;
+use App\Http\Controllers\Apps\DeploymentCenterController;
 use App\Http\Controllers\Apps\DeploymentController;
 use App\Http\Controllers\Apps\DomainController;
 use App\Http\Controllers\Apps\EnvironmentController;
 use App\Http\Controllers\BackupsController;
 use App\Http\Controllers\ByoController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InboxController;
 use App\Http\Controllers\DatabasesController;
 use App\Http\Controllers\DomainsController;
 use App\Http\Controllers\MarketplaceController;
+use App\Http\Controllers\Monitoring\AlertController;
+use App\Http\Controllers\Monitoring\LogsController;
+use App\Http\Controllers\Monitoring\ProcessesController;
+use App\Http\Controllers\Monitoring\SecurityController;
 use App\Http\Controllers\Servers\CronJobController;
 use App\Http\Controllers\Servers\DatabaseController;
 use App\Http\Controllers\Servers\DatabaseUserController;
 use App\Http\Controllers\Servers\MetricsController;
+use App\Http\Controllers\Servers\ProviderConnectController;
 use App\Http\Controllers\Servers\ServerActionController;
 use App\Http\Controllers\Servers\ServerController;
+use App\Http\Controllers\Servers\ServerHealthController;
+use App\Http\Controllers\Servers\ServerToolsController;
+use App\Http\Controllers\Servers\TerminalSessionController;
 use App\Http\Controllers\Servers\WorkerController;
 use App\Http\Controllers\SourceControl\GitHubOAuthController;
 use App\Http\Controllers\SourceControl\GitHubRepositoryController;
@@ -25,6 +36,7 @@ use App\Http\Controllers\SourceControl\GitHubWebhookController;
 use App\Http\Controllers\Teams\AcceptInvitationController;
 use App\Http\Controllers\Teams\AuditLogController;
 use App\Http\Controllers\Teams\BillingController;
+use App\Http\Controllers\Teams\CostController;
 use App\Http\Controllers\Teams\CurrentTeamController;
 use App\Http\Controllers\Teams\IpRestrictionController;
 use App\Http\Controllers\Teams\NotificationController;
@@ -56,7 +68,12 @@ Route::post('webhooks/stripe', [CashierWebhookController::class, 'handleWebhook'
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('billing', [BillingController::class, 'current'])->name('billing');
+    Route::get('notifications', [InboxController::class, 'index'])->name('inbox.index');
+    Route::get('notifications/summary', [InboxController::class, 'summary'])->middleware('throttle:60,1')->name('inbox.summary');
+    Route::post('notifications/read', [InboxController::class, 'markRead'])->middleware('throttle:60,1')->name('inbox.read');
+    Route::get('costs', [CostController::class, 'index'])->name('costs.index');
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('dashboard/utilization', [DashboardController::class, 'utilization'])->middleware('throttle:60,1')->name('dashboard.utilization');
     Route::post('dashboard/move-resources', [DashboardController::class, 'moveResources'])->middleware('throttle:20,1')->name('dashboard.move-resources');
 
     Route::get('auth/github', [GitHubOAuthController::class, 'redirect'])->name('github.redirect');
@@ -87,6 +104,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps/{app}/auto-database', [AppRuntimeController::class, 'autoDatabase'])->middleware('throttle:10,1')->name('apps.auto-database');
     Route::post('apps/{app}/laravel/service', [AppRuntimeController::class, 'toggleLaravelService'])->middleware('throttle:20,1')->name('apps.laravel.service');
     Route::post('apps/{app}/laravel/plugin', [AppRuntimeController::class, 'installLaravelPlugin'])->middleware('throttle:15,1')->name('apps.laravel.plugin');
+    Route::get('apps/{app}/laravel/{dashboard}/credentials', [AppRuntimeController::class, 'dashboardCredentials'])->whereIn('dashboard', ['horizon', 'pulse'])->middleware('throttle:20,1')->name('apps.laravel.dashboard.credentials');
+    Route::post('apps/{app}/laravel/{dashboard}/password', [AppRuntimeController::class, 'regenerateDashboardPassword'])->whereIn('dashboard', ['horizon', 'pulse'])->middleware('throttle:10,1')->name('apps.laravel.dashboard.password');
     Route::put('apps/{app}/environment', [EnvironmentController::class, 'update'])->name('apps.environment.update');
     Route::post('apps/{app}/domains', [DomainController::class, 'store'])->middleware('throttle:30,1')->name('apps.domains.store');
     Route::post('apps/{app}/domains/{domain}/verify', [DomainController::class, 'verify'])->scopeBindings()->middleware('throttle:30,1')->name('apps.domains.verify');
@@ -99,6 +118,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('apps/{app}/deployments/{deployment}', [DeploymentController::class, 'show'])->scopeBindings()->name('apps.deployments.show');
     Route::post('apps/{app}/deployments/{deployment}/rollback', [DeploymentController::class, 'rollback'])->scopeBindings()->middleware('throttle:30,1')->name('apps.deployments.rollback');
     Route::post('apps/{app}/deployments/{deployment}/redeploy', [DeploymentController::class, 'redeploy'])->scopeBindings()->middleware('throttle:30,1')->name('apps.deployments.redeploy');
+    Route::post('apps/{app}/deployments/{deployment}/cancel', [DeploymentController::class, 'cancel'])->scopeBindings()->middleware('throttle:30,1')->name('apps.deployments.cancel');
+    Route::get('apps/{app}/deployments/{deployment}/log', [DeploymentController::class, 'log'])->scopeBindings()->middleware('throttle:60,1')->name('apps.deployments.log');
+    Route::get('deployments', [DeploymentCenterController::class, 'index'])->name('deployments.index');
 
     Route::get('databases', [DatabasesController::class, 'index'])->name('databases.index');
     Route::get('domains', [DomainsController::class, 'index'])->name('domains.index');
@@ -114,6 +136,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('backups/{backup}/restore', [BackupsController::class, 'restore'])->middleware('throttle:10,1')->name('backups.restore');
     Route::get('servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('servers/create', [ServerController::class, 'create'])->name('servers.create');
+    Route::get('servers/create/provider', [ProviderConnectController::class, 'index'])->name('servers.providers');
+    Route::get('servers/create/provider/{type}', [ProviderConnectController::class, 'show'])->whereIn('type', ['digitalocean', 'hetzner'])->name('servers.providers.show');
+    Route::post('servers/create/provider/{type}', [ProviderConnectController::class, 'store'])->whereIn('type', ['digitalocean', 'hetzner'])->middleware('throttle:10,1')->name('servers.providers.store');
+    Route::get('providers/digitalocean/authorize', [ProviderConnectController::class, 'redirectToDigitalOcean'])->middleware('throttle:10,1')->name('providers.digitalocean.authorize');
+    Route::get('providers/digitalocean/callback', [ProviderConnectController::class, 'callback'])->middleware('throttle:20,1')->name('providers.digitalocean.callback');
     Route::post('servers/bulk', [ServerActionController::class, 'bulkAction'])->middleware('throttle:20,1')->name('servers.bulk');
     Route::post('servers/sync-catalog', [ServerController::class, 'syncCatalog'])->middleware('throttle:10,1')->name('servers.sync-catalog');
     Route::post('servers', [ServerController::class, 'store'])->middleware('throttle:20,1')->name('servers.store');
@@ -150,6 +177,42 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('servers/{server}/cron-jobs/{cronJob}', [CronJobController::class, 'update'])->scopeBindings()->middleware('throttle:30,1')->name('servers.cron-jobs.update');
     Route::delete('servers/{server}/cron-jobs/{cronJob}', [CronJobController::class, 'destroy'])->scopeBindings()->middleware('throttle:30,1')->name('servers.cron-jobs.destroy');
     Route::get('servers/{server}/metrics', MetricsController::class)->middleware('throttle:60,1')->name('servers.metrics');
+    Route::get('servers/{server}/health', [ServerHealthController::class, 'show'])->middleware('throttle:60,1')->name('servers.health');
+    Route::post('servers/{server}/terminal-sessions', [TerminalSessionController::class, 'store'])->middleware('throttle:10,1')->name('terminal-sessions.store');
+    Route::post('terminal-sessions/{session}/input', [TerminalSessionController::class, 'input'])->middleware('throttle:3000,1')->name('terminal-sessions.input');
+    Route::delete('terminal-sessions/{session}', [TerminalSessionController::class, 'destroy'])->name('terminal-sessions.destroy');
+    Route::prefix('servers/{server}/tools')->name('servers.tools.')->controller(ServerToolsController::class)->group(function () {
+        Route::get('/', 'show')->name('show');
+        Route::get('files', 'files')->middleware('throttle:120,1')->name('files');
+        Route::get('files/read', 'readFile')->middleware('throttle:60,1')->name('files.read');
+        Route::get('files/download', 'downloadFile')->middleware('throttle:20,1')->name('files.download');
+        Route::put('files', 'writeFile')->middleware('throttle:30,1')->name('files.write');
+        Route::post('files/upload', 'uploadFile')->middleware('throttle:20,1')->name('files.upload');
+        Route::post('files/directory', 'makeDirectory')->middleware('throttle:30,1')->name('files.directory');
+        Route::post('files/move', 'moveFile')->middleware('throttle:30,1')->name('files.move');
+        Route::delete('files', 'deleteFile')->middleware('throttle:30,1')->name('files.delete');
+        Route::post('terminal', 'terminal')->middleware('throttle:60,1')->name('terminal');
+        Route::get('php', 'php')->middleware('throttle:30,1')->name('php');
+        Route::put('php/settings', 'phpSettings')->middleware('throttle:10,1')->name('php.settings');
+        Route::post('php/extensions', 'phpExtension')->middleware('throttle:10,1')->name('php.extensions');
+        Route::get('docker', 'docker')->middleware('throttle:30,1')->name('docker');
+        Route::post('docker/containers/{container}/{action}', 'dockerContainer')->whereIn('action', DockerManager::CONTAINER_ACTIONS)->middleware('throttle:30,1')->name('docker.container');
+        Route::post('docker/prune/{what}', 'dockerPrune')->whereIn('what', array_keys(DockerManager::PRUNE))->middleware('throttle:10,1')->name('docker.prune');
+        Route::get('docker/containers/{container}/logs', 'dockerLogs')->middleware('throttle:30,1')->name('docker.logs');
+    });
+    Route::post('servers/{server}/alert-rules', [ServerHealthController::class, 'storeRule'])->middleware('throttle:30,1')->name('servers.alert-rules.store');
+    Route::put('servers/{server}/alert-rules/{rule}', [ServerHealthController::class, 'updateRule'])->middleware('throttle:30,1')->name('servers.alert-rules.update');
+    Route::delete('servers/{server}/alert-rules/{rule}', [ServerHealthController::class, 'destroyRule'])->middleware('throttle:30,1')->name('servers.alert-rules.destroy');
+    Route::get('alerts', [AlertController::class, 'index'])->name('alerts.index');
+    Route::get('alerts/summary', [AlertController::class, 'summary'])->middleware('throttle:60,1')->name('alerts.summary');
+    Route::post('alerts/{alert}/acknowledge', [AlertController::class, 'acknowledge'])->middleware('throttle:30,1')->name('alerts.acknowledge');
+    Route::post('alerts/{alert}/resolve', [AlertController::class, 'resolve'])->middleware('throttle:30,1')->name('alerts.resolve');
+    Route::get('logs', [LogsController::class, 'index'])->name('logs.index');
+    Route::get('logs/read', [LogsController::class, 'read'])->middleware('throttle:30,1')->name('logs.read');
+    Route::get('processes', [ProcessesController::class, 'index'])->name('processes.index');
+    Route::get('security', [SecurityController::class, 'index'])->name('security.index');
+    Route::post('servers/{server}/security-scan', [SecurityController::class, 'scan'])->middleware('throttle:6,1')->name('servers.security-scan');
+    Route::get('servers/{server}/processes', [ProcessesController::class, 'show'])->middleware('throttle:30,1')->name('servers.processes');
     Route::get('servers/{server}/workers/status', [WorkerController::class, 'status'])->middleware('throttle:30,1')->name('servers.workers.status');
     Route::post('servers/{server}/workers', [WorkerController::class, 'store'])->middleware('throttle:30,1')->name('servers.workers.store');
     Route::post('servers/{server}/workers/sync', [WorkerController::class, 'sync'])->middleware('throttle:10,1')->name('servers.workers.sync');
@@ -163,7 +226,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::prefix('teams/{team}')->name('teams.')->group(function () {
         Route::get('settings', [TeamController::class, 'show'])->name('show');
+        Route::patch('/', [TeamController::class, 'update'])->name('update');
         Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
+        Route::get('audit-logs/export', [AuditLogController::class, 'export'])->middleware('throttle:10,1')->name('audit-logs.export');
         Route::get('ip-restrictions', [IpRestrictionController::class, 'index'])->name('ip-restrictions.index');
         Route::post('ip-restrictions', [IpRestrictionController::class, 'store'])->middleware('throttle:30,1')->name('ip-restrictions.store');
         Route::delete('ip-restrictions/{ipRestriction}', [IpRestrictionController::class, 'destroy'])->scopeBindings()->name('ip-restrictions.destroy');
@@ -175,10 +240,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('notifications', [NotificationController::class, 'update'])->middleware('throttle:30,1')->name('notifications.update');
         Route::post('notifications/webhooks', [NotificationController::class, 'storeWebhook'])->middleware('throttle:20,1')->name('notifications.webhooks.store');
         Route::delete('notifications/webhooks/{channel}', [NotificationController::class, 'destroyWebhook'])->name('notifications.webhooks.destroy');
+        Route::post('notifications/mutes', [NotificationController::class, 'mute'])->middleware('throttle:30,1')->name('notifications.mutes');
         Route::delete('/', [TeamController::class, 'destroy'])->name('destroy');
         Route::post('invitations', [TeamInvitationController::class, 'store'])
             ->middleware('throttle:20,1')
             ->name('invitations.store');
+        Route::post('invitations/{invitation}/resend', [TeamInvitationController::class, 'resend'])
+            ->middleware('throttle:15,1')
+            ->name('invitations.resend');
         Route::delete('invitations/{invitation}', [TeamInvitationController::class, 'destroy'])->name('invitations.destroy');
         Route::get('providers', [ProviderAccountController::class, 'index'])->name('providers.index');
         Route::post('providers', [ProviderAccountController::class, 'store'])

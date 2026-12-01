@@ -6,9 +6,11 @@ namespace App\Http\Controllers\Servers;
 
 use App\Domains\Applications\Models\Application;
 use App\Domains\Backups\Models\BackupSchedule;
+use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Billing\Services\ServerPricing;
 use App\Domains\Databases\Models\DatabaseInstance;
+use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Jobs\SyncProviderCatalog;
@@ -88,6 +90,11 @@ class ServerController extends Controller
             }
         }
 
+        $requirePayment = (bool) $settings->get(PlatformSettingKey::BillingRequirePaymentForManaged);
+        $gatewayConfigured = filled(config('cashier.secret'));
+        $hasPaymentMethod = $gatewayConfigured && app(BillingGateway::class)->hasPaymentMethod($team);
+        $hasOverdueInvoice = $team->dunning_step !== null && $team->dunning_step !== 'deleted';
+
         return Inertia::render('servers/create', [
             'modes' => [
                 'managed' => $switches['managed'] && $managedTypes !== [],
@@ -101,6 +108,13 @@ class ServerController extends Controller
             'catalog' => $types->mapWithKeys(fn (ProviderType $type) => [$type->value => self::catalog($type)])->all(),
             'catalogErrors' => $catalogErrors,
             'quota' => $limits->quota($team, 'servers'),
+            'billingGate' => [
+                'required' => $requirePayment,
+                'gatewayConfigured' => $gatewayConfigured,
+                'hasPaymentMethod' => $hasPaymentMethod,
+                'hasOverdueInvoice' => $hasOverdueInvoice,
+                'canProvision' => ! $requirePayment || ($gatewayConfigured && $hasPaymentMethod && ! $hasOverdueInvoice),
+            ],
         ]);
     }
 
@@ -178,6 +192,7 @@ class ServerController extends Controller
                 ])->values()->all(),
             'can' => [
                 'manage' => Gate::allows('manage', $server),
+                'operate' => Gate::allows('operate', $server),
                 'manageDatabases' => Gate::allows('create', [DatabaseInstance::class, $server]),
             ],
         ]);

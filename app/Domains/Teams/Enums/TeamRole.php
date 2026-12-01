@@ -12,6 +12,7 @@ enum TeamRole: string
     case Owner = 'owner';
     case Admin = 'admin';
     case Developer = 'developer';
+    case Operator = 'operator';
     case Viewer = 'viewer';
 
     public function can(Permission $permission): bool
@@ -34,8 +35,9 @@ enum TeamRole: string
 
         return match ($this) {
             self::Owner => Permission::cases(),
-            self::Admin => [Permission::ManageMembers, Permission::ManageProviders, Permission::ManageServers, ...$developer],
+            self::Admin => [Permission::ManageMembers, Permission::ManageProviders, Permission::ManageServers, Permission::OperateServers, ...$developer],
             self::Developer => $developer,
+            self::Operator => [Permission::OperateServers, Permission::Deploy, Permission::ViewResources],
             self::Viewer => [Permission::ViewResources],
         };
     }
@@ -52,6 +54,6 @@ enum TeamRole: string
      */
     public static function assignable(): array
     {
-        return [self::Admin, self::Developer, self::Viewer];
+        return [self::Admin, self::Developer, self::Operator, self::Viewer];
     }
 }

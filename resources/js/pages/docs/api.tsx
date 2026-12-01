@@ -4,8 +4,10 @@ type EndpointSpec = {
     summary: string;
     tags: string[];
     'x-ability'?: string;
-    parameters?: Array<{ name: string; in: string; required: boolean }>;
-    responses: Record<string, { description: string }>;
+    parameters?: Array<
+        { name: string; in: string; required?: boolean } | { $ref: string }
+    >;
+    responses: Record<string, { description: string } | { $ref: string }>;
 };
 
 type OpenApiSpec = {

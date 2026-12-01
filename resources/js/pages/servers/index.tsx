@@ -1,5 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
+    AlertTriangle,
     ArrowUpDown,
     Camera,
     Check,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -41,6 +43,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { DestroyServerDialog } from '@/components/upentra/destroy-server-dialog';
 import { EmptyState } from '@/components/upentra/empty-state';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { useFavorites } from '@/hooks/use-favorites';
@@ -68,7 +71,9 @@ function isBusyStatus(status: ServerStatus): boolean {
 }
 
 function isOffStatus(status: ServerStatus): boolean {
-    return status === 'offline' || status === 'suspended' || status === 'failed';
+    return (
+        status === 'offline' || status === 'suspended' || status === 'failed'
+    );
 }
 
 function statusDotClass(status: ServerStatus): string {
@@ -195,7 +200,8 @@ export default function ServersIndex({
     const [deleteTarget, setDeleteTarget] = useState<ServerSummary | null>(
         null,
     );
-    const [deleteConfirm, setDeleteConfirm] = useState('');
+    const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+    const [bulkDeleteTyped, setBulkDeleteTyped] = useState('');
     const [tagsTarget, setTagsTarget] = useState<ServerSummary | null>(null);
     const [tagsInput, setTagsInput] = useState('');
     const [moveTarget, setMoveTarget] = useState<ServerSummary | null>(null);
@@ -271,8 +277,7 @@ export default function ServersIndex({
             } else if (sortKey === 'status') {
                 cmp = a.status.localeCompare(b.status);
             } else if (sortKey === 'cost') {
-                cmp =
-                    Number(a.monthlyCost ?? 0) - Number(b.monthlyCost ?? 0);
+                cmp = Number(a.monthlyCost ?? 0) - Number(b.monthlyCost ?? 0);
             } else if (sortKey === 'apps') {
                 cmp = (a.appsCount ?? 0) - (b.appsCount ?? 0);
             }
@@ -297,11 +302,9 @@ export default function ServersIndex({
     );
 
     const allFilteredSelected =
-        filtered.length > 0 &&
-        filtered.every((s) => selected.includes(s.ulid));
+        filtered.length > 0 && filtered.every((s) => selected.includes(s.ulid));
     const someFilteredSelected =
-        !allFilteredSelected &&
-        filtered.some((s) => selected.includes(s.ulid));
+        !allFilteredSelected && filtered.some((s) => selected.includes(s.ulid));
     const hasActiveFilters =
         query.trim() !== '' ||
         statusFilter !== 'all' ||
@@ -334,9 +337,17 @@ export default function ServersIndex({
 
     const toggleRow = (ulid: string, checked: boolean) => {
         setSelected((prev) =>
-            checked ? [...new Set([...prev, ulid])] : prev.filter((id) => id !== ulid),
+            checked
+                ? [...new Set([...prev, ulid])]
+                : prev.filter((id) => id !== ulid),
         );
     };
+
+    const selectedServers = servers.filter((s) => selected.includes(s.ulid));
+    const selectedWithApps = selectedServers.filter(
+        (s) => (s.appsCount ?? 0) > 0,
+    );
+    const bulkDeletePhrase = `delete ${selectedServers.length} ${selectedServers.length === 1 ? 'server' : 'servers'}`;
 
     const postAction = (ulid: string, action: string) => {
         router.post(`/servers/${ulid}/${action}`, {}, { preserveScroll: true });
@@ -354,24 +365,12 @@ export default function ServersIndex({
                 onSuccess: () => {
                     setSelected([]);
                     setBulkTagOpen(false);
+                    setBulkDeleteOpen(false);
+                    setBulkDeleteTyped('');
                     setBulkTagValue('');
                 },
             },
         );
-    };
-
-    const submitDelete = (event: FormEvent) => {
-        event.preventDefault();
-        if (!deleteTarget || deleteConfirm !== deleteTarget.name) {
-            return;
-        }
-        router.delete(`/servers/${deleteTarget.ulid}`, {
-            preserveScroll: true,
-            onSuccess: () => {
-                setDeleteTarget(null);
-                setDeleteConfirm('');
-            },
-        });
     };
 
     const submitTags = (event: FormEvent) => {
@@ -489,7 +488,9 @@ export default function ServersIndex({
                         Backups &amp; Scaling
                     </DropdownMenuLabel>
                     <DropdownMenuItem
-                        disabled={server.status !== 'ready' || server.mode === 'byo'}
+                        disabled={
+                            server.status !== 'ready' || server.mode === 'byo'
+                        }
                         onSelect={() =>
                             router.post(
                                 `/servers/${server.ulid}/snapshots`,
@@ -506,9 +507,7 @@ export default function ServersIndex({
                         <Camera className="mr-2 size-4" />
                         Take Snapshot
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                        onSelect={() => router.visit('/backups')}
-                    >
+                    <DropdownMenuItem onSelect={() => router.visit('/backups')}>
                         <HardDrive className="mr-2 size-4" />
                         Manage Backups
                     </DropdownMenuItem>
@@ -566,10 +565,7 @@ export default function ServersIndex({
                     ) : null}
                     <DropdownMenuItem
                         disabled={server.status === 'deleting'}
-                        onSelect={() => {
-                            setDeleteTarget(server);
-                            setDeleteConfirm('');
-                        }}
+                        onSelect={() => setDeleteTarget(server)}
                         className="text-rose-600 focus:bg-rose-950/15 focus:text-rose-600 dark:text-rose-400 dark:focus:bg-rose-950/50 dark:focus:text-rose-400"
                     >
                         <Trash2 className="mr-2 size-4" />
@@ -612,9 +608,7 @@ export default function ServersIndex({
         }
 
         const memPct =
-            m.memoryTotalMb > 0
-                ? (m.memoryUsedMb / m.memoryTotalMb) * 100
-                : 0;
+            m.memoryTotalMb > 0 ? (m.memoryUsedMb / m.memoryTotalMb) * 100 : 0;
         const diskPct =
             m.diskTotalGb > 0 ? (m.diskUsedGb / m.diskTotalGb) * 100 : 0;
 
@@ -841,7 +835,9 @@ export default function ServersIndex({
                                         <th className="px-4 py-3 font-medium">
                                             <button
                                                 type="button"
-                                                onClick={() => toggleSort('apps')}
+                                                onClick={() =>
+                                                    toggleSort('apps')
+                                                }
                                                 className="inline-flex items-center gap-1 font-medium hover:text-foreground"
                                             >
                                                 Apps
@@ -870,9 +866,8 @@ export default function ServersIndex({
                                         filtered.map((server) => {
                                             const favId = `server:${server.ulid}`;
                                             const starred = isFavorite(favId);
-                                            const isSelected = selected.includes(
-                                                server.ulid,
-                                            );
+                                            const isSelected =
+                                                selected.includes(server.ulid);
                                             const busy = isBusyStatus(
                                                 server.status,
                                             );
@@ -1242,7 +1237,7 @@ export default function ServersIndex({
                             size="sm"
                             variant="destructive"
                             className="h-7 rounded-full text-xs"
-                            onClick={() => runBulk('delete')}
+                            onClick={() => setBulkDeleteOpen(true)}
                         >
                             <Trash2 className="mr-1 size-3" />
                             Delete
@@ -1260,77 +1255,124 @@ export default function ServersIndex({
                 ) : null}
 
                 {/* DELETE CONFIRMATION MODAL */}
+                <DestroyServerDialog
+                    server={deleteTarget}
+                    onClose={() => setDeleteTarget(null)}
+                />
+
+                {/* BULK DELETE CONFIRMATION MODAL */}
                 <Dialog
-                    open={deleteTarget !== null}
+                    open={bulkDeleteOpen}
                     onOpenChange={(open) => {
                         if (!open) {
-                            setDeleteTarget(null);
-                            setDeleteConfirm('');
+                            setBulkDeleteOpen(false);
+                            setBulkDeleteTyped('');
                         }
                     }}
                 >
                     <DialogContent>
                         <DialogHeader>
                             <DialogTitle>
-                                Delete server {deleteTarget?.name}
+                                Delete {selectedServers.length}{' '}
+                                {selectedServers.length === 1
+                                    ? 'server'
+                                    : 'servers'}
                             </DialogTitle>
                             <DialogDescription>
-                                This permanently destroys the server and
-                                detaches any attached workloads. Type{' '}
-                                <span className="font-mono font-semibold text-foreground">
-                                    {deleteTarget?.name}
-                                </span>{' '}
-                                to confirm.
+                                Provider servers are destroyed with all their
+                                data; BYO servers are disconnected. This
+                                can&apos;t be undone.
                             </DialogDescription>
                         </DialogHeader>
-                        {deleteTarget ? (
+                        {selectedWithApps.length > 0 ? (
+                            <>
+                                <Alert variant="destructive">
+                                    <AlertTriangle className="size-4" />
+                                    <AlertTitle>
+                                        Some selected servers still have apps
+                                        installed
+                                    </AlertTitle>
+                                    <AlertDescription>
+                                        <p>
+                                            Remove their apps first, or unselect
+                                            these servers:
+                                        </p>
+                                        <ul className="mt-2 list-disc space-y-1 pl-4">
+                                            {selectedWithApps.map((s) => (
+                                                <li key={s.ulid}>
+                                                    <Link
+                                                        href={`/servers/${s.ulid}`}
+                                                        className="font-medium underline underline-offset-2"
+                                                    >
+                                                        {s.name}
+                                                    </Link>{' '}
+                                                    ({s.appsCount}{' '}
+                                                    {s.appsCount === 1
+                                                        ? 'app'
+                                                        : 'apps'}
+                                                    )
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </AlertDescription>
+                                </Alert>
+                                <DialogFooter>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => setBulkDeleteOpen(false)}
+                                    >
+                                        Close
+                                    </Button>
+                                </DialogFooter>
+                            </>
+                        ) : (
                             <form
-                                onSubmit={submitDelete}
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    if (
+                                        bulkDeleteTyped.trim() !==
+                                        bulkDeletePhrase
+                                    ) {
+                                        return;
+                                    }
+                                    runBulk('delete', {
+                                        confirm_text: bulkDeletePhrase,
+                                    });
+                                }}
                                 className="flex flex-col gap-4"
                             >
-                                <div className="rounded-lg border bg-muted/40 p-3 text-xs">
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <span className="text-muted-foreground">
-                                            Region
-                                        </span>
-                                        <span className="font-medium uppercase">
-                                            {deleteTarget.region ?? 'Custom'}
-                                        </span>
-                                        <span className="text-muted-foreground">
-                                            IP Address
-                                        </span>
-                                        <span className="font-mono">
-                                            {deleteTarget.ipv4 ?? '—'}
-                                        </span>
-                                        <span className="text-muted-foreground">
-                                            Attached workloads
-                                        </span>
-                                        <span className="font-medium">
-                                            {deleteTarget.appsCount ?? 0} apps ·{' '}
-                                            {deleteTarget.databasesCount ?? 0}{' '}
-                                            databases
-                                        </span>
-                                    </div>
-                                </div>
+                                <ul className="max-h-40 list-disc space-y-1 overflow-y-auto rounded-lg border bg-muted/40 p-3 pl-7 text-xs">
+                                    {selectedServers.map((s) => (
+                                        <li key={s.ulid} className="font-mono">
+                                            {s.name}
+                                        </li>
+                                    ))}
+                                </ul>
                                 <div className="grid gap-1.5">
-                                    <Label htmlFor="delete-server-confirm">
-                                        Confirm server name
+                                    <Label htmlFor="bulk-delete-confirm">
+                                        Type{' '}
+                                        <span className="font-mono font-semibold">
+                                            {bulkDeletePhrase}
+                                        </span>{' '}
+                                        to confirm
                                     </Label>
                                     <Input
-                                        id="delete-server-confirm"
-                                        value={deleteConfirm}
+                                        id="bulk-delete-confirm"
+                                        value={bulkDeleteTyped}
                                         onChange={(e) =>
-                                            setDeleteConfirm(e.target.value)
+                                            setBulkDeleteTyped(e.target.value)
                                         }
-                                        placeholder={deleteTarget.name}
+                                        placeholder={bulkDeletePhrase}
                                         autoComplete="off"
+                                        autoFocus
                                     />
                                 </div>
                                 <DialogFooter>
                                     <Button
                                         type="button"
                                         variant="outline"
-                                        onClick={() => setDeleteTarget(null)}
+                                        onClick={() => setBulkDeleteOpen(false)}
                                     >
                                         Cancel
                                     </Button>
@@ -1338,14 +1380,15 @@ export default function ServersIndex({
                                         type="submit"
                                         variant="destructive"
                                         disabled={
-                                            deleteConfirm !== deleteTarget.name
+                                            bulkDeleteTyped.trim() !==
+                                            bulkDeletePhrase
                                         }
                                     >
-                                        Delete Server
+                                        Delete Servers
                                     </Button>
                                 </DialogFooter>
                             </form>
-                        ) : null}
+                        )}
                     </DialogContent>
                 </Dialog>
 
@@ -1444,7 +1487,9 @@ export default function ServersIndex({
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 if (bulkTagValue.trim()) {
-                                    runBulk('tag', { tag: bulkTagValue.trim() });
+                                    runBulk('tag', {
+                                        tag: bulkTagValue.trim(),
+                                    });
                                 }
                             }}
                             className="flex flex-col gap-4"

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Apps;
 
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
+use App\Domains\Applications\Services\AppDashboards;
 use App\Domains\Applications\Services\LaravelAppSetup;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Databases\Enums\DatabaseEngine;
@@ -446,6 +447,41 @@ class AppRuntimeController extends Controller
         ]);
 
         $message = $setup->toggleService($app, $data['service'], (bool) $data['enabled'], $request->user());
+        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
+
+        return back();
+    }
+
+    /**
+     * A dashboard's (Horizon or Pulse) password, fetched only when someone asks to reveal or copy it.
+     */
+    public function dashboardCredentials(Application $app, string $dashboard, AuditLogger $audit): JsonResponse
+    {
+        Gate::authorize('update', $app);
+
+        $password = AppDashboards::password($app, $dashboard);
+        if (! AppDashboards::enabled($app, $dashboard) || $password === null) {
+            $label = AppDashboards::label($dashboard);
+
+            return response()->json(['error' => "{$label} has no password yet. Enable {$label} first."], 404);
+        }
+
+        $audit->record("app.{$dashboard}_password_revealed", $app);
+
+        return response()->json([
+            'username' => AppDashboards::username($app, $dashboard),
+            'password' => $password,
+        ]);
+    }
+
+    /**
+     * Replace a dashboard's password; on a live app the gate and nginx site are updated right away.
+     */
+    public function regenerateDashboardPassword(Request $request, Application $app, string $dashboard, LaravelAppSetup $setup): RedirectResponse
+    {
+        Gate::authorize('update', $app);
+
+        $message = $setup->regenerateDashboardPassword($app, $dashboard, $request->user());
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
         return back();

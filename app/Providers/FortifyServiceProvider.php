@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Domains\Platform\Actions\SuspendUser;
+use App\Http\Responses\GenericPasswordResetLinkResponse;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -15,6 +16,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 
@@ -25,7 +27,8 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Don't reveal whether an email has an account on the forgot-password form.
+        $this->app->bind(FailedPasswordResetLinkRequestResponse::class, GenericPasswordResetLinkResponse::class);
     }
 
     /**
@@ -49,9 +52,19 @@ class FortifyServiceProvider extends ServiceProvider
         // Fortify's own lookup, plus a clear refusal for suspended accounts. Only after the
         // password checks out, so the message doesn't reveal which emails are suspended.
         Fortify::authenticateUsing(function (Request $request): ?User {
-            $user = User::query()->where(Fortify::username(), $request->input(Fortify::username()))->first();
+            $email = $request->input(Fortify::username());
+            $password = $request->input('password');
 
-            if ($user === null || ! Hash::check((string) $request->input('password'), $user->password)) {
+            if (! is_string($email) || ! is_string($password) || $password === '') {
+                return null;
+            }
+
+            $user = User::query()->where(Fortify::username(), $email)->first();
+
+            // Hash something for unknown emails too, so response time doesn't reveal accounts.
+            $passwordMatches = Hash::check($password, $user === null ? $this->dummyHash() : $user->password);
+
+            if ($user === null || ! $passwordMatches) {
                 return null;
             }
 
@@ -61,6 +74,14 @@ class FortifyServiceProvider extends ServiceProvider
 
             return $user;
         });
+    }
+
+    /** Hash of a random string, made once per app boot with the app's hashing cost. */
+    private ?string $dummyHash = null;
+
+    private function dummyHash(): string
+    {
+        return $this->dummyHash ??= Hash::make(Str::random(40));
     }
 
     /**
@@ -102,8 +123,21 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureRateLimiting(): void
     {
         RateLimiter::for('two-factor', function (Request $request) {
-            return Limit::perMinute(5)->by($request->session()->get('login.id'));
+            return Limit::perMinute(5)->by($request->session()->get('login.id').'|'.$request->ip());
         });
+
+        // Fortify has no limiter for these forms; ThrottleAuthForms applies them.
+        RateLimiter::for('register', fn (Request $request) => [
+            Limit::perMinute(5)->by('register|'.$request->ip()),
+            Limit::perHour(20)->by('register-hourly|'.$request->ip()),
+        ]);
+
+        RateLimiter::for('password-reset-link', fn (Request $request) => [
+            Limit::perMinute(5)->by('reset-link|'.$request->ip()),
+            Limit::perHour(10)->by('reset-link-email|'.Str::lower((string) $request->input('email'))),
+        ]);
+
+        RateLimiter::for('password-reset', fn (Request $request) => Limit::perMinute(5)->by('reset|'.$request->ip()));
 
         RateLimiter::for('login', function (Request $request) {
             $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());

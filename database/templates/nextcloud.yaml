@@ -1,0 +1,51 @@
+name: Nextcloud
+slug: nextcloud
+icon: box
+category: cms
+description: Open-source file sync, cloud drive, calendar, and team collaboration suite.
+version: '30.0.4'
+web_port: 80
+min_ram_mb: 1024
+ready_path: /status.php
+ready_timeout: 300
+environment_variables:
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      nextcloud:
+        image: nextcloud:30.0.4-apache
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        environment:
+          POSTGRES_HOST: db
+          POSTGRES_DB: nextcloud
+          POSTGRES_USER: nextcloud
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        volumes:
+          - nextcloud_data:/var/www/html
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: nextcloud
+          POSTGRES_USER: nextcloud
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U nextcloud"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      nextcloud_data:
+      db:

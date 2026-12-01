@@ -86,7 +86,7 @@ it('explains that BYO servers have no power controls', function () {
 it('deletes a provider server at the provider and hides it', function () {
     [$owner, $server] = readyProviderServer();
 
-    $this->actingAs($owner)->delete("/servers/{$server->ulid}")->assertRedirect('/servers');
+    $this->actingAs($owner)->delete("/servers/{$server->ulid}", ['confirm_name' => $server->name])->assertRedirect('/servers');
 
     $server = Server::withoutTeamScope()->withTrashed()->findOrFail($server->id);
     expect($server->status)->toBe(ServerStatus::Deleted)
@@ -99,7 +99,7 @@ it('finishes deleting when the provider already removed the VM', function () {
     [$owner, $server] = readyProviderServer();
     $server->forceFill(['provider_server_id' => 'gone-already'])->save();
 
-    $this->actingAs($owner)->delete("/servers/{$server->ulid}")->assertRedirect('/servers');
+    $this->actingAs($owner)->delete("/servers/{$server->ulid}", ['confirm_name' => $server->name])->assertRedirect('/servers');
 
     expect(Server::withoutTeamScope()->withTrashed()->findOrFail($server->id)->status)->toBe(ServerStatus::Deleted);
 });
@@ -111,7 +111,7 @@ it('disconnects a BYO server and gives up access to it', function () {
         'server_id' => $server->id, 'public_key' => 'ssh-ed25519 AAAA upentra test-box', 'private_key' => 'k', 'fingerprint' => 'f',
     ]);
 
-    $this->actingAs($owner)->delete("/servers/{$server->ulid}")->assertRedirect('/servers');
+    $this->actingAs($owner)->delete("/servers/{$server->ulid}", ['confirm_name' => $server->name])->assertRedirect('/servers');
 
     $server = Server::withoutTeamScope()->withTrashed()->findOrFail($server->id);
     expect($server->status)->toBe(ServerStatus::Deleted)
@@ -126,7 +126,7 @@ it('still disconnects when the server cannot be reached', function () {
     [$owner, $server] = readyByoServer();
     $this->ssh->failConnections();
 
-    $this->actingAs($owner)->delete("/servers/{$server->ulid}")->assertRedirect('/servers');
+    $this->actingAs($owner)->delete("/servers/{$server->ulid}", ['confirm_name' => $server->name])->assertRedirect('/servers');
 
     expect(Server::withoutTeamScope()->withTrashed()->findOrFail($server->id)->status)->toBe(ServerStatus::Deleted);
 });
@@ -198,8 +198,84 @@ it('refuses to delete a server that still has apps, so their DNS records are not
     [$owner, $server] = readyProviderServer();
     Application::factory()->create(['server_id' => $server->id, 'team_id' => $server->team_id, 'name' => 'shop']);
 
-    $this->actingAs($owner)->delete("/servers/{$server->ulid}")
+    $this->actingAs($owner)->delete("/servers/{$server->ulid}", ['confirm_name' => $server->name])
         ->assertSessionHasErrors(['server' => 'Delete the 1 app on this server first. Deleting an app also removes its DNS record.']);
 
     expect($server->fresh()->status)->toBe(ServerStatus::Ready);
+});
+
+it('refuses to destroy a server unless its name is typed exactly', function (?string $typed) {
+    [$owner, $server] = readyProviderServer();
+    $server->forceFill(['name' => 'web-1'])->save();
+
+    $this->actingAs($owner)->delete("/servers/{$server->ulid}", $typed === null ? [] : ['confirm_name' => $typed])
+        ->assertSessionHasErrors(['confirm_name' => "Type {$server->name} to confirm."]);
+
+    expect($server->fresh()->status)->toBe(ServerStatus::Ready)
+        ->and(app(FakeProvider::class)->actions())->not->toContain("delete:{$server->provider_server_id}");
+})->with([
+    'missing' => [null],
+    'empty' => [''],
+    'wrong name' => ['web-2'],
+    'different case' => ['WEB-1'],
+]);
+
+it('also needs the typed name to disconnect a BYO server', function () {
+    [$owner, $server] = readyByoServer();
+
+    $this->actingAs($owner)->delete("/servers/{$server->ulid}")
+        ->assertSessionHasErrors('confirm_name');
+
+    expect($server->fresh()->status)->toBe(ServerStatus::Ready);
+});
+
+it('accepts the typed name with surrounding spaces', function () {
+    [$owner, $server] = readyProviderServer();
+
+    $this->actingAs($owner)->delete("/servers/{$server->ulid}", ['confirm_name' => "  {$server->name} "])
+        ->assertRedirect('/servers');
+
+    expect(Server::withoutTeamScope()->withTrashed()->findOrFail($server->id)->status)->toBe(ServerStatus::Deleted);
+});
+
+it('refuses a bulk delete unless the server count is typed', function (?string $typed) {
+    [$owner, $server] = readyProviderServer();
+    $second = Server::factory()->ready()->create([
+        'team_id' => $owner->current_team_id, 'provider_account_id' => $server->provider_account_id, 'provider_server_id' => 'p-2',
+    ]);
+
+    $this->actingAs($owner)->post('/servers/bulk', [
+        'action' => 'delete',
+        'servers' => [$server->ulid, $second->ulid],
+        ...($typed === null ? [] : ['confirm_text' => $typed]),
+    ])->assertSessionHasErrors(['confirm_text' => 'Type delete 2 servers to confirm.']);
+
+    expect($server->fresh()->status)->toBe(ServerStatus::Ready)
+        ->and($second->fresh()->status)->toBe(ServerStatus::Ready);
+})->with([
+    'missing' => [null],
+    'wrong count' => ['delete 1 server'],
+    'just yes' => ['yes'],
+]);
+
+it('bulk deletes once the server count is typed', function () {
+    [$owner, $server] = readyProviderServer();
+
+    $this->actingAs($owner)->post('/servers/bulk', [
+        'action' => 'delete',
+        // A repeated ULID still counts as one server.
+        'servers' => [$server->ulid, $server->ulid],
+        'confirm_text' => 'delete 1 server',
+    ])->assertSessionHasNoErrors();
+
+    expect(Server::withoutTeamScope()->withTrashed()->findOrFail($server->id)->status)->toBe(ServerStatus::Deleted);
+});
+
+it('does not need typed confirmation for bulk reboot', function () {
+    [$owner, $server] = readyProviderServer();
+
+    $this->actingAs($owner)->post('/servers/bulk', ['action' => 'reboot', 'servers' => [$server->ulid]])
+        ->assertSessionHasNoErrors();
+
+    expect(app(FakeProvider::class)->actions())->toContain("reboot:{$server->provider_server_id}");
 });

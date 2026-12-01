@@ -21,6 +21,16 @@ rm -f "$ht_tmp"
 @else
 rm -f "$htpasswd_file"
 @endif
+@foreach (($dashboardHtpasswd ?? []) as $dashboard => $dashboardFile)
+@if ($dashboardFile !== null)
+dashboard_tmp=$(mktemp)
+printf '%s' @sh($dashboardFile) | base64 -d > "$dashboard_tmp"
+install -m 640 -o root -g www-data "$dashboard_tmp" @sh('/etc/nginx/upentra/'.$slug.'.'.$dashboard.'.htpasswd')
+rm -f "$dashboard_tmp"
+@else
+rm -f @sh('/etc/nginx/upentra/'.$slug.'.'.$dashboard.'.htpasswd')
+@endif
+@endforeach
 @if (($originCertificate ?? null) !== null && ($originKey ?? null) !== null)
 # Cloudflare origin certificate for free addresses (trusted by Cloudflare only). Not printed.
 install -d -m 755 /etc/upentra/certs

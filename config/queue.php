@@ -35,6 +35,8 @@ return [
     */
     'long_connection' => env('QUEUE_LONG_CONNECTION', 'redis-long'),
 
+    'terminal_connection' => env('QUEUE_TERMINAL_CONNECTION', 'redis-terminals'),
+
     'connections' => [
 
         'sync' => [
@@ -85,6 +87,17 @@ return [
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => 'provisioning',
             'retry_after' => 3700,
+            'block_for' => null,
+            'after_commit' => true,
+        ],
+
+        // Interactive terminals live up to 2 hours: retry_after must outlast that, or a busy
+        // terminal would be handed to a second worker.
+        'redis-terminals' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'terminals',
+            'retry_after' => 7800,
             'block_for' => null,
             'after_commit' => true,
         ],

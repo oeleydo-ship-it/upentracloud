@@ -4,7 +4,7 @@ export type FavoriteItem = {
     id: string;
     title: string;
     href: string;
-    kind: 'server' | 'app';
+    kind: 'server' | 'app' | 'database';
 };
 
 const STORAGE_KEY = 'upentra_favorites_v1';

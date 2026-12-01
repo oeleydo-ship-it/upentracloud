@@ -24,6 +24,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:6,1')
         ->name('user-password.update');
 
+    Route::delete('settings/sessions/others', [SecurityController::class, 'destroyOtherSessions'])
+        ->middleware('throttle:6,1')
+        ->name('other-sessions.destroy');
+
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
 
     Route::get('settings/api-tokens', [ApiTokenController::class, 'index'])->name('api-tokens.index');

@@ -1,9 +1,10 @@
-import { Form, Head, Link, router } from '@inertiajs/react';
+import { Form, Head, router } from '@inertiajs/react';
 import { Trash2 } from 'lucide-react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TeamSettingsTabs } from '@/components/upentra/team-settings-tabs';
 import { EmptyState } from '@/components/upentra/empty-state';
 import { PlanLimitAlert } from '@/components/upentra/plan-limit-alert';
 
@@ -41,18 +42,11 @@ export default function IpRestrictions({
     return (
         <>
             <Head title={`${team.name} · IP allowlist`} />
-            <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8">
-                <div>
-                    <Link
-                        href={`${base}/settings`}
-                        className="text-sm text-muted-foreground hover:text-foreground hover:underline"
-                    >
-                        ← Back to team settings
-                    </Link>
-                    <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-                        IP allowlist
-                    </h1>
-                    <p className="mt-1 text-muted-foreground">
+            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 p-6 lg:p-8">
+                <TeamSettingsTabs team={team} active="ip" />
+                <div className="-mt-2">
+                    <h2 className="text-lg font-semibold">IP allowlist</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
                         Restrict dashboard and API access for {team.name} to
                         specific IP addresses or CIDR ranges. Leave empty to
                         allow all IPs.

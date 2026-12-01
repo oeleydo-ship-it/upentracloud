@@ -1,0 +1,33 @@
+name: Grafana
+slug: grafana
+icon: chart-line
+category: analytics
+description: Open-source observability, metrics visualization, and alerting dashboards.
+version: '11.4.0'
+web_port: 3000
+min_ram_mb: 512
+ready_path: /api/health
+ready_timeout: 180
+environment_variables:
+    - {
+          key: GF_SECURITY_ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      grafana:
+        image: grafana/grafana-oss:11.4.0
+        restart: unless-stopped
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:3000"
+        environment:
+          GF_SERVER_ROOT_URL: "{{UPENTRA_URL}}"
+          GF_SECURITY_ADMIN_USER: admin
+          GF_SECURITY_ADMIN_PASSWORD: "{{GF_SECURITY_ADMIN_PASSWORD}}"
+        volumes:
+          - grafana_data:/var/lib/grafana
+    volumes:
+      grafana_data:

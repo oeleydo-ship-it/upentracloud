@@ -12,6 +12,9 @@ enum NotificationEvent: string
     case ServerOnline = 'server.online';
     case CertificateExpiring = 'certificate.expiring';
     case ServerSuspended = 'server.suspended';
+    case AlertTriggered = 'alert.triggered';
+    case AlertResolved = 'alert.resolved';
+    case BackupFailed = 'backup.failed';
 
     public function label(): string
     {
@@ -22,12 +25,15 @@ enum NotificationEvent: string
             self::ServerOnline => 'A server comes back online',
             self::CertificateExpiring => 'A certificate expires in 14 days',
             self::ServerSuspended => 'A server is suspended',
+            self::AlertTriggered => 'A monitoring alert fires',
+            self::AlertResolved => 'A monitoring alert resolves',
+            self::BackupFailed => 'A backup fails',
         };
     }
 
     public function enabledByDefault(): bool
     {
-        return $this !== self::DeploymentCompleted;
+        return ! in_array($this, [self::DeploymentCompleted, self::AlertResolved], true);
     }
 
     /**

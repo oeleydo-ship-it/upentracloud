@@ -9,6 +9,7 @@ use App\Domains\Applications\Presenters\ApplicationPresenter;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Deployments\Actions\Rollback;
 use App\Domains\Deployments\Models\Deployment;
+use App\Http\Controllers\Api\V1\Concerns\PaginatesResponses;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -17,11 +18,17 @@ use Illuminate\Support\Facades\Gate;
 
 class DeploymentController extends Controller
 {
+    use PaginatesResponses;
+
     public function index(Request $request, Application $application, ApplicationPresenter $presenter): JsonResponse
     {
         Gate::authorize('view', $application);
 
-        return response()->json(['data' => $presenter->deployments($application)]);
+        return $this->paginated(
+            $request,
+            $application->deployments()->latest('id'),
+            $presenter->deploymentRow($application),
+        );
     }
 
     public function deploy(Request $request, Application $application, QueueDeployment $queueDeployment): JsonResponse

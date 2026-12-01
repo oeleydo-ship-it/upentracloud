@@ -1,5 +1,17 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Cloud, KeyRound, RefreshCw, Server } from 'lucide-react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import {
+    Check,
+    Cloud,
+    Cpu,
+    CreditCard,
+    Globe,
+    HardDrive,
+    KeyRound,
+    Lock,
+    MemoryStick,
+    RefreshCw,
+    Server,
+} from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -31,6 +43,13 @@ type Catalog = Record<
     string,
     { regions: { slug: string; name: string }[]; sizes: Size[] }
 >;
+type BillingGate = {
+    required: boolean;
+    gatewayConfigured: boolean;
+    hasPaymentMethod: boolean;
+    hasOverdueInvoice: boolean;
+    canProvision: boolean;
+};
 
 const modeCards: {
     mode: Mode;
@@ -76,6 +95,7 @@ export default function CreateServer({
     catalog,
     catalogErrors = {},
     quota,
+    billingGate,
 }: {
     modes: { managed: boolean; ownProvider: boolean; byo: boolean };
     managedTypes: Option[];
@@ -83,14 +103,25 @@ export default function CreateServer({
     catalog: Catalog;
     catalogErrors?: Record<string, string>;
     quota?: QuotaStatus;
+    billingGate?: BillingGate;
 }) {
-    const { currentTeam } = usePage().props;
     const [syncing, setSyncing] = useState(false);
+    // "Bring your own server" sends people back here with ?mode=own_provider&account=…
+    const query =
+        typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search)
+            : new URLSearchParams();
+    const queryAccount = providerAccounts.find(
+        (a) => a.ulid === query.get('account'),
+    );
+    const queryMode = (['managed', 'own_provider', 'byo'] as const).find(
+        (m) => m === query.get('mode') && modes[modeCards.find((c) => c.mode === m)!.key],
+    );
     const form = useForm({
-        mode: '' as Mode | '',
+        mode: (queryMode ?? '') as Mode | '',
         name: '',
         provider_type: managedTypes[0]?.value ?? '',
-        provider_account: providerAccounts[0]?.ulid ?? '',
+        provider_account: queryAccount?.ulid ?? providerAccounts[0]?.ulid ?? '',
         region: '',
         size: '',
         ipv4: '',
@@ -110,6 +141,28 @@ export default function CreateServer({
     const sizes = typeCatalog.sizes.filter(
         (s) => data.region === '' || s.regions.includes(data.region),
     );
+    const selectedMode = available.find((c) => c.mode === data.mode);
+    const selectedRegion = typeCatalog.regions.find(
+        (r) => r.slug === data.region,
+    );
+    const selectedSize = sizes.find((s) => s.slug === data.size);
+    const estimatedMonthly = selectedSize
+        ? data.mode === 'managed'
+            ? selectedSize.managedPriceMonthly !== null
+                ? money(selectedSize.managedPriceMonthly, selectedSize.currency)
+                : 'Not priced yet'
+            : money(selectedSize.priceMonthly, selectedSize.currency)
+        : null;
+
+    const managedPaymentBlocked =
+        data.mode === 'managed' &&
+        billingGate !== undefined &&
+        !billingGate.canProvision;
+    const managedGateMessage = !billingGate?.gatewayConfigured
+        ? 'Managed server billing is not configured yet. A platform SuperAdmin must configure Stripe in Admin → Settings.'
+        : billingGate?.hasOverdueInvoice
+          ? 'Your team has an overdue invoice. Pay it in Billing before creating new managed servers.'
+          : 'A payment method and active billing subscription are required before provisioning a Managed server.';
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -132,342 +185,522 @@ export default function CreateServer({
             <Head title="Add server" />
             <form
                 onSubmit={submit}
-                className="flex flex-1 flex-col gap-8 p-6 lg:p-8"
+                className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-6 lg:p-8"
             >
-                <div>
-                    <h1 className="text-3xl font-semibold tracking-tight">
-                        Add server
-                    </h1>
-                    <p className="mt-1 text-muted-foreground">
-                        Choose where your server should live.
-                    </p>
+                <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-5">
+                    <div>
+                        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                            Add server
+                        </h1>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Provision a new cloud instance or connect an existing Ubuntu 24.04 host.
+                        </p>
+                    </div>
+                    <Link
+                        href="/servers"
+                        className="text-sm font-medium text-muted-foreground hover:text-foreground"
+                    >
+                        Back to servers
+                    </Link>
                 </div>
 
-                {quota?.reached ? (
-                    <PlanLimitAlert quota={quota} className="max-w-4xl" />
-                ) : null}
+                <PlanLimitAlert quota={quota} />
 
-                <fieldset className="grid max-w-4xl gap-3 md:grid-cols-3">
-                    <legend className="sr-only">Way to add a server</legend>
-                    {available.map((card) => (
-                        <label
-                            key={card.mode}
-                            className={cn(
-                                'flex cursor-pointer flex-col gap-2 rounded-lg border bg-card p-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
-                                data.mode === card.mode
-                                    ? 'border-signal ring-1 ring-signal'
-                                    : 'hover:border-input',
-                            )}
-                        >
-                            <input
-                                type="radio"
-                                name="mode"
-                                value={card.mode}
-                                checked={data.mode === card.mode}
-                                onChange={() =>
-                                    setData((d) => ({
-                                        ...d,
-                                        mode: card.mode,
-                                        region: '',
-                                        size: '',
-                                    }))
-                                }
-                                className="sr-only"
-                            />
-                            <card.icon
-                                className="size-5 text-signal"
-                                aria-hidden="true"
-                            />
-                            <span className="font-medium">{card.title}</span>
-                            <span className="text-muted-foreground">
-                                {card.body}
-                            </span>
-                        </label>
-                    ))}
-                </fieldset>
-                <InputError message={errors.mode} />
-
-                {data.mode !== '' ? (
-                    <div className="flex max-w-4xl flex-col gap-5 rounded-lg border bg-card p-5">
-                        <div className="grid max-w-sm gap-2">
-                            <Label htmlFor="name">Server name</Label>
-                            <Input
-                                id="name"
-                                value={data.name}
-                                onChange={(e) =>
-                                    setData(
-                                        'name',
-                                        e.target.value.toLowerCase(),
-                                    )
-                                }
-                                placeholder="web-1"
-                                maxLength={56}
-                                required
-                            />
-                            <p className="text-xs text-muted-foreground">
-                                Lowercase letters, numbers and dashes.
-                            </p>
-                            <InputError message={errors.name} />
-                        </div>
-
-                        {data.mode === 'byo' ? (
-                            <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
-                                <div className="grid gap-2">
-                                    <Label htmlFor="ipv4">
-                                        Public IPv4 address
-                                    </Label>
-                                    <Input
-                                        id="ipv4"
-                                        value={data.ipv4}
-                                        onChange={(e) =>
-                                            setData(
-                                                'ipv4',
-                                                e.target.value.trim(),
-                                            )
-                                        }
-                                        placeholder="203.0.113.7"
-                                        required
-                                    />
-                                    <InputError message={errors.ipv4} />
-                                </div>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="ssh_port">SSH port</Label>
-                                    <Input
-                                        id="ssh_port"
-                                        inputMode="numeric"
-                                        value={data.ssh_port}
-                                        onChange={(e) =>
-                                            setData('ssh_port', e.target.value)
-                                        }
-                                    />
-                                    <InputError message={errors.ssh_port} />
-                                </div>
+                <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+                    <div className="flex flex-col gap-6">
+                        {/* Step 1: Deployment Mode */}
+                        <section className="flex flex-col gap-3">
+                            <div className="flex items-center gap-2.5">
+                                <span className="flex size-6 items-center justify-center rounded-full bg-signal/10 text-xs font-semibold text-signal">
+                                    1
+                                </span>
+                                <h2 className="text-sm font-semibold tracking-tight">
+                                    Deployment type
+                                </h2>
                             </div>
-                        ) : (
-                            <>
-                                {data.mode === 'managed' ? (
-                                    <div className="grid max-w-sm gap-2">
-                                        <Label htmlFor="provider_type">
-                                            Provider
-                                        </Label>
-                                        <select
-                                            id="provider_type"
-                                            value={data.provider_type}
-                                            onChange={(e) =>
-                                                setData((d) => ({
-                                                    ...d,
-                                                    provider_type:
-                                                        e.target.value,
-                                                    region: '',
-                                                    size: '',
-                                                }))
-                                            }
-                                            className="h-9 rounded-md border border-input bg-card px-2"
-                                        >
-                                            {managedTypes.map((t) => (
-                                                <option
-                                                    key={t.value}
-                                                    value={t.value}
-                                                >
-                                                    {t.label}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <InputError
-                                            message={errors.provider_type}
-                                        />
-                                    </div>
-                                ) : providerAccounts.length === 0 ? (
-                                    <p className="text-muted-foreground">
-                                        Connect a provider account first in{' '}
-                                        <Link
-                                            className="text-signal underline"
-                                            href={`/teams/${currentTeam?.ulid}/providers`}
-                                        >
-                                            cloud providers
-                                        </Link>
-                                        .
-                                    </p>
-                                ) : (
-                                    <div className="grid max-w-sm gap-2">
-                                        <Label htmlFor="provider_account">
-                                            Provider account
-                                        </Label>
-                                        <select
-                                            id="provider_account"
-                                            value={data.provider_account}
-                                            onChange={(e) =>
-                                                setData((d) => ({
-                                                    ...d,
-                                                    provider_account:
-                                                        e.target.value,
-                                                    region: '',
-                                                    size: '',
-                                                }))
-                                            }
-                                            className="h-9 rounded-md border border-input bg-card px-2"
-                                        >
-                                            {providerAccounts.map((a) => (
-                                                <option
-                                                    key={a.ulid}
-                                                    value={a.ulid}
-                                                >
-                                                    {a.name} ({a.typeLabel})
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <InputError
-                                            message={errors.provider_account}
-                                        />
-                                    </div>
-                                )}
 
-                                <div className="grid max-w-sm gap-2">
-                                    <div className="flex items-center justify-between">
-                                        <Label htmlFor="region">Region</Label>
-                                        {providerType !== '' && (
-                                            <button
-                                                type="button"
-                                                disabled={syncing}
-                                                onClick={() => {
-                                                    setSyncing(true);
-                                                    router.post(
-                                                        '/servers/sync-catalog',
-                                                        {
-                                                            provider_type:
-                                                                providerType,
-                                                        },
-                                                        {
-                                                            preserveScroll: true,
-                                                            onFinish: () =>
-                                                                setSyncing(
-                                                                    false,
-                                                                ),
-                                                        },
-                                                    );
-                                                }}
-                                                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
-                                            >
-                                                <RefreshCw
+                            <fieldset className="grid gap-3 sm:grid-cols-3">
+                                <legend className="sr-only">
+                                    Way to add a server
+                                </legend>
+                                {available.map((card) => {
+                                    const active = data.mode === card.mode;
+                                    return (
+                                        <label
+                                            key={card.mode}
+                                            className={cn(
+                                                'relative flex cursor-pointer flex-col gap-2.5 rounded-xl border bg-card p-4 transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+                                                active
+                                                    ? 'border-signal bg-signal/[0.03] ring-1 ring-signal shadow-xs'
+                                                    : 'hover:border-foreground/25 hover:bg-muted/30',
+                                            )}
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="mode"
+                                                value={card.mode}
+                                                checked={active}
+                                                onChange={() =>
+                                                    setData((d) => ({
+                                                        ...d,
+                                                        mode: card.mode,
+                                                        region: '',
+                                                        size: '',
+                                                    }))
+                                                }
+                                                className="sr-only"
+                                            />
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div
                                                     className={cn(
-                                                        'size-3',
-                                                        syncing &&
-                                                            'animate-spin',
+                                                        'flex size-9 items-center justify-center rounded-lg border transition-colors',
+                                                        active
+                                                            ? 'border-signal/30 bg-signal/10 text-signal'
+                                                            : 'bg-muted/50 text-muted-foreground',
                                                     )}
+                                                >
+                                                    <card.icon
+                                                        className="size-4"
+                                                        aria-hidden="true"
+                                                    />
+                                                </div>
+                                                {active ? (
+                                                    <span className="flex size-5 items-center justify-center rounded-full bg-signal text-white">
+                                                        <Check className="size-3" />
+                                                    </span>
+                                                ) : card.mode === 'managed' ? (
+                                                    <span className="rounded-full bg-signal/10 px-2 py-0.5 text-[11px] font-medium text-signal">
+                                                        One bill
+                                                    </span>
+                                                ) : null}
+                                            </div>
+                                            <div>
+                                                <div className="text-sm font-semibold">
+                                                    {card.title}
+                                                </div>
+                                                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                                                    {card.body}
+                                                </p>
+                                            </div>
+                                        </label>
+                                    );
+                                })}
+                            </fieldset>
+                            <InputError message={errors.mode} />
+                        </section>
+
+                        {data.mode !== '' ? (
+                            <>
+                                {managedPaymentBlocked ? (
+                                    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4">
+                                        <div className="flex items-start gap-3">
+                                            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600">
+                                                <Lock className="size-4" />
+                                            </div>
+                                            <div>
+                                                <div className="text-sm font-semibold text-foreground">
+                                                    Payment required to provision a Managed server
+                                                </div>
+                                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                                    {managedGateMessage}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        {billingGate?.gatewayConfigured ? (
+                                            <Link
+                                                href="/billing"
+                                                className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-signal px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90"
+                                            >
+                                                <CreditCard className="size-3.5" />
+                                                Go to Billing
+                                            </Link>
+                                        ) : null}
+                                    </div>
+                                ) : null}
+
+                                {/* Step 2: Identity & Location */}
+                                <section className="flex flex-col gap-5 rounded-xl border bg-card p-5 shadow-2xs">
+                                    <div className="flex items-center gap-2.5 border-b pb-3.5">
+                                        <span className="flex size-6 items-center justify-center rounded-full bg-signal/10 text-xs font-semibold text-signal">
+                                            2
+                                        </span>
+                                        <div>
+                                            <h2 className="text-sm font-semibold tracking-tight">
+                                                Server details &amp; location
+                                            </h2>
+                                            <p className="text-xs text-muted-foreground">
+                                                Set your hostname and where the server should run.
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid gap-5 sm:grid-cols-2">
+                                        <div className="grid gap-2">
+                                            <Label htmlFor="name">
+                                                Server name
+                                            </Label>
+                                            <Input
+                                                id="name"
+                                                value={data.name}
+                                                onChange={(e) =>
+                                                    setData(
+                                                        'name',
+                                                        e.target.value.toLowerCase(),
+                                                    )
+                                                }
+                                                placeholder="web-1"
+                                                maxLength={56}
+                                                required
+                                            />
+                                            <p className="text-xs text-muted-foreground">
+                                                Lowercase letters, numbers, and dashes.
+                                            </p>
+                                            <InputError message={errors.name} />
+                                        </div>
+
+                                        {data.mode === 'byo' ? (
+                                            <div className="grid gap-4 sm:grid-cols-[1fr_7.5rem]">
+                                                <div className="grid gap-2">
+                                                    <Label htmlFor="ipv4">
+                                                        Public IPv4 address
+                                                    </Label>
+                                                    <Input
+                                                        id="ipv4"
+                                                        value={data.ipv4}
+                                                        onChange={(e) =>
+                                                            setData(
+                                                                'ipv4',
+                                                                e.target.value.trim(),
+                                                            )
+                                                        }
+                                                        placeholder="203.0.113.7"
+                                                        required
+                                                    />
+                                                    <InputError
+                                                        message={errors.ipv4}
+                                                    />
+                                                </div>
+                                                <div className="grid gap-2">
+                                                    <Label htmlFor="ssh_port">
+                                                        SSH port
+                                                    </Label>
+                                                    <Input
+                                                        id="ssh_port"
+                                                        inputMode="numeric"
+                                                        value={data.ssh_port}
+                                                        onChange={(e) =>
+                                                            setData(
+                                                                'ssh_port',
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                    />
+                                                    <InputError
+                                                        message={errors.ssh_port}
+                                                    />
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="grid gap-2">
+                                                <div className="flex items-center justify-between">
+                                                    <Label htmlFor="region">
+                                                        Region
+                                                    </Label>
+                                                    {providerType !== '' && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={syncing}
+                                                            onClick={() => {
+                                                                setSyncing(true);
+                                                                router.post(
+                                                                    '/servers/sync-catalog',
+                                                                    {
+                                                                        provider_type:
+                                                                            providerType,
+                                                                    },
+                                                                    {
+                                                                        preserveScroll: true,
+                                                                        onFinish: () =>
+                                                                            setSyncing(
+                                                                                false,
+                                                                            ),
+                                                                    },
+                                                                );
+                                                            }}
+                                                            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+                                                        >
+                                                            <RefreshCw
+                                                                className={cn(
+                                                                    'size-3',
+                                                                    syncing &&
+                                                                        'animate-spin',
+                                                                )}
+                                                            />
+                                                            {syncing
+                                                                ? 'Syncing…'
+                                                                : 'Refresh regions'}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                <select
+                                                    id="region"
+                                                    value={data.region}
+                                                    onChange={(e) =>
+                                                        setData((d) => ({
+                                                            ...d,
+                                                            region: e.target
+                                                                .value,
+                                                            size: '',
+                                                        }))
+                                                    }
+                                                    className="h-9 rounded-md border border-input bg-background px-2.5 text-sm shadow-2xs focus:border-signal focus:outline-none focus:ring-1 focus:ring-signal"
+                                                    required
+                                                >
+                                                    <option value="" disabled>
+                                                        {typeCatalog.regions
+                                                            .length === 0
+                                                            ? 'No regions available — click Refresh regions'
+                                                            : 'Choose a region'}
+                                                    </option>
+                                                    {typeCatalog.regions.map(
+                                                        (r) => (
+                                                            <option
+                                                                key={r.slug}
+                                                                value={r.slug}
+                                                            >
+                                                                {r.name} (
+                                                                {r.slug})
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Select the datacenter closest to your users.
+                                                </p>
+                                                {catalogErrors[
+                                                    providerType
+                                                ] && (
+                                                    <InputError
+                                                        message={`Could not load regions: ${catalogErrors[providerType]}`}
+                                                    />
+                                                )}
+                                                <InputError
+                                                    message={errors.region}
                                                 />
-                                                {syncing
-                                                    ? 'Syncing…'
-                                                    : 'Refresh regions'}
-                                            </button>
+                                            </div>
                                         )}
                                     </div>
-                                    <select
-                                        id="region"
-                                        value={data.region}
-                                        onChange={(e) =>
-                                            setData((d) => ({
-                                                ...d,
-                                                region: e.target.value,
-                                                size: '',
-                                            }))
-                                        }
-                                        className="h-9 rounded-md border border-input bg-card px-2"
-                                        required
-                                    >
-                                        <option value="" disabled>
-                                            {typeCatalog.regions.length === 0
-                                                ? 'No regions available — click Refresh regions'
-                                                : 'Choose a region'}
-                                        </option>
-                                        {typeCatalog.regions.map((r) => (
-                                            <option key={r.slug} value={r.slug}>
-                                                {r.name} ({r.slug})
-                                            </option>
-                                        ))}
-                                    </select>
-                                    {catalogErrors[providerType] && (
-                                        <InputError
-                                            message={`Could not load regions: ${catalogErrors[providerType]}`}
-                                        />
-                                    )}
-                                    <InputError message={errors.region} />
-                                </div>
 
-                                {data.region !== '' ? (
-                                    <fieldset className="flex flex-col gap-2">
-                                        <legend className="mb-2 text-sm font-medium">
-                                            Size
-                                        </legend>
-                                        <table className="w-full border-y text-left">
-                                            <thead className="text-muted-foreground">
-                                                <tr className="border-b">
-                                                    <th className="px-3 py-2">
-                                                        <span className="sr-only">
-                                                            Choose
-                                                        </span>
-                                                    </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Size
-                                                    </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Disk
-                                                    </th>
-                                                    <th className="px-3 py-2 text-right font-medium">
-                                                        Per month
-                                                    </th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {sizes.map((s) => (
-                                                    <tr
+                                    {data.mode === 'managed' &&
+                                        managedTypes.length > 1 && (
+                                            <div className="grid max-w-sm gap-2 border-t pt-4">
+                                                <Label htmlFor="provider_type">
+                                                    Cloud network
+                                                </Label>
+                                                <select
+                                                    id="provider_type"
+                                                    value={data.provider_type}
+                                                    onChange={(e) =>
+                                                        setData((d) => ({
+                                                            ...d,
+                                                            provider_type:
+                                                                e.target.value,
+                                                            region: '',
+                                                            size: '',
+                                                        }))
+                                                    }
+                                                    className="h-9 rounded-md border border-input bg-background px-2.5 text-sm shadow-2xs"
+                                                >
+                                                    {managedTypes.map(
+                                                        (t, index) => (
+                                                            <option
+                                                                key={t.value}
+                                                                value={t.value}
+                                                            >
+                                                                {`Managed Cloud ${index + 1}`}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                                <InputError
+                                                    message={
+                                                        errors.provider_type
+                                                    }
+                                                />
+                                            </div>
+                                        )}
+
+                                    {data.mode === 'own_provider' &&
+                                        (providerAccounts.length === 0 ? (
+                                            <div className="rounded-lg border border-dashed bg-muted/30 p-3.5 text-sm text-muted-foreground">
+                                                Connect a provider account first:{' '}
+                                                <Link
+                                                    className="font-medium text-signal underline"
+                                                    href="/servers/create/provider"
+                                                >
+                                                    choose a cloud provider
+                                                </Link>
+                                                .
+                                            </div>
+                                        ) : (
+                                            <div className="grid max-w-sm gap-2 border-t pt-4">
+                                                <Label htmlFor="provider_account">
+                                                    Provider account
+                                                </Label>
+                                                <select
+                                                    id="provider_account"
+                                                    value={
+                                                        data.provider_account
+                                                    }
+                                                    onChange={(e) =>
+                                                        setData((d) => ({
+                                                            ...d,
+                                                            provider_account:
+                                                                e.target.value,
+                                                            region: '',
+                                                            size: '',
+                                                        }))
+                                                    }
+                                                    className="h-9 rounded-md border border-input bg-background px-2.5 text-sm shadow-2xs"
+                                                >
+                                                    {providerAccounts.map(
+                                                        (a) => (
+                                                            <option
+                                                                key={a.ulid}
+                                                                value={a.ulid}
+                                                            >
+                                                                {a.name} (
+                                                                {a.typeLabel})
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                                <InputError
+                                                    message={
+                                                        errors.provider_account
+                                                    }
+                                                />
+                                                <Link
+                                                    href="/servers/create/provider"
+                                                    className="text-xs font-medium text-signal hover:underline"
+                                                >
+                                                    Connect another provider account
+                                                </Link>
+                                            </div>
+                                        ))}
+                                </section>
+
+                                {/* Step 3: Size Selection */}
+                                {data.mode !== 'byo' && data.region !== '' ? (
+                                    <section className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-2xs">
+                                        <div className="flex items-center justify-between gap-2 border-b pb-3.5">
+                                            <div className="flex items-center gap-2.5">
+                                                <span className="flex size-6 items-center justify-center rounded-full bg-signal/10 text-xs font-semibold text-signal">
+                                                    3
+                                                </span>
+                                                <div>
+                                                    <h2 className="text-sm font-semibold tracking-tight">
+                                                        Choose server size
+                                                    </h2>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        Select compute, memory, and NVMe storage capacity.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <span className="text-xs text-muted-foreground tabular-nums">
+                                                {sizes.length} plans
+                                            </span>
+                                        </div>
+
+                                        <fieldset className="grid gap-2.5">
+                                            <legend className="sr-only">
+                                                Size
+                                            </legend>
+                                            {sizes.map((s) => {
+                                                const active =
+                                                    data.size === s.slug;
+                                                const priceText =
+                                                    data.mode === 'managed'
+                                                        ? s.managedPriceMonthly ===
+                                                          null
+                                                            ? 'Not priced yet'
+                                                            : money(
+                                                                  s.managedPriceMonthly,
+                                                                  s.currency,
+                                                              )
+                                                        : money(
+                                                              s.priceMonthly,
+                                                              s.currency,
+                                                          );
+
+                                                return (
+                                                    <label
                                                         key={s.slug}
-                                                        className="border-b last:border-0"
+                                                        className={cn(
+                                                            'flex cursor-pointer items-center justify-between gap-4 rounded-lg border px-4 py-3 transition-all',
+                                                            active
+                                                                ? 'border-signal bg-signal/[0.04] ring-1 ring-signal'
+                                                                : 'hover:border-foreground/25 hover:bg-muted/30',
+                                                        )}
                                                     >
-                                                        <td className="px-3 py-2">
+                                                        <div className="flex items-center gap-3.5">
                                                             <input
                                                                 type="radio"
                                                                 name="size"
                                                                 aria-label={
                                                                     s.name
                                                                 }
-                                                                checked={
-                                                                    data.size ===
-                                                                    s.slug
-                                                                }
+                                                                checked={active}
                                                                 onChange={() =>
                                                                     setData(
                                                                         'size',
                                                                         s.slug,
                                                                     )
                                                                 }
-                                                                className="accent-[var(--signal)]"
+                                                                className="size-4 accent-[var(--signal)]"
                                                             />
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            {s.name}
-                                                        </td>
-                                                        <td className="px-3 py-2 text-muted-foreground">
-                                                            {s.diskGb} GB
-                                                        </td>
-                                                        <td className="px-3 py-2 text-right">
-                                                            {data.mode ===
-                                                            'managed'
-                                                                ? s.managedPriceMonthly ===
-                                                                  null
-                                                                    ? 'Not priced yet'
-                                                                    : money(
-                                                                          s.managedPriceMonthly,
-                                                                          s.currency,
-                                                                      )
-                                                                : money(
-                                                                      s.priceMonthly,
-                                                                      s.currency,
-                                                                  )}
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
+                                                            <div>
+                                                                <div className="text-sm font-semibold">
+                                                                    {s.name}
+                                                                </div>
+                                                                <div className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground tabular-nums">
+                                                                    <span className="inline-flex items-center gap-1">
+                                                                        <Cpu className="size-3.5" />
+                                                                        {s.cpus}{' '}
+                                                                        vCPU
+                                                                    </span>
+                                                                    <span className="inline-flex items-center gap-1">
+                                                                        <MemoryStick className="size-3.5" />
+                                                                        {s.memoryMb >=
+                                                                        1024
+                                                                            ? `${(s.memoryMb / 1024).toFixed(s.memoryMb % 1024 === 0 ? 0 : 1)} GB RAM`
+                                                                            : `${s.memoryMb} MB RAM`}
+                                                                    </span>
+                                                                    <span className="inline-flex items-center gap-1">
+                                                                        <HardDrive className="size-3.5" />
+                                                                        {
+                                                                            s.diskGb
+                                                                        }{' '}
+                                                                        GB SSD
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        <div className="text-right tabular-nums">
+                                                            <div className="text-sm font-semibold">
+                                                                {priceText}
+                                                            </div>
+                                                            {priceText !==
+                                                                'Not priced yet' && (
+                                                                <div className="text-[11px] text-muted-foreground">
+                                                                    per month
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </label>
+                                                );
+                                            })}
+                                        </fieldset>
                                         <InputError message={errors.size} />
                                         {billingErrors.payment ? (
                                             <p className="text-sm text-halt">
@@ -480,22 +713,124 @@ export default function CreateServer({
                                                 </a>
                                             </p>
                                         ) : null}
-                                    </fieldset>
+                                    </section>
                                 ) : null}
+
+                                <PlanLimitAlert message={billingErrors.plan} />
+
+                                <div className="lg:hidden">
+                                    <Button
+                                        disabled={
+                                            processing || managedPaymentBlocked
+                                        }
+                                        className="w-full"
+                                    >
+                                        {managedPaymentBlocked
+                                            ? 'Payment required in Billing'
+                                            : data.mode === 'byo'
+                                              ? 'Add server'
+                                              : 'Create server'}
+                                    </Button>
+                                </div>
                             </>
-                        )}
-
-                        <PlanLimitAlert message={billingErrors.plan} />
-
-                        <div>
-                            <Button disabled={processing}>
-                                {data.mode === 'byo'
-                                    ? 'Add server'
-                                    : 'Create server'}
-                            </Button>
-                        </div>
+                        ) : null}
                     </div>
-                ) : null}
+
+                    {/* Right Sticky Summary Card */}
+                    <aside className="sticky top-6 hidden flex-col gap-4 rounded-xl border bg-card p-5 shadow-2xs lg:flex">
+                        <div className="border-b pb-3">
+                            <h3 className="text-sm font-semibold">
+                                Server summary
+                            </h3>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                Review your configuration before provisioning.
+                            </p>
+                        </div>
+
+                        <dl className="space-y-3 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                                <dt className="text-muted-foreground">Mode</dt>
+                                <dd className="font-medium">
+                                    {selectedMode?.title ?? 'Not selected'}
+                                </dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <dt className="text-muted-foreground">
+                                    Hostname
+                                </dt>
+                                <dd className="font-mono font-medium">
+                                    {data.name || '—'}
+                                </dd>
+                            </div>
+                            {data.mode !== 'byo' ? (
+                                <>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <dt className="inline-flex items-center gap-1 text-muted-foreground">
+                                            <Globe className="size-3.5" />
+                                            Region
+                                        </dt>
+                                        <dd className="text-right font-medium">
+                                            {selectedRegion
+                                                ? `${selectedRegion.name}`
+                                                : '—'}
+                                        </dd>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <dt className="text-muted-foreground">
+                                            Plan
+                                        </dt>
+                                        <dd className="font-medium tabular-nums">
+                                            {selectedSize?.name ?? '—'}
+                                        </dd>
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="flex items-center justify-between gap-2">
+                                    <dt className="text-muted-foreground">
+                                        IPv4
+                                    </dt>
+                                    <dd className="font-mono font-medium">
+                                        {data.ipv4 || '—'}
+                                    </dd>
+                                </div>
+                            )}
+                        </dl>
+
+                        <div className="flex items-baseline justify-between border-t pt-3.5">
+                            <span className="text-xs font-medium text-muted-foreground">
+                                Estimated total
+                            </span>
+                            <div className="text-right tabular-nums">
+                                <span className="text-lg font-semibold">
+                                    {data.mode === 'byo'
+                                        ? 'Included'
+                                        : (estimatedMonthly ?? '—')}
+                                </span>
+                                {estimatedMonthly &&
+                                    estimatedMonthly !== 'Not priced yet' && (
+                                        <span className="ml-1 text-xs text-muted-foreground">
+                                            /mo
+                                        </span>
+                                    )}
+                            </div>
+                        </div>
+
+                        <Button
+                            disabled={
+                                processing ||
+                                data.mode === '' ||
+                                managedPaymentBlocked
+                            }
+                            className="w-full"
+                        >
+                            {managedPaymentBlocked
+                                ? 'Payment required in Billing'
+                                : data.mode === 'byo'
+                                  ? 'Add server'
+                                  : 'Create server'}
+                        </Button>
+                    </aside>
+                </div>
             </form>
         </>
     );

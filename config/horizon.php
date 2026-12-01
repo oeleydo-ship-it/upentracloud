@@ -211,6 +211,21 @@ return [
             'nice' => 0,
         ],
 
+        // Interactive terminals: each open terminal holds one process for up to 2 hours, so
+        // maxProcesses is the number of terminals that can be open at once.
+        'supervisor-terminals' => [
+            'connection' => 'redis-terminals',
+            'queue' => ['terminals'],
+            'balance' => 'simple',
+            'maxProcesses' => 5,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 7500,
+            'nice' => 0,
+        ],
+
         'supervisor-1' => [
             'connection' => 'redis',
             // provisioning, ssh and deployments run only on supervisor-long (redis-long, 1 h retry
@@ -236,6 +251,9 @@ return [
                 'balanceCooldown' => 3,
             ],
             'supervisor-long' => [
+                'maxProcesses' => 20,
+            ],
+            'supervisor-terminals' => [
                 'maxProcesses' => 20,
             ],
         ],

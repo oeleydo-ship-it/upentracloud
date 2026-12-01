@@ -37,6 +37,8 @@ use InvalidArgumentException;
  * @property Carbon|null $finished_at
  * @property Carbon|null $created_at
  * @property-read Application $application
+ * @property Carbon|null $cancel_requested_at
+ * @property int|null $cancelled_by
  * @property-read User|null $triggeredBy
  */
 class Deployment extends Model
@@ -55,6 +57,7 @@ class Deployment extends Model
             'status' => DeploymentStatus::class,
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
+            'cancel_requested_at' => 'datetime',
         ];
     }
 

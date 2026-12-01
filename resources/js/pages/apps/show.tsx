@@ -470,9 +470,7 @@ export default function ShowApp({
                 );
             }
         } catch {
-            setConsoleOut(
-                (prev) => `${prev}\n$ ${command}\nNetwork error.\n`,
-            );
+            setConsoleOut((prev) => `${prev}\n$ ${command}\nNetwork error.\n`);
         } finally {
             setConsoleRunning(false);
         }
@@ -1102,14 +1100,8 @@ export default function ShowApp({
                                         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                                             {(
                                                 [
-                                                    [
-                                                        'Host',
-                                                        app.database.host,
-                                                    ],
-                                                    [
-                                                        'Port',
-                                                        app.database.port,
-                                                    ],
+                                                    ['Host', app.database.host],
+                                                    ['Port', app.database.port],
                                                     [
                                                         'Database',
                                                         app.database.database,
@@ -1218,6 +1210,7 @@ export default function ShowApp({
                                             key={latestDeployment.ulid}
                                             stages={latestDeployment.stages}
                                             live={live}
+                                            downloadHref={`/apps/${app.ulid}/deployments/${latestDeployment.ulid}/log`}
                                         />
                                     </section>
                                 ) : !latestDeployment ? (

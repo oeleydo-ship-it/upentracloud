@@ -40,10 +40,17 @@ enum DeploymentStatus: string
 
         return match ($to) {
             self::Failed => true,
-            self::Cancelled => $this === self::Queued,
+            // Before traffic switches: queued directly, cloning..building cooperatively (see CancelDeployment).
+            self::Cancelled => $this->isCancellable(),
             self::Queued => false,
             default => $this->order() < $to->order(),
         };
+    }
+
+    /** Cancelling is safe until the deploying stage switches traffic to the new release. */
+    public function isCancellable(): bool
+    {
+        return in_array($this, [self::Queued, self::Cloning, self::Installing, self::Building], true);
     }
 
     public function label(): string

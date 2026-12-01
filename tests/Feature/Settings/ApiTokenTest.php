@@ -9,6 +9,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 
 it('creates a token, shows it once and logs a security event', function () {
     $user = User::factory()->withPersonalTeam()->create();
+    onBusinessPlan($user->currentTeam); // creating tokens needs API access
 
     $this->actingAs($user)
         ->followingRedirects()
@@ -30,6 +31,7 @@ it('creates a token, shows it once and logs a security event', function () {
 
 it('rejects unknown abilities', function () {
     $user = User::factory()->withPersonalTeam()->create();
+    onBusinessPlan($user->currentTeam); // creating tokens needs API access
 
     $this->actingAs($user)->post('/settings/api-tokens', ['name' => 'x', 'abilities' => ['admin']])
         ->assertSessionHasErrors('abilities.0');
@@ -39,6 +41,7 @@ it('rejects unknown abilities', function () {
 
 it('requires at least one ability and a name', function () {
     $user = User::factory()->withPersonalTeam()->create();
+    onBusinessPlan($user->currentTeam); // creating tokens needs API access
 
     $this->actingAs($user)->post('/settings/api-tokens', ['name' => '', 'abilities' => []])
         ->assertSessionHasErrors(['name', 'abilities']);
@@ -46,6 +49,7 @@ it('requires at least one ability and a name', function () {
 
 it('revokes a token and logs it', function () {
     $user = User::factory()->withPersonalTeam()->create();
+    onBusinessPlan($user->currentTeam); // creating tokens needs API access
     $token = $user->createToken('old', ['read'])->accessToken;
 
     $this->actingAs($user)->delete("/settings/api-tokens/{$token->id}")->assertRedirect();

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Apps;
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Deployments\Actions\CancelDeployment;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Deployments\Actions\Rollback;
 use App\Domains\Deployments\Models\Deployment;
@@ -14,6 +15,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
@@ -40,7 +42,7 @@ class DeploymentController extends Controller
         $rollback->handle($app, $deployment, $user);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Rolling back to '.($deployment->commit_sha !== null ? substr($deployment->commit_sha, 0, 7) : 'that release').'.']);
 
-        return to_route('apps.show', $app);
+        return $this->done($request, $app);
     }
 
     public function redeploy(Request $request, Application $app, Deployment $deployment, QueueDeployment $queueDeployment): RedirectResponse
@@ -52,7 +54,57 @@ class DeploymentController extends Controller
         $queueDeployment->handle($app, 'redeploy', $user, $deployment->commit_sha, $deployment->commit_message);
         Inertia::flash('toast', ['type' => 'success', 'message' => "Redeploying {$app->name}."]);
 
-        return to_route('apps.show', $app);
+        return $this->done($request, $app);
+    }
+
+    /** Cancel now (queued) or stop before the next stage (cloning..building). */
+    public function cancel(Request $request, Application $app, Deployment $deployment, CancelDeployment $cancel): RedirectResponse
+    {
+        Gate::authorize('deploy', $app);
+
+        /** @var User $user */
+        $user = $request->user();
+        $now = $cancel->handle($deployment, $user);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $now
+            ? 'Deployment cancelled.'
+            : 'Cancelling: the deploy stops after the current step. The live release is not changed.']);
+
+        return back();
+    }
+
+    /** Every stage's output as one plain-text file. */
+    public function log(Application $app, Deployment $deployment): Response
+    {
+        Gate::authorize('view', $app);
+
+        $lines = [
+            "Deployment {$deployment->ulid} of {$app->name}",
+            "Status: {$deployment->status->label()} · branch {$deployment->branch}"
+                .($deployment->commit_sha !== null ? ' · commit '.substr($deployment->commit_sha, 0, 12) : ''),
+        ];
+        if ($deployment->failure_reason !== null) {
+            $lines[] = "Failure: {$deployment->failure_reason}";
+        }
+
+        foreach ($deployment->stages()->get() as $stage) {
+            $lines[] = '';
+            $lines[] = "===== {$stage->stage->label()} ({$stage->status->value}) =====";
+            $lines[] = rtrim($stage->output);
+        }
+
+        $text = implode("\n", $lines)."\n";
+
+        return response($text, 200, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$app->slug.'-'.$deployment->ulid.'.log"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /** Back to the page the action came from when asked (the Deployment Center), else the app. */
+    private function done(Request $request, Application $app): RedirectResponse
+    {
+        return $request->boolean('stay') ? back() : to_route('apps.show', $app);
     }
 
     /** One deployment with each stage's status and output, for the live track's log. */

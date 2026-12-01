@@ -1,36 +1,52 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     AppWindow,
+    Bell,
+    Cpu,
     BookOpen,
+    Check,
+    ChevronsUpDown,
     CreditCard,
+    DollarSign,
     Database,
+    FileText,
     Folder,
     Globe,
     HardDrive,
     LayoutGrid,
     type LucideIcon,
     Plus,
+    Rocket,
     Server,
     Settings,
     ShieldCheck,
+    ShieldHalf,
     Star,
     Store,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
-import { NavUser } from '@/components/nav-user';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
     Sidebar,
     SidebarContent,
-    SidebarFooter,
     SidebarGroup,
     SidebarGroupLabel,
     SidebarHeader,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    useSidebar,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useFavorites } from '@/hooks/use-favorites';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { dashboard } from '@/routes';
 
 type Item = {
@@ -44,12 +60,20 @@ const homeItems: Item[] = [
     { title: 'Home', href: dashboard().url, icon: LayoutGrid },
 ];
 
-const coreCloudItems: Item[] = [
+const infrastructureItems: Item[] = [
     { title: 'Servers', href: '/servers', icon: Server },
     { title: 'App Platform', href: '/apps', icon: AppWindow },
     { title: 'Databases', href: '/databases', icon: Database },
     { title: 'Networking & Domains', href: '/domains', icon: Globe },
     { title: 'Backups & Snapshots', href: '/backups', icon: HardDrive },
+];
+
+const operationsItems: Item[] = [
+    { title: 'Deployments', href: '/deployments', icon: Rocket },
+    { title: 'Alerts', href: '/alerts', icon: Bell },
+    { title: 'Logs', href: '/logs', icon: FileText },
+    { title: 'Processes', href: '/processes', icon: Cpu },
+    { title: 'Security', href: '/security', icon: ShieldHalf },
 ];
 
 const marketplaceItems: Item[] = [
@@ -91,8 +115,9 @@ function NavItems({ items }: { items: Item[] }) {
 
 export function AppSidebar() {
     const { currentTeam, teams = [], isSuperAdmin } = usePage().props;
-    const { isCurrentUrl } = useCurrentUrl();
     const { favorites } = useFavorites();
+    const { state } = useSidebar();
+    const isMobile = useIsMobile();
 
     const switchProject = (ulid: string) => {
         if (currentTeam?.ulid === ulid) {
@@ -109,6 +134,11 @@ export function AppSidebar() {
     const accountItems: Item[] = [
         ...(currentTeam
             ? [
+                  {
+                      title: 'Costs',
+                      href: '/costs',
+                      icon: DollarSign,
+                  },
                   {
                       title: 'Billing',
                       href: `/teams/${currentTeam.ulid}/billing`,
@@ -156,7 +186,11 @@ export function AppSidebar() {
             </SidebarHeader>
 
             <SidebarContent className="gap-0.5 py-2">
+                {/* WORKSPACE */}
                 <SidebarGroup className="px-2 py-1">
+                    <SidebarGroupLabel className="text-[12px] font-semibold tracking-wider text-sidebar-foreground/65 uppercase">
+                        Workspace
+                    </SidebarGroupLabel>
                     <NavItems items={homeItems} />
                 </SidebarGroup>
 
@@ -167,39 +201,64 @@ export function AppSidebar() {
                     </SidebarGroupLabel>
                     <SidebarMenu>
                         <SidebarMenuItem>
-                            <SidebarMenuButton
-                                asChild
-                                tooltip={{ children: 'New Project' }}
-                                className="h-9 text-[15px]"
-                            >
-                                <Link href="/teams/create">
-                                    <span className="flex size-5 shrink-0 items-center justify-center rounded bg-primary text-primary-foreground">
-                                        <Plus className="size-3.5" />
-                                    </span>
-                                    <span>New Project</span>
-                                </Link>
-                            </SidebarMenuButton>
-                        </SidebarMenuItem>
-                        {teams.map((t) => {
-                            const active =
-                                currentTeam?.ulid === t.ulid &&
-                                isCurrentUrl(dashboard().url);
-                            return (
-                                <SidebarMenuItem key={t.ulid}>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
                                     <SidebarMenuButton
-                                        isActive={active}
-                                        tooltip={{ children: t.name }}
-                                        onClick={() => switchProject(t.ulid)}
-                                        className="h-9 text-[15px]"
+                                        tooltip={{
+                                            children:
+                                                currentTeam?.name ?? 'Projects',
+                                        }}
+                                        className="h-9 text-[15px] data-[state=open]:bg-sidebar-accent"
+                                        data-test="sidebar-project-switcher"
                                     >
                                         <Folder className="size-5 opacity-75" />
                                         <span className="truncate">
-                                            {t.name}
+                                            {currentTeam?.name ??
+                                                'Select a project'}
                                         </span>
+                                        <ChevronsUpDown className="ml-auto size-4 opacity-70" />
                                     </SidebarMenuButton>
-                                </SidebarMenuItem>
-                            );
-                        })}
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent
+                                    className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
+                                    align="start"
+                                    side={
+                                        !isMobile && state === 'collapsed'
+                                            ? 'right'
+                                            : 'bottom'
+                                    }
+                                >
+                                    <DropdownMenuLabel className="text-xs text-muted-foreground">
+                                        Projects
+                                    </DropdownMenuLabel>
+                                    {teams.map((t) => (
+                                        <DropdownMenuItem
+                                            key={t.ulid}
+                                            onSelect={() =>
+                                                switchProject(t.ulid)
+                                            }
+                                        >
+                                            <Folder className="size-4 opacity-75" />
+                                            <span className="truncate">
+                                                {t.name}
+                                            </span>
+                                            {currentTeam?.ulid === t.ulid ? (
+                                                <Check className="ml-auto size-4" />
+                                            ) : null}
+                                        </DropdownMenuItem>
+                                    ))}
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem asChild>
+                                        <Link href="/teams/create">
+                                            <span className="flex size-4 shrink-0 items-center justify-center rounded bg-primary text-primary-foreground">
+                                                <Plus className="size-3 text-primary-foreground" />
+                                            </span>
+                                            <span>New Project</span>
+                                        </Link>
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </SidebarMenuItem>
                     </SidebarMenu>
                 </SidebarGroup>
 
@@ -237,12 +296,12 @@ export function AppSidebar() {
                     </SidebarMenu>
                 </SidebarGroup>
 
-                {/* CORE CLOUD */}
+                {/* INFRASTRUCTURE */}
                 <SidebarGroup className="px-2 py-1">
                     <SidebarGroupLabel className="text-[12px] font-semibold tracking-wider text-sidebar-foreground/65 uppercase">
-                        Core Cloud
+                        Infrastructure
                     </SidebarGroupLabel>
-                    <NavItems items={coreCloudItems} />
+                    <NavItems items={infrastructureItems} />
                 </SidebarGroup>
 
                 {/* MARKETPLACE */}
@@ -253,18 +312,22 @@ export function AppSidebar() {
                     <NavItems items={marketplaceItems} />
                 </SidebarGroup>
 
-                {/* ACCOUNT */}
+                {/* OPERATIONS */}
+                <SidebarGroup className="px-2 py-1">
+                    <SidebarGroupLabel className="text-[12px] font-semibold tracking-wider text-sidebar-foreground/65 uppercase">
+                        Operations
+                    </SidebarGroupLabel>
+                    <NavItems items={operationsItems} />
+                </SidebarGroup>
+
+                {/* MANAGEMENT */}
                 <SidebarGroup className="mt-auto px-2 py-1">
                     <SidebarGroupLabel className="text-[12px] font-semibold tracking-wider text-sidebar-foreground/65 uppercase">
-                        Account
+                        Management
                     </SidebarGroupLabel>
                     <NavItems items={accountItems} />
                 </SidebarGroup>
             </SidebarContent>
-
-            <SidebarFooter className="border-t border-sidebar-border">
-                <NavUser />
-            </SidebarFooter>
         </Sidebar>
     );
 }

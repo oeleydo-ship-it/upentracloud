@@ -64,7 +64,30 @@ final class ProviderAccountRepository
      */
     public function createForTeam(Team $team, ProviderType $type, string $name, string $token): ProviderAccount
     {
-        return $this->create($team, $type, $name, $token);
+        return $this->create($team, $type, $name, ['token' => $token]);
+    }
+
+    /**
+     * An account connected through the provider's OAuth login rather than a pasted token.
+     * Connecting the same provider login again updates that account's tokens.
+     *
+     * @param  array<string, string>  $credentials
+     *
+     * @throws ValidationException (key "token") when the provider rejects the token
+     */
+    public function connectOAuthForTeam(Team $team, ProviderType $type, string $name, array $credentials): ProviderAccount
+    {
+        $existing = $this->forTeam($team)->first(fn (ProviderAccount $a) => $a->type === $type && $a->name === $name);
+
+        if ($existing !== null) {
+            $this->assertValid($type, $credentials);
+            $existing->forceFill(['credentials' => $credentials, 'last_validated_at' => now()])->save();
+            $this->audit->record('provider_account.reauthorized', $existing, ['type' => $type->value, 'name' => $name], $team);
+
+            return $existing;
+        }
+
+        return $this->create($team, $type, $name, $credentials);
     }
 
     /**
@@ -72,7 +95,7 @@ final class ProviderAccountRepository
      */
     public function createPlatform(ProviderType $type, string $name, string $token): ProviderAccount
     {
-        return $this->create(null, $type, $name, $token);
+        return $this->create(null, $type, $name, ['token' => $token]);
     }
 
     /**
@@ -90,17 +113,10 @@ final class ProviderAccountRepository
         $this->audit->record('provider_account.deleted', $account, ['type' => $account->type->value, 'name' => $account->name], $account->team);
     }
 
-    private function create(?Team $team, ProviderType $type, string $name, string $token): ProviderAccount
+    /** @param  array<string, string>  $credentials */
+    private function create(?Team $team, ProviderType $type, string $name, array $credentials): ProviderAccount
     {
-        try {
-            $valid = $this->providers->forType($type, ['token' => $token])->validateCredentials();
-        } catch (Throwable) {
-            throw ValidationException::withMessages(['token' => "Couldn't reach {$type->label()} to check the token. Try again."]);
-        }
-
-        if (! $valid) {
-            throw ValidationException::withMessages(['token' => "That token was rejected by {$type->label()}."]);
-        }
+        $this->assertValid($type, $credentials);
 
         $isFirstOfType = ! ProviderAccount::query()->where('type', $type)->exists();
 
@@ -108,7 +124,7 @@ final class ProviderAccountRepository
             'team_id' => $team?->id,
             'type' => $type,
             'name' => $name,
-            'credentials' => ['token' => $token],
+            'credentials' => $credentials,
             'last_validated_at' => now(),
         ]);
 
@@ -119,5 +135,23 @@ final class ProviderAccountRepository
         }
 
         return $account;
+    }
+
+    /**
+     * @param  array<string, string>  $credentials
+     *
+     * @throws ValidationException
+     */
+    private function assertValid(ProviderType $type, array $credentials): void
+    {
+        try {
+            $valid = $this->providers->forType($type, $credentials)->validateCredentials();
+        } catch (Throwable) {
+            throw ValidationException::withMessages(['token' => "Couldn't reach {$type->label()} to check the token. Try again."]);
+        }
+
+        if (! $valid) {
+            throw ValidationException::withMessages(['token' => "That token was rejected by {$type->label()}."]);
+        }
     }
 }

@@ -11,6 +11,7 @@ use App\Domains\Providers\Drivers\HetznerProvider;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Exceptions\ProviderException;
 use App\Domains\Providers\Models\ProviderAccount;
+use App\Domains\Providers\OAuth\DigitalOceanOAuth;
 use Illuminate\Contracts\Container\Container;
 
 /** Resolves the driver for a provider account or type. */
@@ -18,8 +19,11 @@ final class ProviderManager
 {
     public function __construct(private readonly Container $container) {}
 
+    /** OAuth accounts get their access token renewed first when it is close to expiring. */
     public function for(ProviderAccount $account): CloudProvider
     {
+        $account = $this->container->make(DigitalOceanOAuth::class)->refreshIfNeeded($account);
+
         return $this->forType($account->type, $account->credentials);
     }
 

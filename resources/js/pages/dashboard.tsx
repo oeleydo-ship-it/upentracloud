@@ -1,24 +1,17 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import {
     AppWindow,
     ArrowRight,
     BookOpen,
-    Check,
-    Copy,
     Database,
-    ExternalLink,
     FileCode2,
     Globe,
     HardDrive,
     Layers,
-    MoreHorizontal,
     Plus,
-    RefreshCw,
     Server as ServerIcon,
     ShieldCheck,
-    Star,
     Store,
-    Tag,
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import InputError from '@/components/input-error';
@@ -31,64 +24,26 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
-import { DeploymentStatusDot } from '@/components/upentra/deployment-status';
-import { ServerStatusDot } from '@/components/upentra/server-status';
-import { useClipboard } from '@/hooks/use-clipboard';
-import { useFavorites } from '@/hooks/use-favorites';
+import {
+    type ActivityItem,
+    ActivityFeed,
+    type DashboardHealth,
+    type DashboardSummary,
+    FleetUtilization,
+    HealthCard,
+    type ResourceRow,
+    ResourceList,
+    SummaryCards,
+} from '@/components/upentra/dashboard-overview';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
-import type { DeploymentState } from '@/types/apps';
-import type { ServerSummary } from '@/types/servers';
 
-type DashboardStats = {
-    servers: number;
-    serversReady: number;
-    serversOffline: number;
-    applications: number;
-    databases: number;
-    domains: number;
-};
-
-type AppSummaryRow = {
+type MoveServer = {
     ulid: string;
     name: string;
-    slug: string;
-    type: string;
-    typeLabel: string;
-    branch: string;
-    server: { ulid: string; name: string };
-    latestStatus: DeploymentState | null;
-    url: string | null;
-};
-
-type RecentDeployment = {
-    ulid: string;
-    status: DeploymentState;
-    statusLabel: string;
-    branch: string;
-    commitSha: string | null;
-    commitMessage: string | null;
-    trigger: string;
-    createdAt: string | null;
-    application: {
-        ulid: string;
-        name: string;
-    };
-};
-
-type AuditRow = {
-    id: number;
-    action: string;
-    actor: string;
-    createdAt: string;
+    ipv4: string | null;
+    region: string | null;
 };
 
 type ProjectTab = 'resources' | 'activity' | 'settings';
@@ -127,33 +82,34 @@ const CREATE_CARDS = [
     },
     {
         title: 'Manage Networking & DNS',
-        description: 'Manage custom domains, wildcard DNS, and SSL in one place',
+        description:
+            'Manage custom domains, wildcard DNS, and SSL in one place',
         href: '/domains',
         icon: Globe,
     },
 ];
 
 export default function Dashboard({
-    stats,
+    summary,
+    health,
+    resources,
+    activity,
+    utilizationRanges,
     servers,
-    applications = [],
-    recentDeployments,
-    teamAudit = [],
     targetTeams = [],
     isDefaultProject = true,
 }: {
-    stats: DashboardStats;
-    servers: ServerSummary[];
-    applications?: AppSummaryRow[];
-    recentDeployments: RecentDeployment[];
-    teamAudit?: AuditRow[];
+    summary: DashboardSummary;
+    health: DashboardHealth;
+    resources: ResourceRow[];
+    activity: ActivityItem[];
+    utilizationRanges: Array<'1h' | '24h' | '7d' | '30d'>;
+    servers: MoveServer[];
     targetTeams?: Array<{ ulid: string; name: string }>;
     isDefaultProject?: boolean;
 }) {
     const { currentTeam } = usePage().props;
     const [tab, setTab] = useState<ProjectTab>('resources');
-    const [copied, copy] = useClipboard();
-    const { isFavorite, toggleFavorite } = useFavorites();
 
     const [moveOpen, setMoveOpen] = useState(false);
     const moveForm = useForm({
@@ -265,292 +221,14 @@ export default function Dashboard({
                 {/* TAB: RESOURCES */}
                 {tab === 'resources' ? (
                     <div className="flex flex-col gap-10">
-                        {/* SERVERS / DROPLETS RESOURCE ROWS */}
-                        <div className="space-y-6">
-                            {servers.length > 0 ? (
-                                <section className="space-y-2.5">
-                                    <h2 className="text-xs font-semibold text-muted-foreground">
-                                        Servers ({stats.servers})
-                                    </h2>
-                                    <div className="space-y-2">
-                                        {servers.map((server) => {
-                                            const favId = `server:${server.ulid}`;
-                                            const starred = isFavorite(favId);
-                                            return (
-                                                <div
-                                                    key={server.ulid}
-                                                    className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card px-4 py-3.5 shadow-2xs transition-colors hover:border-primary/35"
-                                                >
-                                                    <div className="flex min-w-[220px] items-center gap-3">
-                                                        <ServerIcon className="size-5 shrink-0 text-primary" />
-                                                        <div>
-                                                            <Link
-                                                                href={`/servers/${server.ulid}`}
-                                                                className="font-semibold text-primary hover:underline"
-                                                            >
-                                                                {server.name}
-                                                            </Link>
-                                                            <div className="text-xs text-muted-foreground">
-                                                                {[
-                                                                    server.region?.toUpperCase(),
-                                                                    server.size,
-                                                                    server.provider ??
-                                                                        server.modeLabel,
-                                                                ]
-                                                                    .filter(
-                                                                        Boolean,
-                                                                    )
-                                                                    .join(
-                                                                        ' / ',
-                                                                    )}
-                                                            </div>
-                                                        </div>
-                                                    </div>
+                        <SummaryCards summary={summary} />
 
-                                                    <div className="flex flex-wrap items-center gap-4 text-xs">
-                                                        <span
-                                                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-medium ${
-                                                                server.status ===
-                                                                'ready'
-                                                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                                                                    : 'bg-muted text-muted-foreground'
-                                                            }`}
-                                                        >
-                                                            <ServerStatusDot
-                                                                status={
-                                                                    server.status
-                                                                }
-                                                                label={
-                                                                    server.status ===
-                                                                    'ready'
-                                                                        ? 'Active'
-                                                                        : server.statusLabel
-                                                                }
-                                                            />
-                                                        </span>
-
-                                                        {server.ipv4 ? (
-                                                            <span className="inline-flex items-center gap-1.5 font-mono text-foreground">
-                                                                {server.ipv4}
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        copy(
-                                                                            server.ipv4!,
-                                                                        )
-                                                                    }
-                                                                    className="rounded p-1 text-primary hover:bg-primary/10"
-                                                                    title="Copy IP"
-                                                                >
-                                                                    {copied ===
-                                                                    server.ipv4 ? (
-                                                                        <Check className="size-3.5 text-live" />
-                                                                    ) : (
-                                                                        <Copy className="size-3.5" />
-                                                                    )}
-                                                                </button>
-                                                            </span>
-                                                        ) : null}
-
-                                                        <span className="hidden items-center gap-1 rounded-full border bg-muted/50 px-2.5 py-0.5 text-[11px] text-muted-foreground sm:inline-flex">
-                                                            <Tag className="size-3" />
-                                                            upentra
-                                                        </span>
-                                                    </div>
-
-                                                    <div className="flex items-center gap-1">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                toggleFavorite({
-                                                                    id: favId,
-                                                                    title: server.name,
-                                                                    href: `/servers/${server.ulid}`,
-                                                                    kind: 'server',
-                                                                })
-                                                            }
-                                                            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-amber-500"
-                                                            title={
-                                                                starred
-                                                                    ? 'Remove from Favorites'
-                                                                    : 'Add to Favorites'
-                                                            }
-                                                        >
-                                                            <Star
-                                                                className={cn(
-                                                                    'size-4',
-                                                                    starred &&
-                                                                        'fill-amber-400 text-amber-400',
-                                                                )}
-                                                            />
-                                                        </button>
-
-                                                        <DropdownMenu>
-                                                            <DropdownMenuTrigger
-                                                                asChild
-                                                            >
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="size-8"
-                                                                    aria-label={`Actions for ${server.name}`}
-                                                                >
-                                                                    <MoreHorizontal className="size-4" />
-                                                                </Button>
-                                                            </DropdownMenuTrigger>
-                                                            <DropdownMenuContent align="end">
-                                                                <DropdownMenuItem
-                                                                    asChild
-                                                                >
-                                                                    <Link
-                                                                        href={`/servers/${server.ulid}`}
-                                                                    >
-                                                                        View
-                                                                        Overview
-                                                                    </Link>
-                                                                </DropdownMenuItem>
-                                                                <DropdownMenuItem
-                                                                    asChild
-                                                                >
-                                                                    <Link
-                                                                        href={`/servers/${server.ulid}?tab=backups`}
-                                                                    >
-                                                                        Backups
-                                                                        &amp;
-                                                                        Snapshots
-                                                                    </Link>
-                                                                </DropdownMenuItem>
-                                                                <DropdownMenuItem
-                                                                    asChild
-                                                                >
-                                                                    <Link href="/apps/create">
-                                                                        Deploy
-                                                                        App
-                                                                    </Link>
-                                                                </DropdownMenuItem>
-                                                                <DropdownMenuSeparator />
-                                                                <DropdownMenuItem
-                                                                    onClick={() =>
-                                                                        router.post(
-                                                                            `/servers/${server.ulid}/reboot`,
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    <RefreshCw className="mr-2 size-3.5" />
-                                                                    Reboot
-                                                                </DropdownMenuItem>
-                                                            </DropdownMenuContent>
-                                                        </DropdownMenu>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </section>
-                            ) : null}
-
-                            {/* APPLICATIONS RESOURCE ROWS */}
-                            {applications.length > 0 ? (
-                                <section className="space-y-2.5">
-                                    <h2 className="text-xs font-semibold text-muted-foreground">
-                                        App Platform ({stats.applications})
-                                    </h2>
-                                    <div className="space-y-2">
-                                        {applications.map((app) => {
-                                            const favId = `app:${app.ulid}`;
-                                            const starred = isFavorite(favId);
-                                            return (
-                                                <div
-                                                    key={app.ulid}
-                                                    className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card px-4 py-3.5 shadow-2xs transition-colors hover:border-primary/35"
-                                                >
-                                                    <div className="flex min-w-[220px] items-center gap-3">
-                                                        <AppWindow className="size-5 shrink-0 text-primary" />
-                                                        <div>
-                                                            <Link
-                                                                href={`/apps/${app.ulid}`}
-                                                                className="font-semibold text-primary hover:underline"
-                                                            >
-                                                                {app.name}
-                                                            </Link>
-                                                            <div className="text-xs text-muted-foreground">
-                                                                {app.typeLabel}{' '}
-                                                                ·{' '}
-                                                                {
-                                                                    app.server
-                                                                        .name
-                                                                }
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="flex flex-wrap items-center gap-4 text-xs">
-                                                        <DeploymentStatusDot
-                                                            status={
-                                                                app.latestStatus
-                                                            }
-                                                        />
-                                                        {app.url ? (
-                                                            <a
-                                                                href={app.url}
-                                                                target="_blank"
-                                                                rel="noreferrer"
-                                                                className="inline-flex items-center gap-1 font-mono text-primary hover:underline"
-                                                            >
-                                                                {app.url.replace(
-                                                                    /^https?:\/\//,
-                                                                    '',
-                                                                )}
-                                                                <ExternalLink className="size-3" />
-                                                            </a>
-                                                        ) : null}
-                                                    </div>
-
-                                                    <div className="flex items-center gap-1">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                toggleFavorite({
-                                                                    id: favId,
-                                                                    title: app.name,
-                                                                    href: `/apps/${app.ulid}`,
-                                                                    kind: 'app',
-                                                                })
-                                                            }
-                                                            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-amber-500"
-                                                            title={
-                                                                starred
-                                                                    ? 'Remove from Favorites'
-                                                                    : 'Add to Favorites'
-                                                            }
-                                                        >
-                                                            <Star
-                                                                className={cn(
-                                                                    'size-4',
-                                                                    starred &&
-                                                                        'fill-amber-400 text-amber-400',
-                                                                )}
-                                                            />
-                                                        </button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            asChild
-                                                        >
-                                                            <Link
-                                                                href={`/apps/${app.ulid}`}
-                                                            >
-                                                                Manage
-                                                            </Link>
-                                                        </Button>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </section>
-                            ) : null}
+                        <div className="grid items-start gap-6 xl:grid-cols-[1fr_2fr]">
+                            <HealthCard health={health} />
+                            <FleetUtilization ranges={utilizationRanges} />
                         </div>
+
+                        <ResourceList resources={resources} />
 
                         {/* CREATE SOMETHING NEW + LEARN MORE */}
                         <div className="grid items-start gap-8 lg:grid-cols-[1.85fr_1fr]">
@@ -596,9 +274,9 @@ export default function Dashboard({
                                                 Platform Docs ↗
                                             </div>
                                             <p className="mt-0.5 text-xs text-muted-foreground">
-                                                Technical overview, zero-downtime
-                                                releases, and server stack
-                                                reference.
+                                                Technical overview,
+                                                zero-downtime releases, and
+                                                server stack reference.
                                             </p>
                                         </div>
                                     </Link>
@@ -644,7 +322,8 @@ export default function Dashboard({
                                             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
                                             <div>
                                                 <div className="text-sm font-semibold text-primary group-hover:underline">
-                                                    Security &amp; IP Allowlist ↗
+                                                    Security &amp; IP Allowlist
+                                                    ↗
                                                 </div>
                                                 <p className="mt-0.5 text-xs text-muted-foreground">
                                                     Lock down project dashboard
@@ -662,87 +341,14 @@ export default function Dashboard({
 
                 {/* TAB: ACTIVITY */}
                 {tab === 'activity' ? (
-                    <div className="grid gap-6 lg:grid-cols-2">
-                        <section className="rounded-xl border bg-card p-6">
-                            <h2 className="text-base font-semibold">
-                                Recent Deployments
-                            </h2>
-                            {recentDeployments.length === 0 ? (
-                                <p className="mt-3 text-xs text-muted-foreground">
-                                    No deployments recorded yet.
-                                </p>
-                            ) : (
-                                <div className="mt-4 divide-y">
-                                    {recentDeployments.map((d) => (
-                                        <Link
-                                            key={d.ulid}
-                                            href={`/apps/${d.application.ulid}/deployments/${d.ulid}`}
-                                            className="flex items-center justify-between py-3 text-sm first:pt-0 last:pb-0 hover:underline"
-                                        >
-                                            <div>
-                                                <div className="font-medium">
-                                                    {d.application.name}
-                                                </div>
-                                                <div className="font-mono text-xs text-muted-foreground">
-                                                    {d.branch}
-                                                    {d.commitSha
-                                                        ? ` · ${d.commitSha}`
-                                                        : ''}
-                                                </div>
-                                            </div>
-                                            <DeploymentStatusDot
-                                                status={d.status}
-                                            />
-                                        </Link>
-                                    ))}
-                                </div>
-                            )}
-                        </section>
-
-                        <section className="rounded-xl border bg-card p-6">
-                            <div className="flex items-center justify-between">
-                                <h2 className="text-base font-semibold">
-                                    Project Audit Trail
-                                </h2>
-                                {currentTeam ? (
-                                    <Link
-                                        href={`/teams/${currentTeam.ulid}/audit-logs`}
-                                        className="text-xs font-medium text-primary hover:underline"
-                                    >
-                                        Full log →
-                                    </Link>
-                                ) : null}
-                            </div>
-                            {teamAudit.length === 0 ? (
-                                <p className="mt-3 text-xs text-muted-foreground">
-                                    No project audit events recorded yet.
-                                </p>
-                            ) : (
-                                <ul className="mt-4 divide-y text-xs">
-                                    {teamAudit.map((item) => (
-                                        <li
-                                            key={item.id}
-                                            className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0"
-                                        >
-                                            <div>
-                                                <span className="font-mono font-medium">
-                                                    {item.action}
-                                                </span>
-                                                <span className="ml-2 text-muted-foreground">
-                                                    by {item.actor}
-                                                </span>
-                                            </div>
-                                            <span className="text-muted-foreground">
-                                                {new Date(
-                                                    item.createdAt,
-                                                ).toLocaleDateString()}
-                                            </span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </section>
-                    </div>
+                    <ActivityFeed
+                        items={activity}
+                        auditHref={
+                            currentTeam
+                                ? `/teams/${currentTeam.ulid}/audit-logs`
+                                : null
+                        }
+                    />
                 ) : null}
 
                 {/* TAB: SETTINGS */}
@@ -796,7 +402,9 @@ export default function Dashboard({
             <Dialog open={moveOpen} onOpenChange={setMoveOpen}>
                 <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>Move Resources to Another Project</DialogTitle>
+                        <DialogTitle>
+                            Move Resources to Another Project
+                        </DialogTitle>
                         <DialogDescription>
                             Move selected servers (along with their deployed
                             applications, domains, databases, and backups) to

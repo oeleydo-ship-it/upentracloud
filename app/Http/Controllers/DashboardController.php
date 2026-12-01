@@ -4,42 +4,30 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Domains\Applications\Models\Application;
-use App\Domains\Applications\Presenters\ApplicationPresenter;
-use App\Domains\Audit\Models\AuditLog;
-use App\Domains\Audit\Services\AuditLogger;
-use App\Domains\Backups\Models\Backup;
-use App\Domains\Backups\Models\BackupSchedule;
+use App\Domains\Dashboard\Services\DashboardOverview;
+use App\Domains\Dashboard\Services\FleetUtilization;
 use App\Domains\Databases\Models\DatabaseInstance;
-use App\Domains\Databases\Models\DatabaseUser;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Domains\Models\Domain;
-use App\Domains\Scheduling\Models\CronJob;
-use App\Domains\Scheduling\Models\Worker;
+use App\Domains\Servers\Actions\MoveServersToTeam;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
-use App\Domains\Servers\Models\ServerSnapshot;
-use App\Domains\Servers\Presenters\ServerPresenter;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Tenancy\CurrentTeam;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request, ServerPresenter $servers, ApplicationPresenter $apps): Response
+    public function __invoke(Request $request, DashboardOverview $overview): Response
     {
-        $allServers = Server::query()->latest('id')->get();
-        $allApps = Application::query()->with(['server', 'domains'])->latest('id')->get();
-
-        $readyCount = $allServers->where('status', ServerStatus::Ready)->count();
-        $offlineCount = $allServers->where('status', ServerStatus::Offline)->count();
+        $allServers = $overview->servers();
 
         $recentDeployments = Deployment::query()
             ->with('application')
@@ -67,23 +55,6 @@ class DashboardController extends Controller
         $user = $request->user();
         $currentTeam = app(CurrentTeam::class)->get();
 
-        $teamAudit = $currentTeam !== null
-            ? AuditLog::query()
-                ->where('team_id', $currentTeam->id)
-                ->with('user')
-                ->latest('id')
-                ->limit(10)
-                ->get()
-                ->map(fn (AuditLog $log) => [
-                    'id' => $log->id,
-                    'action' => $log->action,
-                    'actor' => $log->user !== null ? $log->user->name : 'System',
-                    'createdAt' => $log->created_at->toIso8601String(),
-                ])
-                ->values()
-                ->all()
-            : [];
-
         $teamsQuery = $user->teams()->orderBy('teams.name');
         if ($currentTeam !== null) {
             $teamsQuery->whereKeyNot($currentTeam->id);
@@ -99,22 +70,38 @@ class DashboardController extends Controller
         return Inertia::render('dashboard', [
             'stats' => [
                 'servers' => $allServers->count(),
-                'serversReady' => $readyCount,
-                'serversOffline' => $offlineCount,
-                'applications' => $allApps->count(),
+                'serversReady' => $allServers->where('status', ServerStatus::Ready)->count(),
+                'serversOffline' => $allServers->where('status', ServerStatus::Offline)->count(),
+                'applications' => $overview->apps()->count(),
                 'databases' => DatabaseInstance::query()->count(),
                 'domains' => Domain::query()->count(),
             ],
-            'servers' => $allServers->take(10)->map(fn (Server $server) => $servers->summary($server))->values()->all(),
-            'applications' => $allApps->take(10)->map(fn (Application $a) => $apps->summary($a))->values()->all(),
+            'summary' => $overview->summary(),
+            'health' => $overview->health(),
+            'resources' => $overview->resources(),
+            'activity' => $overview->activity($currentTeam),
+            'utilizationRanges' => FleetUtilization::RANGES,
+            'servers' => $allServers->map(fn (Server $server) => [
+                'ulid' => $server->ulid,
+                'name' => $server->name,
+                'ipv4' => $server->ipv4,
+                'region' => $server->region,
+            ])->values()->all(),
             'recentDeployments' => $recentDeployments,
-            'teamAudit' => $teamAudit,
             'targetTeams' => $targetTeams,
             'isDefaultProject' => $currentTeam !== null && $currentTeam->personal_team,
         ]);
     }
 
-    public function moveResources(Request $request, AuditLogger $audit): RedirectResponse
+    /** Team-wide CPU, memory, disk and network from stored agent metrics. */
+    public function utilization(Request $request, FleetUtilization $fleet): JsonResponse
+    {
+        $range = (string) $request->validate(['range' => ['required', Rule::in(FleetUtilization::RANGES)]])['range'];
+
+        return response()->json($fleet->for($range));
+    }
+
+    public function moveResources(Request $request, MoveServersToTeam $move): RedirectResponse
     {
         $data = $request->validate([
             'server_ulids' => ['required', 'array', 'min:1'],
@@ -140,29 +127,7 @@ class DashboardController extends Controller
             throw ValidationException::withMessages(['server_ulids' => 'Select at least one server to move.']);
         }
 
-        DB::transaction(function () use ($servers, $targetTeam, $sourceTeam, $audit): void {
-            foreach ($servers as $server) {
-                Gate::authorize('manage', $server);
-                $appIds = Application::withoutTeamScope()->where('server_id', $server->id)->pluck('id')->all();
-
-                if ($appIds !== []) {
-                    Domain::withoutTeamScope()->whereIn('application_id', $appIds)->update(['team_id' => $targetTeam->id]);
-                    Deployment::withoutTeamScope()->whereIn('application_id', $appIds)->update(['team_id' => $targetTeam->id]);
-                    Application::withoutTeamScope()->whereIn('id', $appIds)->update(['team_id' => $targetTeam->id]);
-                }
-
-                DatabaseInstance::withoutTeamScope()->where('server_id', $server->id)->update(['team_id' => $targetTeam->id]);
-                DatabaseUser::withoutTeamScope()->where('server_id', $server->id)->update(['team_id' => $targetTeam->id]);
-                CronJob::withoutTeamScope()->where('server_id', $server->id)->update(['team_id' => $targetTeam->id]);
-                Worker::withoutTeamScope()->where('server_id', $server->id)->update(['team_id' => $targetTeam->id]);
-                BackupSchedule::withoutTeamScope()->where('server_id', $server->id)->update(['team_id' => $targetTeam->id]);
-                Backup::withoutTeamScope()->where('server_id', $server->id)->update(['team_id' => $targetTeam->id]);
-                ServerSnapshot::withoutTeamScope()->where('server_id', $server->id)->update(['team_id' => $targetTeam->id]);
-
-                $server->forceFill(['team_id' => $targetTeam->id])->saveQuietly();
-                $audit->record('server.moved_to_team', $server, ['to_team' => $targetTeam->name], $sourceTeam);
-            }
-        });
+        $move->handle($servers, $sourceTeam, $targetTeam);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Moved {$servers->count()} server(s) to {$targetTeam->name}."]);
 

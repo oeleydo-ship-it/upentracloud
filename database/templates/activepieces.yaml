@@ -1,0 +1,80 @@
+name: Activepieces
+slug: activepieces
+icon: workflow
+category: automation
+description: Open-source no-code business automation platform with visual workflows and AI integrations.
+version: '0.40.0'
+web_port: 80
+min_ram_mb: 1024
+ready_path: /api/v1/flags
+ready_timeout: 300
+environment_variables:
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: ENCRYPTION_KEY,
+          label: Encryption key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: JWT_SECRET,
+          label: JWT secret,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+compose: |
+    services:
+      activepieces:
+        image: ghcr.io/activepieces/activepieces:0.40.0
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+          redis:
+            condition: service_started
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        environment:
+          AP_FRONTEND_URL: "{{UPENTRA_URL}}"
+          AP_POSTGRES_HOST: db
+          AP_POSTGRES_PORT: "5432"
+          AP_POSTGRES_DATABASE: activepieces
+          AP_POSTGRES_USERNAME: activepieces
+          AP_POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+          AP_REDIS_HOST: redis
+          AP_REDIS_PORT: "6379"
+          AP_ENCRYPTION_KEY: "{{ENCRYPTION_KEY}}"
+          AP_JWT_SECRET: "{{JWT_SECRET}}"
+          AP_EXECUTION_MODE: UNSANDBOXED
+        volumes:
+          - cache:/root/.activepieces
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: activepieces
+          POSTGRES_USER: activepieces
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U activepieces"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+      redis:
+        image: redis:7.4.2-alpine
+        restart: unless-stopped
+        volumes:
+          - redis_data:/data
+    volumes:
+      cache:
+      db:
+      redis_data:

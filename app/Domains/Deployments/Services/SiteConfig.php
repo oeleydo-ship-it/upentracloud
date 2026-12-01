@@ -6,6 +6,7 @@ namespace App\Domains\Deployments\Services;
 
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
+use App\Domains\Applications\Services\AppDashboards;
 use App\Domains\Applications\Services\ProjectDetector;
 use App\Domains\Deployments\Scripts\NginxSite;
 use App\Domains\Domains\Services\OriginCertificate;
@@ -23,7 +24,7 @@ final class SiteConfig
      * Basic Auth is active, plus the Cloudflare origin certificate when needed.
      *
      * @param  array<string, mixed>|null  $package
-     * @return array{slug: string, config: string, upstreamPort: int|null, originCertificate: string|null, originKey: string|null, htpasswd: string|null}
+     * @return array{slug: string, config: string, upstreamPort: int|null, originCertificate: string|null, originKey: string|null, htpasswd: string|null, dashboardHtpasswd: array<string, string|null>}
      */
     public function installData(Application $app, AppType $type, ?array $package, ?int $upstreamPort): array
     {
@@ -43,7 +44,22 @@ final class SiteConfig
             'htpasswd' => $hasBasicAuth
                 ? base64_encode("{$app->basic_auth_user}:{$app->basic_auth_password_hash}\n")
                 : null,
+            // One htpasswd per dashboard (horizon, pulse); null removes it from the server.
+            'dashboardHtpasswd' => self::dashboardHtpasswd($app, $type),
         ];
+    }
+
+    /** @return array<string, string|null> */
+    private static function dashboardHtpasswd(Application $app, AppType $type): array
+    {
+        $files = [];
+        foreach (AppDashboards::NAMES as $name) {
+            $files[$name] = $type === AppType::Laravel && AppDashboards::isProtected($app, $name)
+                ? base64_encode(AppDashboards::username($app, $name).':'.password_hash((string) AppDashboards::password($app, $name), PASSWORD_BCRYPT)."\n")
+                : null;
+        }
+
+        return $files;
     }
 
     /** @return list<string> */
@@ -81,6 +97,7 @@ final class SiteConfig
                 && $app->basic_auth_password_hash !== null
                 && $app->basic_auth_password_hash !== '',
             'maintenanceMode' => $app->maintenance_mode,
+            'dashboards' => AppDashboards::protectedNames($app),
         ];
 
         return NginxSite::render(match (true) {

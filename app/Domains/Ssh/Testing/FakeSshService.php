@@ -6,6 +6,7 @@ namespace App\Domains\Ssh\Testing;
 
 use App\Domains\Servers\Models\Server;
 use App\Domains\Shared\Support\Shell;
+use App\Domains\Ssh\Contracts\InteractiveShell;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Exceptions\SshException;
@@ -127,6 +128,30 @@ final class FakeSshService implements SshService
     public function checkConnection(Server $server): bool
     {
         return ! $this->unreachable;
+    }
+
+    /** @var list<FakeShell> shells opened so far */
+    public array $shells = [];
+
+    /** @var list<string> what the next shells print, chunk by chunk */
+    public array $shellOutput = [];
+
+    /** Whether the next shells exit once their output is read. */
+    public bool $shellExits = false;
+
+    /** Called on every read of the next shells. */
+    public ?\Closure $onShellRead = null;
+
+    public function openShell(Server $server, int $cols, int $rows): InteractiveShell
+    {
+        $this->guard($server);
+        $shell = new FakeShell($cols, $rows);
+        $shell->output = $this->shellOutput;
+        $shell->exitAfterOutput = $this->shellExits;
+        $shell->onRead = $this->onShellRead;
+        $this->shells[] = $shell;
+
+        return $shell;
     }
 
     public function restartService(Server $server, string $service): CommandResult

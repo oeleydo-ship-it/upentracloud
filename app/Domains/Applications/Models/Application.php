@@ -56,6 +56,10 @@ use Illuminate\Support\Carbon;
  * @property string|null $deploy_script
  * @property array{queue?: bool, horizon?: bool, reverb?: bool, reverb_port?: int|null}|null $laravel_services
  * @property array<int, string>|null $laravel_plugins
+ * @property string|null $horizon_user
+ * @property string|null $horizon_password
+ * @property string|null $pulse_user
+ * @property string|null $pulse_password
  * @property Carbon|null $created_at
  * @property-read Server $server
  */
@@ -74,7 +78,7 @@ class Application extends Model
         'laravel_services', 'laravel_plugins',
     ];
 
-    protected $hidden = ['webhook_secret', 'deploy_key_private', 'live_slug', 'basic_auth_password_hash'];
+    protected $hidden = ['webhook_secret', 'deploy_key_private', 'live_slug', 'basic_auth_password_hash', 'horizon_password', 'pulse_password'];
 
     /** @var array<string, mixed> */
     protected $attributes = [
@@ -99,6 +103,8 @@ class Application extends Model
             'basic_auth_enabled' => 'boolean',
             'webhook_secret' => 'encrypted',
             'deploy_key_private' => 'encrypted',
+            'horizon_password' => 'encrypted',
+            'pulse_password' => 'encrypted',
             'laravel_services' => 'array',
             'laravel_plugins' => 'array',
         ];

@@ -10,7 +10,8 @@ use Illuminate\Support\Str;
 
 /**
  * Types: login.failed, login.succeeded, two_factor.enabled, two_factor.disabled,
- * api_token.created, api_token.revoked, password.reset.
+ * api_token.created, api_token.revoked, password.reset, password.changed,
+ * sessions.revoked.
  */
 final class SecurityEventRecorder
 {

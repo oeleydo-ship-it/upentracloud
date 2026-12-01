@@ -11,6 +11,8 @@ enum Permission: string
     case ManageMembers = 'manage_members';
     case ManageProviders = 'manage_providers';
     case ManageServers = 'manage_servers';
+    /** Reboot/power, restart services and workers, handle alerts; never configuration. */
+    case OperateServers = 'operate_servers';
     case ManageApplications = 'manage_applications';
     case Deploy = 'deploy';
     case ManageDomains = 'manage_domains';

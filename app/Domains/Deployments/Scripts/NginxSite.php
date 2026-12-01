@@ -49,7 +49,8 @@ final class NginxSite
      *     forceHttps?: bool,
      *     securityHeaders?: bool,
      *     basicAuth?: bool,
-     *     maintenanceMode?: bool
+     *     maintenanceMode?: bool,
+     *     dashboards?: list<string>
      * }  $site
      */
     public static function render(array $site): string
@@ -81,7 +82,7 @@ final class NginxSite
         $body = $maintenanceMode
             ? self::maintenance()
             : match ($site['mode']) {
-                'php' => self::php($current.'/'.self::check(trim($site['webDirectory'] ?? 'public', '/'), self::WEB_DIRECTORY, 'web directory'), $authDirectives),
+                'php' => self::php($current.'/'.self::check(trim($site['webDirectory'] ?? 'public', '/'), self::WEB_DIRECTORY, 'web directory'), $authDirectives, $slug, $site['dashboards'] ?? []),
                 'static' => self::static(self::root($current, $site['webDirectory'] ?? null), (bool) ($site['spa'] ?? false), $authDirectives),
                 'proxy' => self::proxy($slug, $timeout, $authDirectives),
             };
@@ -127,13 +128,54 @@ final class NginxSite
         return "    error_page 503 @maintenance;\n    location / {\n        return 503;\n    }\n    location @maintenance {\n        default_type text/html;\n        add_header Retry-After 300 always;\n        return 503 '{$html}';\n    }\n";
     }
 
-    private static function php(string $root, string $authDirectives): string
+    /**
+     * Each of `$dashboards` (horizon, pulse) gets a location: /{name} (and /index.php/{name},
+     * which Laravel routes the same) asks for that dashboard's htpasswd and hands the signed-in
+     * name to PHP as UPENTRA_{NAME}_USER. Regex locations are checked in order, so these sit
+     * before the `\.php$` one.
+     *
+     * Horizon and Pulse render from inline scripts without a CSP nonce (Pulse's Alpine also
+     * needs eval), so an app-wide nonce-based Content-Security-Policy leaves them blank. Behind
+     * the login, the app's policy is swapped for one that allows inline scripts from this origin.
+     *
+     * @param  list<string>  $dashboards
+     */
+    private static function php(string $root, string $authDirectives, string $slug, array $dashboards = []): string
     {
+        $locations = '';
+        $csp = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.bunny.net; "
+            ."font-src 'self' data: https://fonts.bunny.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+        foreach (array_values(array_unique($dashboards)) as $name) {
+            if (! in_array($name, ['horizon', 'pulse'], true)) {
+                throw new InvalidArgumentException('Invalid dashboard for an nginx site.');
+            }
+
+            $label = ucfirst($name);
+            $param = 'UPENTRA_'.strtoupper($name).'_USER';
+            $locations .= <<<NGINX
+                    location ~* ^/(index\\.php/+)?{$name}(/|$) {
+                        auth_basic "{$label}";
+                        auth_basic_user_file /etc/nginx/upentra/{$slug}.{$name}.htpasswd;
+                        fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+                        include fastcgi_params;
+                        fastcgi_param SCRIPT_FILENAME \$realpath_root/index.php;
+                        fastcgi_param SCRIPT_NAME /index.php;
+                        fastcgi_param DOCUMENT_ROOT \$realpath_root;
+                        fastcgi_param {$param} \$remote_user;
+                        fastcgi_hide_header X-Powered-By;
+                        fastcgi_hide_header Content-Security-Policy;
+                        add_header Content-Security-Policy "{$csp}" always;
+                    }
+
+
+                NGINX;
+        }
+
         return <<<NGINX
                 root {$root};
                 index index.php index.html;
 
-                location / {
+            {$locations}    location / {
             {$authDirectives}        try_files \$uri \$uri/ /index.php?\$query_string;
                 }
 

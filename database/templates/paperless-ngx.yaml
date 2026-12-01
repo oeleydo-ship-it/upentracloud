@@ -1,0 +1,71 @@
+name: Paperless-ngx
+slug: paperless-ngx
+icon: layout-dashboard
+category: erp
+description: Open-source document management system with OCR, tagging, and full-text search.
+version: '2.14.2'
+web_port: 8000
+min_ram_mb: 1024
+ready_path: /
+ready_timeout: 300
+environment_variables:
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: SECRET_KEY,
+          label: Secret key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+compose: |
+    services:
+      webserver:
+        image: ghcr.io/paperless-ngx/paperless-ngx:2.14.2
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+          broker:
+            condition: service_started
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:8000"
+        environment:
+          PAPERLESS_REDIS: redis://broker:6379
+          PAPERLESS_DBHOST: db
+          PAPERLESS_DBNAME: paperless
+          PAPERLESS_DBUSER: paperless
+          PAPERLESS_DBPASS: "{{DB_PASSWORD}}"
+          PAPERLESS_SECRET_KEY: "{{SECRET_KEY}}"
+          PAPERLESS_URL: "{{UPENTRA_URL}}"
+        volumes:
+          - data:/usr/src/paperless/data
+          - media:/usr/src/paperless/media
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: paperless
+          POSTGRES_USER: paperless
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U paperless"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - pgdata:/var/lib/postgresql/data
+      broker:
+        image: redis:7.4.2-alpine
+        restart: unless-stopped
+        volumes:
+          - redisdata:/data
+    volumes:
+      data:
+      media:
+      pgdata:
+      redisdata:

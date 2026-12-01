@@ -142,6 +142,24 @@ final class DigitalOceanProvider extends HttpCloudProvider
         $this->action($providerId, ['type' => 'snapshot', 'name' => $name]);
     }
 
+    /**
+     * The whole DigitalOcean account's billing: month-to-date usage and balance
+     * (GET /v2/customers/my/balance). Includes resources Upentra doesn't manage.
+     *
+     * @return array{monthToDateUsage: string, accountBalance: string, monthToDateBalance: string, generatedAt: string|null}
+     */
+    public function balance(): array
+    {
+        $b = $this->send('GET', '/customers/my/balance');
+
+        return [
+            'monthToDateUsage' => (string) ($b['month_to_date_usage'] ?? '0'),
+            'accountBalance' => (string) ($b['account_balance'] ?? '0'),
+            'monthToDateBalance' => (string) ($b['month_to_date_balance'] ?? '0'),
+            'generatedAt' => isset($b['generated_at']) ? (string) $b['generated_at'] : null,
+        ];
+    }
+
     public function getMetrics(string $providerId): ProviderMetrics
     {
         // Metrics come from the Upentra agent; the provider's monitoring API is not used.

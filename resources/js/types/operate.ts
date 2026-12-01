@@ -1,5 +1,39 @@
 export type DatabaseEngine = 'mysql' | 'postgresql';
 
+export type DatabaseEngineId = 'mysql-8' | 'postgres-16';
+
+export type DatabaseItem = {
+    id: string;
+    name: string;
+    engine: DatabaseEngineId;
+    serverId: string;
+    serverName: string;
+    serverIpv4: string;
+    bindHost: string;
+    port: number;
+    sshTunnelHost: string;
+    linkedApp?: { id: string; name: string };
+    assignedUser?: { id: string; username: string };
+};
+
+export type DatabaseActionCallbacks = {
+    onCreateDatabase: (payload: {
+        serverId: string;
+        engine: DatabaseEngineId;
+        name: string;
+    }) => Promise<void> | void;
+    onConnectDatabase: (db: DatabaseItem) => void;
+    onTestConnection: (
+        db: DatabaseItem,
+    ) => Promise<{ ok: boolean; latencyMs?: number; error?: string }>;
+    onDeleteDatabase: (db: DatabaseItem) => void;
+    onOpenUserManagement: (prefill?: {
+        serverId?: string;
+        databaseId?: string;
+    }) => void;
+    onLinkApp: (db: DatabaseItem) => void;
+};
+
 export type ConnectedAppBadge = {
     ulid: string;
     name: string;

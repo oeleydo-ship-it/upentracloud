@@ -9,6 +9,7 @@ use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Models\EnvironmentVariable;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Deployments\Enums\DeploymentStatus;
+use App\Domains\Domains\Services\SiteRefresher;
 use App\Domains\Provisioning\TaskRunner;
 use App\Domains\Scheduling\Actions\DeleteWorker;
 use App\Domains\Scheduling\Actions\SaveWorker;
@@ -40,7 +41,8 @@ final class LaravelAppSetup
         'laravel/pulse' => [
             'name' => 'Laravel Pulse',
             'description' => 'Real-time application performance & server metrics.',
-            'install' => 'php artisan vendor:publish --provider="Laravel\\\\Pulse\\\\PulseServiceProvider" --no-interaction || true; php artisan migrate --force || true',
+            // Gate and tables come from AppDashboards::installScript('pulse'), appended by installPlugin.
+            'install' => '',
         ],
         'laravel/sanctum' => [
             'name' => 'Laravel Sanctum',
@@ -65,7 +67,59 @@ final class LaravelAppSetup
         private readonly SyncWorkers $syncWorkers,
         private readonly TaskRunner $tasks,
         private readonly AuditLogger $audit,
+        private readonly SiteRefresher $sites,
     ) {}
+
+    /** Gives a dashboard (horizon or pulse) a username and password when it has none yet. */
+    public function ensureDashboardCredentials(Application $app, string $name): void
+    {
+        if (AppDashboards::username($app, $name) !== null && AppDashboards::password($app, $name) !== null) {
+            return;
+        }
+
+        $app->forceFill([
+            "{$name}_user" => AppDashboards::username($app, $name) ?? $name,
+            "{$name}_password" => Str::password(24, symbols: false),
+        ])->save();
+    }
+
+    /**
+     * Replaces a dashboard's password. On a live app it also installs the dashboard's gate in the
+     * current release and reinstalls the nginx site, so the new login works without a redeploy.
+     *
+     * @throws ValidationException
+     */
+    public function regenerateDashboardPassword(Application $app, string $name, ?User $by = null): string
+    {
+        $label = AppDashboards::label($name);
+
+        if (! $this->isLaravel($app) || ! AppDashboards::enabled($app, $name)) {
+            throw ValidationException::withMessages(['runtime' => "Enable Laravel {$label} first."]);
+        }
+
+        $app->forceFill([
+            "{$name}_user" => AppDashboards::username($app, $name) ?? $name,
+            "{$name}_password" => Str::password(24, symbols: false),
+        ])->save();
+
+        $this->audit->record("app.{$name}_password_regenerated", $app);
+
+        if (! $this->isLive($app) || $app->server->status !== ServerStatus::Ready) {
+            return "New {$label} password saved. It takes effect on the next deployment.";
+        }
+
+        $this->applyDashboardOnLive($app, $name, $by);
+
+        return "New {$label} password is live.";
+    }
+
+    /** Shell for the Laravel install step: every enabled dashboard's gate provider. */
+    public function dashboardInstallScript(Application $app): ?string
+    {
+        $scripts = array_map(AppDashboards::installScript(...), AppDashboards::enabledNames($app));
+
+        return $scripts === [] ? null : implode("\n", $scripts);
+    }
 
     public function isLaravel(Application $app): bool
     {
@@ -148,6 +202,7 @@ final class LaravelAppSetup
 
         if ($enabled && $service === 'horizon') {
             $this->ensureEnvDefaults($app, ['QUEUE_CONNECTION' => 'redis']);
+            $this->ensureDashboardCredentials($app, 'horizon');
         }
 
         if ($enabled && $service === 'reverb') {
@@ -167,7 +222,8 @@ final class LaravelAppSetup
 
         if ($enabled) {
             if ($service === 'horizon') {
-                $this->runComposerInstallOnLive($app, 'laravel/horizon', 'php artisan horizon:install --no-interaction || true', $by);
+                $this->runComposerInstallOnLive($app, 'laravel/horizon', AppDashboards::installScript('horizon'), $by);
+                $this->refreshSite($app);
             } elseif ($service === 'reverb') {
                 $this->runComposerInstallOnLive($app, 'laravel/reverb', 'php artisan reverb:install --no-interaction || true', $by);
             }
@@ -179,6 +235,10 @@ final class LaravelAppSetup
         }
 
         $this->removeWorker($app, $service, $by);
+        if ($service === 'horizon') {
+            // Drops the /horizon location and its htpasswd file.
+            $this->refreshSite($app);
+        }
         $this->audit->record('app.laravel_service_disabled', $app, ['service' => $service]);
 
         return ucfirst($service).' stopped and removed from Supervisor.';
@@ -206,6 +266,10 @@ final class LaravelAppSetup
             $app->forceFill(['laravel_plugins' => array_values($plugins)])->save();
         }
 
+        if ($package === 'laravel/pulse') {
+            $this->ensureDashboardCredentials($app, 'pulse');
+        }
+
         if (! $this->isLive($app) || $app->server->status !== ServerStatus::Ready) {
             $this->audit->record('app.laravel_plugin_queued', $app, ['package' => $package]);
 
@@ -213,7 +277,13 @@ final class LaravelAppSetup
         }
 
         $postInstall = self::PLUGINS[$package]['install'] ?? '';
+        if ($package === 'laravel/pulse') {
+            $postInstall = trim($postInstall."\n".AppDashboards::installScript('pulse'));
+        }
         $this->runComposerInstallOnLive($app, $package, $postInstall, $by);
+        if ($package === 'laravel/pulse') {
+            $this->refreshSite($app);
+        }
         $this->audit->record('app.laravel_plugin_installed', $app, ['package' => $package]);
 
         return "{$package} installed on {$app->server->name}.";
@@ -308,6 +378,45 @@ final class LaravelAppSetup
         }
 
         return $changed;
+    }
+
+    /**
+     * Puts the dashboard's gate into the live release and reinstalls the nginx site, so the
+     * dashboard is guarded only by its username and password, without a redeploy.
+     *
+     * @throws ValidationException
+     */
+    private function applyDashboardOnLive(Application $app, string $name, ?User $by): void
+    {
+        $label = AppDashboards::label($name);
+        $script = implode("\n", [
+            'set -euo pipefail',
+            'cd '.Shell::quote($app->path().'/current'),
+            AppDashboards::installScript($name),
+            'php artisan optimize:clear >/dev/null 2>&1 || true',
+            'php artisan optimize >/dev/null 2>&1 || true',
+        ]);
+
+        try {
+            $task = $this->tasks->run($app->server, "Protect {$label} on {$app->name}", $script, $by, 120);
+        } catch (SshException $e) {
+            throw ValidationException::withMessages(['runtime' => $e->getMessage()]);
+        }
+
+        if ($task->status !== ServerTaskStatus::Finished) {
+            throw ValidationException::withMessages(['runtime' => "Could not install the {$label} gate on {$app->server->name}. Check the Server Logs."]);
+        }
+
+        $this->refreshSite($app);
+    }
+
+    private function refreshSite(Application $app): void
+    {
+        try {
+            $this->sites->refresh($app);
+        } catch (SshException|\RuntimeException $e) {
+            throw ValidationException::withMessages(['runtime' => 'Saved, but nginx was not updated: '.$e->getMessage()]);
+        }
     }
 
     private function commandFor(string $service, int $reverbPort): string

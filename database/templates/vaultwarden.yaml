@@ -1,0 +1,33 @@
+name: Vaultwarden
+slug: vaultwarden
+icon: box
+category: dev_tools
+description: Lightweight, open-source Bitwarden-compatible password manager for teams and individuals.
+version: '1.32.7'
+web_port: 80
+min_ram_mb: 256
+ready_path: /alive
+ready_timeout: 180
+environment_variables:
+    - {
+          key: ADMIN_TOKEN,
+          label: Admin panel token,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      vaultwarden:
+        image: vaultwarden/server:1.32.7-alpine
+        restart: unless-stopped
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        environment:
+          DOMAIN: "{{UPENTRA_URL}}"
+          ADMIN_TOKEN: "{{ADMIN_TOKEN}}"
+          SIGNUPS_ALLOWED: "true"
+        volumes:
+          - vw_data:/data
+    volumes:
+      vw_data:

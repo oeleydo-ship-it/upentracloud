@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $frequency daily|weekly|hourly
  * @property int $retention_days
  * @property bool $is_active
+ * @property bool $encrypt
  * @property Carbon|null $last_run_at
  * @property-read BackupDestination $destination
  * @property-read Server $server
@@ -40,12 +41,14 @@ class BackupSchedule extends Model
         'retention_days',
         'is_active',
         'last_run_at',
+        'encrypt',
     ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'encrypt' => 'boolean',
             'last_run_at' => 'datetime',
         ];
     }
@@ -55,7 +58,7 @@ class BackupSchedule extends Model
      */
     public function destination(): BelongsTo
     {
-        return $this->belongsTo(BackupDestination::class, 'backup_destination_id');
+        return $this->belongsTo(BackupDestination::class, 'backup_destination_id')->withoutGlobalScopes();
     }
 
     /**

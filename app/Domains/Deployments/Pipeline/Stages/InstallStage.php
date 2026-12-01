@@ -28,7 +28,10 @@ final class InstallStage implements PipelineStage
         $data = ['appPath' => $context->app->path(), 'release' => $context->releasePath, 'packageManager' => $context->packageManager];
 
         if ($context->type === AppType::Laravel) {
-            $data['laravelPackages'] = app(LaravelAppSetup::class)->packagesForDeploy($context->app);
+            $setup = app(LaravelAppSetup::class);
+            $data['laravelPackages'] = $setup->packagesForDeploy($context->app);
+            // Horizon's and Pulse's gates deny everyone in production; see AppDashboards.
+            $data['dashboardInstall'] = $setup->dashboardInstallScript($context->app);
             $context->run('deploy.install-laravel', $data, failure: 'composer install failed. See the Installing output.');
 
             return;

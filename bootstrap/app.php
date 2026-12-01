@@ -7,6 +7,8 @@ use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveCurrentTeam;
+use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\ThrottleAuthForms;
 use App\Http\Middleware\WebApplicationFirewall;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -14,6 +16,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Http\Middleware\CheckAbilities;
 use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
@@ -47,6 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->validateCsrfTokens(except: ['byo/*', 'webhooks/*']);
 
         $middleware->api(append: [
+            SecurityHeaders::class,
             WebApplicationFirewall::class,
             EnsureAccountActive::class,
             ResolveCurrentTeam::class,
@@ -54,7 +58,11 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(append: [
+            SecurityHeaders::class,
             WebApplicationFirewall::class,
+            ThrottleAuthForms::class,
+            // Ends other signed-in sessions (and remember-me cookies) once the password changes.
+            AuthenticateSession::class,
             EnsureAccountActive::class,
             ResolveCurrentTeam::class,
             EnforceTeamIpAllowlist::class,

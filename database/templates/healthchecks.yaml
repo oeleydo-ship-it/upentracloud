@@ -49,6 +49,7 @@ compose: |
         DB_PASSWORD: "{{DB_PASSWORD}}"
         SECRET_KEY: "{{SECRET_KEY}}"
         SITE_ROOT: "{{UPENTRA_URL}}"
+        ALLOWED_HOSTS: "{{UPENTRA_DOMAIN}},127.0.0.1,localhost"
         REGISTRATION_OPEN: "False"
         HC_ADMIN_EMAIL: "{{ADMIN_EMAIL}}"
         HC_ADMIN_PASSWORD: "{{ADMIN_PASSWORD}}"

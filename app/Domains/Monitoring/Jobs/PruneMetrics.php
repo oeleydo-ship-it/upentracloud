@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Monitoring\Jobs;
 
+use App\Domains\Monitoring\Enums\AlertStatus;
+use App\Domains\Monitoring\Models\Alert;
 use App\Domains\Monitoring\Models\ServerMetricRollup;
 use App\Domains\Servers\Models\ServerMetric;
 
@@ -11,6 +13,8 @@ use App\Domains\Servers\Models\ServerMetric;
 final class PruneMetrics
 {
     public const KEEP_HOURS = 48;
+
+    public const KEEP_ALERT_DAYS = 90;
 
     public function handle(): void
     {
@@ -25,5 +29,11 @@ final class PruneMetrics
                 $deleted = ServerMetricRollup::query()->where('resolution', $resolution)->where('bucket_at', '<', $before)->limit(10_000)->delete();
             } while ($deleted > 0);
         }
+
+        // Alert history: resolved alerts are kept for KEEP_ALERT_DAYS.
+        do {
+            $deleted = Alert::withoutTeamScope()->where('status', AlertStatus::Resolved)
+                ->where('resolved_at', '<', now()->subDays(self::KEEP_ALERT_DAYS))->limit(10_000)->delete();
+        } while ($deleted > 0);
     }
 }

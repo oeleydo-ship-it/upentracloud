@@ -4,6 +4,7 @@ import {
     CheckCircle2,
     Copy,
     Database,
+    Info,
     KeyRound,
     Link2,
     Plug,
@@ -12,7 +13,7 @@ import {
     Trash2,
     XCircle,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import {
@@ -75,19 +76,51 @@ export default function DatabasesIndex({
         servers[0]?.ulid ?? '',
     );
     const activeServer = servers.find((s) => s.ulid === selectedServer);
+    const [dbNameInput, setDbNameInput] = useState('');
+    const [filterServer, setFilterServer] = useState<string>('all');
+    const [filterEngine, setFilterEngine] = useState<string>('all');
 
     const [connectTargetUlid, setConnectTargetUlid] = useState<string | null>(
         null,
     );
     const [testingUlid, setTestingUlid] = useState<string | null>(null);
-    const [checks, setChecks] = useState<Record<string, ConnectionCheckResult>>(
-        {},
-    );
+    const [checks, setChecks] = useState<
+        Record<string, ConnectionCheckResult & { latencyMs?: number }>
+    >({});
     const [deleteTarget, setDeleteTarget] = useState<TeamDatabaseRow | null>(
         null,
     );
     const [deleteConfirm, setDeleteConfirm] = useState('');
     const [deleting, setDeleting] = useState(false);
+
+    const trimmedName = dbNameInput.trim();
+    const nameInvalid =
+        trimmedName !== '' && !/^[a-z0-9_]{1,64}$/.test(trimmedName);
+    const duplicateName =
+        trimmedName !== '' &&
+        databases.some(
+            (d) =>
+                d.serverUlid === selectedServer &&
+                d.name.toLowerCase() === trimmedName.toLowerCase(),
+        );
+
+    const uniqueEngines = useMemo(
+        () => Array.from(new Set(databases.map((d) => d.engine))),
+        [databases],
+    );
+    const filteredDatabases = useMemo(
+        () =>
+            databases.filter((d) => {
+                if (filterServer !== 'all' && d.serverUlid !== filterServer) {
+                    return false;
+                }
+                if (filterEngine !== 'all' && d.engine !== filterEngine) {
+                    return false;
+                }
+                return true;
+            }),
+        [databases, filterServer, filterEngine],
+    );
 
     const submitDelete = (e: FormEvent) => {
         e.preventDefault();
@@ -117,8 +150,10 @@ export default function DatabasesIndex({
 
     const runRowTest = async (db: TeamDatabaseRow) => {
         setTestingUlid(db.ulid);
+        const start = performance.now();
         const res = await verifyDatabaseOnServer(db.serverUlid, db.ulid);
-        setChecks((prev) => ({ ...prev, [db.ulid]: res }));
+        const latencyMs = Math.max(1, Math.round(performance.now() - start));
+        setChecks((prev) => ({ ...prev, [db.ulid]: { ...res, latencyMs } }));
         setTestingUlid(null);
     };
 
@@ -138,6 +173,18 @@ export default function DatabasesIndex({
                             directly to your applications.
                         </p>
                     </div>
+                </div>
+
+                <div className="flex items-start gap-2.5 rounded-xl border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
+                    <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+                    <span>
+                        Databases bind to{' '}
+                        <code className="font-mono text-foreground">
+                            127.0.0.1
+                        </code>{' '}
+                        internally for security and are accessed by linked apps
+                        or remotely via an SSH tunnel.
+                    </span>
                 </div>
 
                 {dbPassword ? (
@@ -228,14 +275,38 @@ export default function DatabasesIndex({
                                     <Input
                                         id="name"
                                         name="name"
+                                        value={dbNameInput}
+                                        onChange={(e) =>
+                                            setDbNameInput(e.target.value)
+                                        }
                                         placeholder="app_production"
                                         className="font-mono text-sm"
                                         required
                                     />
-                                    <InputError message={errors.name} />
+                                    <InputError
+                                        message={
+                                            errors.name ??
+                                            (nameInvalid
+                                                ? 'Use lowercase letters, numbers, and underscores only.'
+                                                : duplicateName
+                                                  ? 'A database with this name already exists on the selected server.'
+                                                  : undefined)
+                                        }
+                                    />
                                 </div>
-                                <Button type="submit" disabled={processing}>
-                                    Create Database
+                                <Button
+                                    type="submit"
+                                    disabled={
+                                        processing ||
+                                        !trimmedName ||
+                                        nameInvalid ||
+                                        duplicateName
+                                    }
+                                    className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                                >
+                                    {processing
+                                        ? 'Creating…'
+                                        : 'Create Database'}
                                 </Button>
                                 <Button variant="outline" asChild>
                                     <Link
@@ -247,6 +318,45 @@ export default function DatabasesIndex({
                             </>
                         )}
                     </Form>
+                ) : null}
+
+                {databases.length > 0 &&
+                (servers.length > 1 || uniqueEngines.length > 1) ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                        {servers.length > 1 ? (
+                            <select
+                                aria-label="Filter databases by server"
+                                value={filterServer}
+                                onChange={(e) =>
+                                    setFilterServer(e.target.value)
+                                }
+                                className="h-8 rounded-md border border-input bg-card px-2.5 text-xs"
+                            >
+                                <option value="all">All servers</option>
+                                {servers.map((s) => (
+                                    <option key={s.ulid} value={s.ulid}>
+                                        {s.name}
+                                    </option>
+                                ))}
+                            </select>
+                        ) : null}
+                        {uniqueEngines.length > 1 ? (
+                            <select
+                                aria-label="Filter databases by engine"
+                                value={filterEngine}
+                                onChange={(e) =>
+                                    setFilterEngine(e.target.value)
+                                }
+                                className="h-8 rounded-md border border-input bg-card px-2.5 text-xs"
+                            >
+                                <option value="all">All engines</option>
+                                <option value="mysql">MySQL 8</option>
+                                <option value="postgresql">
+                                    PostgreSQL 16
+                                </option>
+                            </select>
+                        ) : null}
+                    </div>
                 ) : null}
 
                 {databases.length === 0 ? (
@@ -308,7 +418,7 @@ export default function DatabasesIndex({
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
-                                {databases.map((db) => {
+                                {filteredDatabases.map((db) => {
                                     const check = checks[db.ulid];
                                     const isTesting = testingUlid === db.ulid;
 
@@ -468,6 +578,8 @@ export default function DatabasesIndex({
                                                         size="sm"
                                                         variant="outline"
                                                         disabled={isTesting}
+                                                        aria-label={`Test connection to ${db.name}`}
+                                                        className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                                                         onClick={() =>
                                                             void runRowTest(db)
                                                         }
@@ -482,6 +594,8 @@ export default function DatabasesIndex({
                                                     <Button
                                                         type="button"
                                                         size="sm"
+                                                        aria-label={`Connect to ${db.name}`}
+                                                        className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                                                         onClick={() =>
                                                             setConnectTargetUlid(
                                                                 db.ulid,
@@ -496,8 +610,8 @@ export default function DatabasesIndex({
                                                             type="button"
                                                             size="sm"
                                                             variant="ghost"
-                                                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                                            aria-label={`Delete ${db.name}`}
+                                                            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:hover:bg-rose-950/30"
+                                                            aria-label={`Delete database ${db.name}`}
                                                             onClick={() => {
                                                                 setDeleteConfirm(
                                                                     '',

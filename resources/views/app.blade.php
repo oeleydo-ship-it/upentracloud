@@ -23,6 +23,7 @@
         <style>
             html {
                 background-color: #eef1f3;
+                font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
             }
 
             html.dark {

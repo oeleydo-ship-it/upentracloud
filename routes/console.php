@@ -7,11 +7,14 @@ use App\Domains\Billing\Jobs\RecordBandwidth;
 use App\Domains\Billing\Jobs\ReportUsage;
 use App\Domains\Billing\Jobs\WarnNearPlanLimits;
 use App\Domains\Monitoring\Jobs\CheckHeartbeats;
+use App\Domains\Monitoring\Jobs\EvaluateAlertRules;
 use App\Domains\Monitoring\Jobs\FlushMetrics;
 use App\Domains\Monitoring\Jobs\PruneMetrics;
+use App\Domains\Notifications\Jobs\PruneInbox;
 use App\Domains\Monitoring\Jobs\RollupMetrics;
 use App\Domains\Platform\Health\Checks\SchedulerCheck;
 use App\Domains\Providers\Enums\ProviderType;
+use App\Domains\Providers\Jobs\RefreshProviderTokens;
 use App\Domains\Providers\Jobs\SyncProviderCatalog;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -40,6 +43,12 @@ Schedule::call(fn () => (new CheckHeartbeats)->handle())
     ->withoutOverlapping()
     ->onOneServer();
 
+Schedule::call(fn () => app()->call([new EvaluateAlertRules, 'handle']))
+    ->everyMinute()
+    ->name('Evaluate alert rules')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 Schedule::call(fn () => (new RollupMetrics)->handle())
     ->everyFiveMinutes()
     ->name('Roll up metrics')
@@ -49,6 +58,11 @@ Schedule::call(fn () => (new RollupMetrics)->handle())
 Schedule::call(fn () => (new PruneMetrics)->handle())
     ->dailyAt('04:00')
     ->name('Prune old metrics')
+    ->onOneServer();
+
+Schedule::call(fn () => (new PruneInbox)->handle())
+    ->dailyAt('04:20')
+    ->name('Prune old in-app notices')
     ->onOneServer();
 
 Schedule::call(fn () => (new AccrueManagedUsage)->handle())
@@ -80,12 +94,17 @@ Schedule::call(fn () => (new RecordBandwidth)->handle())
     ->name('Record bandwidth')
     ->onOneServer();
 
+Schedule::call(fn () => app()->call([new RefreshProviderTokens, 'handle']))
+    ->dailyAt('02:30')
+    ->name('Refresh provider OAuth tokens')
+    ->onOneServer();
+
 Schedule::command('certificates:check')
     ->dailyAt('05:00')
     ->name('Record certificate expiry dates')
     ->onOneServer();
 
-Schedule::call(fn () => (new RunScheduledBackups)->handle())
+Schedule::call(fn () => app()->call([new RunScheduledBackups, 'handle']))
     ->hourly()
     ->name('Run scheduled backups')
     ->withoutOverlapping()

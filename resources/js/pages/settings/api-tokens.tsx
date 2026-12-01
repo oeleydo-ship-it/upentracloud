@@ -5,6 +5,8 @@ import InputError from "@/components/input-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PlanLimitAlert } from "@/components/upentra/plan-limit-alert";
+import type { QuotaStatus } from "@/components/upentra/plan-limit-alert";
 import { useClipboard } from "@/hooks/use-clipboard";
 
 type Token = {
@@ -13,8 +15,28 @@ type Token = {
     team: string | null;
     abilities: string[];
     lastUsedAt: string | null;
+    expiresAt: string | null;
     createdAt: string | null;
 };
+
+const SELECT =
+    "h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+
+function expiryLabel(days: number): string {
+    return days === 365 ? "1 year" : `${days} days`;
+}
+
+function formatExpiry(value: string | null): string {
+    if (!value) {
+        return "Never";
+    }
+
+    const date = new Date(value);
+
+    return date.getTime() < Date.now()
+        ? `Expired ${date.toLocaleDateString()}`
+        : date.toLocaleDateString();
+}
 
 const abilityHelp: Record<string, string> = {
     read: "See servers, apps and deployments",
@@ -29,11 +51,22 @@ function formatDate(value: string | null): string {
 export default function ApiTokens({
     tokens,
     availableAbilities,
-    currentTeam,
+    expiryOptions,
+    defaultExpiryDays,
+    tokenTeam,
+    apiAccess,
+    apiUpgradeMessage,
+    quota,
 }: {
     tokens: Token[];
     availableAbilities: string[];
-    currentTeam: string | null;
+    expiryOptions: number[];
+    defaultExpiryDays: number;
+    tokenTeam: string | null;
+    /** The current team's plan allows new tokens. Existing tokens keep working. */
+    apiAccess: boolean;
+    apiUpgradeMessage: string;
+    quota: QuotaStatus | null;
 }) {
     const plainToken = (usePage().flash as { plainToken?: string } | undefined)
         ?.plainToken;
@@ -80,6 +113,12 @@ export default function ApiTokens({
                     </div>
                 ) : null}
 
+                {!apiAccess ? (
+                    <PlanLimitAlert message={apiUpgradeMessage} />
+                ) : (
+                    <PlanLimitAlert quota={quota} />
+                )}
+
                 <Form
                     action="/settings/api-tokens"
                     method="post"
@@ -100,11 +139,28 @@ export default function ApiTokens({
                                 />
                                 <InputError message={errors.name} />
                             </div>
-                            {currentTeam ? (
+                            <div className="grid gap-2">
+                                <Label htmlFor="token-expiry">Expires</Label>
+                                <select
+                                    id="token-expiry"
+                                    name="expires_in_days"
+                                    defaultValue={String(defaultExpiryDays)}
+                                    className={`${SELECT} max-w-xs`}
+                                >
+                                    {expiryOptions.map((days) => (
+                                        <option key={days} value={days}>
+                                            {expiryLabel(days)}
+                                        </option>
+                                    ))}
+                                    <option value="">Never</option>
+                                </select>
+                                <InputError message={errors.expires_in_days} />
+                            </div>
+                            {tokenTeam ? (
                                 <p className="text-sm text-muted-foreground">
                                     This token will only work on{" "}
                                     <span className="font-medium text-foreground">
-                                        {currentTeam}
+                                        {tokenTeam}
                                     </span>
                                     . Switch team first to make a token for
                                     another one.
@@ -136,7 +192,16 @@ export default function ApiTokens({
                                 ))}
                                 <InputError message={errors.abilities} />
                             </fieldset>
-                            <Button disabled={processing}>Create token</Button>
+                            <PlanLimitAlert message={errors.plan} />
+                            <Button
+                                disabled={
+                                    processing ||
+                                    !apiAccess ||
+                                    quota?.reached === true
+                                }
+                            >
+                                Create token
+                            </Button>
                         </>
                     )}
                 </Form>
@@ -164,6 +229,9 @@ export default function ApiTokens({
                                     <th className="py-2 font-medium">
                                         Last used
                                     </th>
+                                    <th className="py-2 font-medium">
+                                        Expires
+                                    </th>
                                     <th className="py-2">
                                         <span className="sr-only">Actions</span>
                                     </th>
@@ -189,6 +257,9 @@ export default function ApiTokens({
                                         </td>
                                         <td className="py-2.5 text-muted-foreground">
                                             {formatDate(token.lastUsedAt)}
+                                        </td>
+                                        <td className="py-2.5 text-muted-foreground">
+                                            {formatExpiry(token.expiresAt)}
                                         </td>
                                         <td className="py-2.5 text-right">
                                             <Button

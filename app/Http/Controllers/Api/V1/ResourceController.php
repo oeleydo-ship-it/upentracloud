@@ -10,6 +10,7 @@ use App\Domains\Domains\Models\Domain;
 use App\Domains\Marketplace\Models\Template;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Presenters\OperatePresenter;
+use App\Http\Controllers\Api\V1\Concerns\PaginatesResponses;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,34 +18,31 @@ use Illuminate\Support\Facades\Gate;
 
 class ResourceController extends Controller
 {
+    use PaginatesResponses;
+
     public function databases(Request $request): JsonResponse
     {
         Gate::authorize('viewAny', Server::class);
 
-        $databases = DatabaseInstance::query()
-            ->with(['users', 'server'])
-            ->orderBy('name')
-            ->get()
-            ->map(fn (DatabaseInstance $db) => [
+        return $this->paginated(
+            $request,
+            DatabaseInstance::query()->with(['users', 'server'])->orderBy('name')->orderBy('id'),
+            fn (DatabaseInstance $db) => [
                 ...OperatePresenter::database($db),
                 'serverUlid' => $db->server->ulid,
                 'serverName' => $db->server->name,
-            ])
-            ->values()
-            ->all();
-
-        return response()->json(['data' => $databases]);
+            ],
+        );
     }
 
     public function domains(Request $request): JsonResponse
     {
         Gate::authorize('viewAny', Application::class);
 
-        $domains = Domain::query()
-            ->with('application')
-            ->orderBy('hostname')
-            ->get()
-            ->map(fn (Domain $domain) => [
+        return $this->paginated(
+            $request,
+            Domain::query()->with('application')->orderBy('hostname')->orderBy('id'),
+            fn (Domain $domain) => [
                 'ulid' => $domain->ulid,
                 'hostname' => $domain->hostname,
                 'kind' => $domain->kind,
@@ -53,31 +51,24 @@ class ResourceController extends Controller
                 'certificateExpiresAt' => $domain->certificate_expires_at?->toIso8601String(),
                 'applicationUlid' => $domain->application->ulid,
                 'applicationName' => $domain->application->name,
-            ])
-            ->values()
-            ->all();
-
-        return response()->json(['data' => $domains]);
+            ],
+        );
     }
 
+    /** The template catalog is global and read-only, so any valid read token may list it. */
     public function templates(Request $request): JsonResponse
     {
-
-        $templates = Template::query()
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Template $template) => [
+        return $this->paginated(
+            $request,
+            Template::query()->where('is_active', true)->orderBy('name')->orderBy('id'),
+            fn (Template $template) => [
                 'slug' => $template->slug,
                 'name' => $template->name,
                 'category' => $template->category,
                 'description' => $template->description,
                 'version' => $template->version,
                 'minRamMb' => $template->min_ram_mb,
-            ])
-            ->values()
-            ->all();
-
-        return response()->json(['data' => $templates]);
+            ],
+        );
     }
 }

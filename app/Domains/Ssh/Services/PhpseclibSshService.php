@@ -6,6 +6,7 @@ namespace App\Domains\Ssh\Services;
 
 use App\Domains\Servers\Models\Server;
 use App\Domains\Shared\Support\Shell;
+use App\Domains\Ssh\Contracts\InteractiveShell;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Exceptions\HostKeyMismatch;
@@ -134,6 +135,23 @@ final class PhpseclibSshService implements SshService
         }
 
         return $contents;
+    }
+
+    public function openShell(Server $server, int $cols, int $rows): InteractiveShell
+    {
+        $connection = $this->connect($server);
+
+        try {
+            $connection->setTerminal('xterm-256color');
+            $connection->setWindowSize(max(20, min(500, $cols)), max(5, min(200, $rows)));
+            $connection->setKeepAlive(30);
+            $connection->openShell();
+        } catch (Throwable $e) {
+            $connection->disconnect();
+            throw new SshException("Couldn't open a shell on {$server->name}: {$e->getMessage()}", previous: $e);
+        }
+
+        return new PhpseclibShell($connection);
     }
 
     public function checkConnection(Server $server): bool

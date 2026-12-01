@@ -14,8 +14,16 @@ enum PlatformSettingKey: string
     case BillingGraceDays = 'billing.grace_days';
     case BillingDeleteAfterDays = 'billing.delete_after_days';
     case BillingThresholdCents = 'billing.threshold_cents';
+    case BillingRequirePaymentForManaged = 'billing.require_payment_for_managed';
+    case StripeKey = 'billing.stripe.key';
+    case StripeSecret = 'billing.stripe.secret';
+    case StripeWebhookSecret = 'billing.stripe.webhook_secret';
+    case StripeMeteredPriceId = 'billing.stripe.metered_price_id';
+    case StripeMeterEvent = 'billing.stripe.meter_event';
     case WafEnabled = 'security.waf.enabled';
     case EmailVerificationEnabled = 'auth.email_verification.enabled';
+    case DigitalOceanOAuthClientId = 'providers.digitalocean.oauth_client_id';
+    case DigitalOceanOAuthClientSecret = 'providers.digitalocean.oauth_client_secret';
 
     public function default(): mixed
     {
@@ -23,10 +31,18 @@ enum PlatformSettingKey: string
             self::ManagedServersEnabled,
             self::OwnProviderServersEnabled,
             self::ByoServersEnabled,
+            self::BillingRequirePaymentForManaged,
             self::WafEnabled => true,
             self::EmailVerificationEnabled => ! app()->isLocal(),
             self::DefaultManagedProvider,
-            self::DefaultManagedRegion => null,
+            self::DefaultManagedRegion,
+            self::StripeKey,
+            self::StripeSecret,
+            self::StripeWebhookSecret,
+            self::StripeMeteredPriceId,
+            self::StripeMeterEvent,
+            self::DigitalOceanOAuthClientId,
+            self::DigitalOceanOAuthClientSecret => null,
             self::BillingGraceDays => (int) config('billing.grace_days'),
             self::BillingDeleteAfterDays => (int) config('billing.delete_after_days'),
             self::BillingThresholdCents => (int) config('billing.threshold_cents'),

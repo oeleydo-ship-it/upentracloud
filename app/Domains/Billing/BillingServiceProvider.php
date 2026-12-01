@@ -11,12 +11,17 @@ use App\Domains\Billing\Gateways\FakeBillingGateway;
 use App\Domains\Billing\Gateways\StripeGateway;
 use App\Domains\Billing\Listeners\StripeEventListener;
 use App\Domains\Billing\Services\Dunning;
+use App\Domains\Platform\Enums\PlatformSettingKey;
+use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Shared\DomainServiceProvider;
 use App\Domains\Teams\Models\Team;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Cashier\Cashier;
 use Laravel\Cashier\Events\WebhookHandled;
 use Laravel\Cashier\Events\WebhookReceived;
+use Throwable;
 
 final class BillingServiceProvider extends DomainServiceProvider
 {
@@ -41,6 +46,8 @@ final class BillingServiceProvider extends DomainServiceProvider
     {
         parent::boot();
 
+        $this->applyRuntimeStripeConfig();
+
         Cashier::useCustomerModel(Team::class);
 
         Event::listen(WebhookReceived::class, [StripeEventListener::class, 'received']);
@@ -54,5 +61,57 @@ final class BillingServiceProvider extends DomainServiceProvider
             $team = Team::query()->find($event->teamId);
             $team === null ?: app(Dunning::class)->invoicePaid($team);
         });
+    }
+
+    private function applyRuntimeStripeConfig(): void
+    {
+        try {
+            if (! Schema::hasTable('platform_settings')) {
+                return;
+            }
+
+            $settings = app(PlatformSettings::class);
+            $key = $settings->get(PlatformSettingKey::StripeKey);
+            $secret = self::decryptSetting($settings->get(PlatformSettingKey::StripeSecret));
+            $webhookSecret = self::decryptSetting($settings->get(PlatformSettingKey::StripeWebhookSecret));
+            $meteredPriceId = $settings->get(PlatformSettingKey::StripeMeteredPriceId);
+            $meterEvent = $settings->get(PlatformSettingKey::StripeMeterEvent);
+
+            $overrides = [];
+            if (is_string($key) && trim($key) !== '') {
+                $overrides['cashier.key'] = trim($key);
+            }
+            if (is_string($secret) && trim($secret) !== '') {
+                $overrides['cashier.secret'] = trim($secret);
+            }
+            if (is_string($webhookSecret) && trim($webhookSecret) !== '') {
+                $overrides['cashier.webhook.secret'] = trim($webhookSecret);
+            }
+            if (is_string($meteredPriceId) && trim($meteredPriceId) !== '') {
+                $overrides['billing.metered_price_id'] = trim($meteredPriceId);
+            }
+            if (is_string($meterEvent) && trim($meterEvent) !== '') {
+                $overrides['billing.meter_event'] = trim($meterEvent);
+            }
+
+            if ($overrides !== []) {
+                config($overrides);
+            }
+        } catch (Throwable) {
+            // Ignore during early boot/migrations.
+        }
+    }
+
+    public static function decryptSetting(mixed $raw): ?string
+    {
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($raw);
+        } catch (Throwable) {
+            return $raw;
+        }
     }
 }

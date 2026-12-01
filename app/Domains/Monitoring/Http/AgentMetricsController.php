@@ -42,7 +42,25 @@ final class AgentMetricsController
             'net_rx_bytes' => ['required', 'integer', 'min:0'],
             'net_tx_bytes' => ['required', 'integer', 'min:0'],
             'services' => ['sometimes', 'array', 'max:20'],
+            // Optional since agent v2; older agents keep working without them.
+            'load5' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100000'],
+            'load15' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100000'],
+            'swap_used_mb' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:16777216'],
+            'swap_total_mb' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:16777216'],
+            'disk_read_bytes' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'disk_write_bytes' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'processes' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:4194304'],
+            'uptime_seconds' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:3153600000'],
+            'cpu_cores' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:4096'],
+            'os_name' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'kernel' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'partitions' => ['sometimes', 'array', 'max:20'],
+            'partitions.*.mount' => ['required', 'string', 'max:255'],
+            'partitions.*.total_gb' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            'partitions.*.used_gb' => ['required', 'numeric', 'min:0', 'max:99999999'],
         ]);
+
+        $optionalInt = fn (string $key): ?int => isset($data[$key]) ? (int) $data[$key] : null;
 
         $buffer->push([
             'server_id' => $server->id,
@@ -55,7 +73,18 @@ final class AgentMetricsController
             'disk_total_gb' => (float) $data['disk_total_gb'],
             'net_rx_bytes' => (int) $data['net_rx_bytes'],
             'net_tx_bytes' => (int) $data['net_tx_bytes'],
+            // Every row carries every key so the bulk insert in FlushMetrics stays uniform.
+            'load5' => isset($data['load5']) ? (float) $data['load5'] : null,
+            'load15' => isset($data['load15']) ? (float) $data['load15'] : null,
+            'swap_used_mb' => $optionalInt('swap_used_mb'),
+            'swap_total_mb' => $optionalInt('swap_total_mb'),
+            'disk_read_bytes' => $optionalInt('disk_read_bytes'),
+            'disk_write_bytes' => $optionalInt('disk_write_bytes'),
+            'processes' => $optionalInt('processes'),
+            'uptime_seconds' => $optionalInt('uptime_seconds'),
         ]);
+
+        self::systemInfo($server, $data);
 
         CheckHeartbeats::recordIngest();
 
@@ -76,6 +105,40 @@ final class AgentMetricsController
         self::backOnline($server);
 
         return response()->json(['ok' => true], 202);
+    }
+
+    /**
+     * OS, kernel, cores and partitions change rarely, so they are written only when they differ.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private static function systemInfo(Server $server, array $data): void
+    {
+        $info = [];
+
+        foreach (['os_name', 'kernel'] as $key) {
+            if (isset($data[$key]) && is_string($data[$key])) {
+                $info[$key] = trim($data[$key]);
+            }
+        }
+
+        if (isset($data['cpu_cores'])) {
+            $info['cpu_cores'] = (int) $data['cpu_cores'];
+        }
+
+        if (isset($data['partitions']) && is_array($data['partitions'])) {
+            $info['disk_partitions'] = array_values(array_map(fn (array $p) => [
+                'mount' => (string) $p['mount'],
+                'totalGb' => round((float) $p['total_gb'], 2),
+                'usedGb' => round((float) $p['used_gb'], 2),
+            ], $data['partitions']));
+        }
+
+        $changed = array_filter($info, fn ($value, string $key) => $server->getAttribute($key) != $value, ARRAY_FILTER_USE_BOTH);
+
+        if ($changed !== []) {
+            $server->forceFill($changed)->saveQuietly();
+        }
     }
 
     /** The server owning this bearer token, or null. Team scope is bypassed: agents have no user. */

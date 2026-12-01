@@ -1,0 +1,61 @@
+name: Vikunja
+slug: vikunja
+icon: kanban
+category: erp
+description: Open-source to-do app, Kanban board, and team task management platform.
+version: '0.24.6'
+web_port: 3456
+min_ram_mb: 512
+ready_path: /api/v1/info
+ready_timeout: 240
+environment_variables:
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: JWT_SECRET,
+          label: JWT secret,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+compose: |
+    services:
+      vikunja:
+        image: vikunja/vikunja:0.24.6
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:3456"
+        environment:
+          VIKUNJA_SERVICE_PUBLICURL: "{{UPENTRA_URL}}"
+          VIKUNJA_SERVICE_JWTSECRET: "{{JWT_SECRET}}"
+          VIKUNJA_DATABASE_HOST: db
+          VIKUNJA_DATABASE_TYPE: postgres
+          VIKUNJA_DATABASE_USER: vikunja
+          VIKUNJA_DATABASE_PASSWORD: "{{DB_PASSWORD}}"
+          VIKUNJA_DATABASE_DATABASE: vikunja
+        volumes:
+          - files:/app/vikunja/files
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: vikunja
+          POSTGRES_USER: vikunja
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U vikunja"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      files:
+      db:

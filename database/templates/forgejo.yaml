@@ -1,0 +1,55 @@
+name: Forgejo
+slug: forgejo
+icon: file-code
+category: dev_tools
+description: Lightweight, community-driven open-source Git forge with issues, pull requests, and CI actions.
+version: '9.0.3'
+web_port: 3000
+min_ram_mb: 512
+ready_path: /api/v1/version
+ready_timeout: 240
+environment_variables:
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      forgejo:
+        image: codeberg.org/forgejo/forgejo:9.0.3
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:3000"
+        environment:
+          USER_UID: "1000"
+          USER_GID: "1000"
+          FORGEJO__database__DB_TYPE: postgres
+          FORGEJO__database__HOST: db:5432
+          FORGEJO__database__NAME: forgejo
+          FORGEJO__database__USER: forgejo
+          FORGEJO__database__PASSWD: "{{DB_PASSWORD}}"
+          FORGEJO__server__ROOT_URL: "{{UPENTRA_URL}}"
+        volumes:
+          - forgejo_data:/data
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: forgejo
+          POSTGRES_USER: forgejo
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U forgejo"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      forgejo_data:
+      db:

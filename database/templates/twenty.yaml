@@ -1,0 +1,97 @@
+name: Twenty CRM
+slug: twenty
+icon: layout-dashboard
+category: crm
+description: Modern open-source CRM built for customizable pipelines, contacts, and team workflows.
+version: '0.40.0'
+web_port: 3000
+min_ram_mb: 2048
+ready_path: /healthz
+ready_timeout: 360
+environment_variables:
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: APP_SECRET,
+          label: Application secret,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+# Follows Twenty's own packages/twenty-docker/docker-compose.yml at v0.40.0. The
+# entrypoint runs under `set -e` and finishes first-run setup with
+# `touch /app/docker-data/db_status`, so the server needs that volume, owned by the
+# image user (1000), or it exits before the web server starts and restarts forever.
+compose: |
+    services:
+      volume-permissions:
+        image: alpine:3.20.3
+        user: root
+        command: ["sh", "-c", "chown -R 1000:1000 /data/docker-data /data/local-storage"]
+        volumes:
+          - docker_data:/data/docker-data
+          - server_local_data:/data/local-storage
+      server:
+        image: twentycrm/twenty:v0.40.0
+        restart: unless-stopped
+        depends_on:
+          volume-permissions:
+            condition: service_completed_successfully
+          db:
+            condition: service_healthy
+          redis:
+            condition: service_started
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:3000"
+        environment:
+          PORT: 3000
+          SERVER_URL: "{{UPENTRA_URL}}"
+          PG_DATABASE_URL: "postgres://twenty:{{DB_PASSWORD}}@db:5432/default"
+          REDIS_URL: redis://redis:6379
+          STORAGE_TYPE: local
+          APP_SECRET: "{{APP_SECRET}}"
+        volumes:
+          - server_local_data:/app/packages/twenty-server/.local-storage
+          - docker_data:/app/docker-data
+      worker:
+        image: twentycrm/twenty:v0.40.0
+        restart: unless-stopped
+        command: ["yarn", "worker:prod"]
+        depends_on:
+          db:
+            condition: service_healthy
+          redis:
+            condition: service_started
+        environment:
+          SERVER_URL: "{{UPENTRA_URL}}"
+          PG_DATABASE_URL: "postgres://twenty:{{DB_PASSWORD}}@db:5432/default"
+          REDIS_URL: redis://redis:6379
+          STORAGE_TYPE: local
+          APP_SECRET: "{{APP_SECRET}}"
+          # The server runs the migrations.
+          DISABLE_DB_MIGRATIONS: "true"
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: default
+          POSTGRES_USER: twenty
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U twenty -d default"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db_data:/var/lib/postgresql/data
+      redis:
+        image: redis:7.4.2-alpine
+        restart: unless-stopped
+    volumes:
+      server_local_data:
+      docker_data:
+      db_data:

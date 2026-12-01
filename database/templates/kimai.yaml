@@ -50,7 +50,7 @@ compose: |
         environment:
           DATABASE_URL: "mysql://kimai:{{DB_PASSWORD}}@db:3306/kimai?charset=utf8mb4&serverVersion=11.4.4-MariaDB"
           APP_SECRET: "{{APP_SECRET}}"
-          TRUSTED_HOSTS: "localhost,127.0.0.1,{{UPENTRA_DOMAIN}}"
+          TRUSTED_HOSTS: "localhost|127.0.0.1|{{UPENTRA_DOMAIN}}"
           ADMINMAIL: "{{ADMIN_EMAIL}}"
           ADMINPASS: "{{ADMIN_PASSWORD}}"
         volumes:

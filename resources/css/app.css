@@ -9,7 +9,7 @@
 
 @theme {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
+        'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
 
@@ -81,11 +81,11 @@
     --color-caution: var(--caution);
     --color-halt: var(--halt);
 
-    --text-xs: 0.875rem; /* 14px: meta, logs */
-    --text-sm: 0.9375rem; /* 15px: body, tables */
-    --text-base: 1.0625rem; /* 17px */
-    --text-xl: 1.375rem; /* 22px: section titles */
-    --text-3xl: 1.875rem; /* 30px: page titles */
+    --text-xs: 0.8125rem; /* 13px: Fluent 2 caption / meta */
+    --text-sm: 0.875rem; /* 14px: Fluent 2 body / tables */
+    --text-base: 1rem; /* 16px: Fluent 2 subtitle */
+    --text-xl: 1.25rem; /* 20px: Fluent 2 section titles */
+    --text-3xl: 1.75rem; /* 28px: Fluent 2 page titles */
 
     --animate-track-pulse: track-pulse 1.4s ease-in-out infinite;
 
@@ -192,8 +192,57 @@
         @apply border-border outline-ring/50;
     }
 
+    html,
     body {
-        @apply bg-background text-sm text-foreground;
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        text-rendering: optimizeLegibility;
+    }
+
+    body {
+        @apply bg-background text-sm leading-relaxed font-normal text-foreground;
+    }
+
+    /* Fluent 2 SaaS typographic hierarchy */
+    h1,
+    [role='dialog'] h2 {
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+    }
+
+    h2,
+    h3,
+    thead th,
+    [data-sidebar='menu-button'],
+    button[data-slot='button'] {
+        font-weight: 600;
+    }
+
+    p,
+    label,
+    dd {
+        font-weight: 400;
+        line-height: 1.5;
+    }
+
+    /* Tabular numerals for data tables, quotas, counters, and billing */
+    table,
+    td,
+    th,
+    dd,
+    time,
+    [data-slot='card'] {
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* Tight line-height for compact navigation, badges, and toolbars */
+    [data-sidebar='sidebar'],
+    [data-sidebar='menu-button'],
+    [data-slot='badge'],
+    [role='tablist'] button {
+        line-height: 1.25;
     }
 
     code,

@@ -418,6 +418,7 @@ test('backups hub supports DigitalOcean/Hetzner OS snapshots, custom BYO SSH bac
         'api.digitalocean.com/v2/droplets/112233/actions' => Http::response([
             'action' => ['id' => 1, 'status' => 'in-progress', 'type' => 'snapshot'],
         ], 201),
+        'minio.example.test/*' => Http::response('', 200),
     ]);
     $ssh = FakeSshService::install();
 
@@ -471,7 +472,8 @@ test('backups hub supports DigitalOcean/Hetzner OS snapshots, custom BYO SSH bac
     expect(ServerSnapshot::query()->count())->toBe(2)
         ->and($ssh->commands)->not->toBeEmpty();
 
-    // 3. Custom S3-compatible destination
+    // 3. Custom S3-compatible destination (saving checks it can write: the PUT/DELETE probe hits the Http fake)
+    \App\Domains\Domains\Services\FakeDnsResolver::install()->set('minio.example.test', ['93.184.216.34']);
     $this->actingAs($user)
         ->post(route('backups.destinations.store'), [
             'name' => 'MinIO Lab',

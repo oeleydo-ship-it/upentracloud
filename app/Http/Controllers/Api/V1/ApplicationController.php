@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Presenters\ApplicationPresenter;
+use App\Http\Controllers\Api\V1\Concerns\PaginatesResponses;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,24 +14,17 @@ use Illuminate\Support\Facades\Gate;
 
 class ApplicationController extends Controller
 {
+    use PaginatesResponses;
+
     public function index(Request $request, ApplicationPresenter $presenter): JsonResponse
     {
         Gate::authorize('viewAny', Application::class);
 
-        $apps = Application::query()
-            ->with(['server', 'domains'])
-            ->latest('id')
-            ->paginate(25)
-            ->through(fn (Application $app) => $presenter->summary($app));
-
-        return response()->json([
-            'data' => $apps->items(),
-            'meta' => [
-                'currentPage' => $apps->currentPage(),
-                'lastPage' => $apps->lastPage(),
-                'total' => $apps->total(),
-            ],
-        ]);
+        return $this->paginated(
+            $request,
+            Application::query()->with(['server', 'domains'])->latest('id'),
+            fn (Application $app) => $presenter->summary($app),
+        );
     }
 
     public function show(Request $request, Application $application, ApplicationPresenter $presenter): JsonResponse

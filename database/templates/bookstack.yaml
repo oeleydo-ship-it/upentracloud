@@ -1,0 +1,56 @@
+name: BookStack
+slug: bookstack
+icon: newspaper
+category: cms
+description: Simple, self-hosted wiki and documentation platform organized into books, chapters, and pages.
+version: '24.12.1'
+web_port: 80
+min_ram_mb: 512
+ready_path: /login
+ready_timeout: 300
+environment_variables:
+    - {
+          key: DB_PASS,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      bookstack:
+        image: lscr.io/linuxserver/bookstack:24.12.1
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        environment:
+          PUID: "1000"
+          PGID: "1000"
+          APP_URL: "{{UPENTRA_URL}}"
+          DB_HOST: db
+          DB_PORT: "3306"
+          DB_USER: bookstack
+          DB_PASS: "{{DB_PASS}}"
+          DB_DATABASE: bookstack
+        volumes:
+          - config:/config
+      db:
+        image: mariadb:11.4.4
+        restart: unless-stopped
+        environment:
+          MARIADB_ROOT_PASSWORD: "{{DB_PASS}}"
+          MARIADB_DATABASE: bookstack
+          MARIADB_USER: bookstack
+          MARIADB_PASSWORD: "{{DB_PASS}}"
+        healthcheck:
+          test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/mysql
+    volumes:
+      config:
+      db:

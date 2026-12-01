@@ -34,6 +34,18 @@ class TeamInvitationController extends Controller
         return back();
     }
 
+    public function resend(Team $team, TeamInvitation $invitation): RedirectResponse
+    {
+        Gate::authorize('manageMembers', $team);
+        abort_unless($invitation->team_id === $team->id, 404);
+
+        $invitation->forceFill(['expires_at' => now()->addDays(7)])->save();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Invitation for {$invitation->email} extended for 7 days."]);
+
+        return back();
+    }
+
     public function destroy(Team $team, TeamInvitation $invitation): RedirectResponse
     {
         Gate::authorize('manageMembers', $team);

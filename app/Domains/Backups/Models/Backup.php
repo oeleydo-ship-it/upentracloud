@@ -27,6 +27,13 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $started_at
  * @property Carbon|null $finished_at
  * @property Carbon $created_at
+ * @property string $kind database|files
+ * @property string|null $checksum_sha256
+ * @property bool $encrypted
+ * @property Carbon|null $verified_at
+ * @property string|null $restore_status running|completed|failed
+ * @property string|null $restore_message
+ * @property Carbon|null $restored_at
  * @property-read BackupDestination $destination
  * @property-read Server $server
  * @property-read DatabaseInstance|null $database
@@ -47,6 +54,13 @@ class Backup extends Model
         'failure_reason',
         'started_at',
         'finished_at',
+        'kind',
+        'checksum_sha256',
+        'encrypted',
+        'verified_at',
+        'restore_status',
+        'restore_message',
+        'restored_at',
     ];
 
     protected function casts(): array
@@ -54,6 +68,9 @@ class Backup extends Model
         return [
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
+            'verified_at' => 'datetime',
+            'restored_at' => 'datetime',
+            'encrypted' => 'boolean',
         ];
     }
 
@@ -62,7 +79,7 @@ class Backup extends Model
      */
     public function destination(): BelongsTo
     {
-        return $this->belongsTo(BackupDestination::class, 'backup_destination_id');
+        return $this->belongsTo(BackupDestination::class, 'backup_destination_id')->withoutGlobalScopes();
     }
 
     /**

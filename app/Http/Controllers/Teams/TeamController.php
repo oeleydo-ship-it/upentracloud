@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Teams;
 
+use App\Domains\Applications\Models\Application;
+use App\Domains\Audit\Models\AuditLog;
+use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Services\PlanLimitGuard;
+use App\Domains\Billing\Services\TeamPlan;
+use App\Domains\Databases\Models\DatabaseInstance;
+use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Actions\CreateTeam;
 use App\Domains\Teams\Actions\DeleteTeam;
 use App\Domains\Teams\Enums\TeamRole;
@@ -37,7 +45,7 @@ class TeamController extends Controller
         return to_route('dashboard');
     }
 
-    public function show(Request $request, Team $team): Response
+    public function show(Request $request, Team $team, PlanLimitGuard $limits): Response
     {
         Gate::authorize('view', $team);
 
@@ -62,6 +70,21 @@ class TeamController extends Controller
                     'role' => $invitation->role->value,
                     'expiresAt' => $invitation->expires_at->toIso8601String(),
                     'expired' => $invitation->isExpired(),
+                    'acceptUrl' => route('invitations.show', $invitation),
+                ])->values()->all()
+            : [];
+
+        $serversQuery = Server::withoutTeamScope()->where('team_id', $team->id)->where('status', '!=', ServerStatus::Deleted);
+        $monthlySpend = (float) $serversQuery->clone()->sum('monthly_cost');
+        $plan = TeamPlan::for($team);
+
+        $recentActivity = $canManage
+            ? AuditLog::query()->where('team_id', $team->id)->with('user')->latest('id')->limit(6)->get()
+                ->map(fn (AuditLog $log): array => [
+                    'id' => $log->id,
+                    'action' => $log->action,
+                    'actor' => $log->user?->name ?? 'System',
+                    'createdAt' => $log->created_at?->toIso8601String(),
                 ])->values()->all()
             : [];
 
@@ -70,16 +93,47 @@ class TeamController extends Controller
                 'ulid' => $team->ulid,
                 'name' => $team->name,
                 'personal' => $team->personal_team,
+                'createdAt' => $team->created_at?->toIso8601String(),
             ],
+            'stats' => [
+                'serversCount' => $serversQuery->clone()->count(),
+                'appsCount' => Application::withoutTeamScope()->where('team_id', $team->id)->count(),
+                'databasesCount' => DatabaseInstance::withoutTeamScope()->where('team_id', $team->id)->count(),
+                'monthlySpend' => number_format($monthlySpend, 2, '.', ''),
+                'planName' => $plan->name,
+                'memberQuota' => $limits->quota($team, 'members'),
+            ],
+            'recentActivity' => $recentActivity,
             'members' => $members,
             'invitations' => $invitations,
             'roles' => array_map(fn (TeamRole $role) => $role->value, TeamRole::assignable()),
             'can' => [
                 'manageMembers' => $canManage,
+                'updateTeam' => $canManage,
+                'manageBilling' => Gate::allows('manageBilling', $team),
+                'manageProviders' => Gate::allows('manageProviders', $team),
                 'deleteTeam' => Gate::allows('delete', $team),
                 'makeOwners' => $user->roleOn($team) === TeamRole::Owner,
             ],
         ]);
+    }
+
+    public function update(Request $request, Team $team, AuditLogger $audit): RedirectResponse
+    {
+        Gate::authorize('manageMembers', $team);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+        ]);
+
+        $name = trim($data['name']);
+        $previous = $team->name;
+        $team->forceFill(['name' => $name])->save();
+        $audit->record('team.renamed', $team, ['from' => $previous, 'to' => $name]);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Team renamed to {$name}."]);
+
+        return back();
     }
 
     public function destroy(Team $team, DeleteTeam $deleteTeam): RedirectResponse

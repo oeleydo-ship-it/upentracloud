@@ -20,6 +20,12 @@ return [
         'redirect' => env('GITHUB_REDIRECT_URI', '/auth/github/callback'),
     ],
 
+    // OAuth app for "Authorize on DigitalOcean". Super Admin settings take precedence.
+    'digitalocean' => [
+        'client_id' => env('DIGITALOCEAN_CLIENT_ID'),
+        'client_secret' => env('DIGITALOCEAN_CLIENT_SECRET'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

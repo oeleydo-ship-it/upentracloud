@@ -9,8 +9,10 @@ use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Enums\StageStatus;
 use App\Domains\Deployments\Events\DeploymentOutput;
 use App\Domains\Deployments\Events\DeploymentStageChanged;
+use App\Domains\Deployments\Exceptions\DeploymentCancelled;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Exceptions\StaleDeploymentState;
+use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Models\DeploymentStage;
 use App\Domains\Servers\Events\LiveUpdate;
 use App\Domains\Shared\Support\LiveOutputBuffer;
@@ -26,9 +28,17 @@ final class StageRunner
     /**
      * @throws DeploymentFailed
      * @throws StaleDeploymentState when the deployment was finished elsewhere
+     * @throws DeploymentCancelled when a cancel was requested before this stage
      */
     public function run(DeploymentContext $context, PipelineStage $stage): void
     {
+        // A cancel request stops the deploy between stages, but only while traffic still goes
+        // to the old release (cloning..building); after that it runs to the end.
+        if ($context->deployment->status->isCancellable()
+            && Deployment::withoutTeamScope()->whereKey($context->deployment->id)->whereNotNull('cancel_requested_at')->exists()) {
+            throw new DeploymentCancelled;
+        }
+
         // Deleting an app doesn't wait for its deploy; the deploy stops here instead.
         if (Application::withTrashed()->withoutGlobalScopes()->whereKey($context->app->id)->whereNotNull('deleted_at')->exists()) {
             throw new DeploymentFailed('The app was deleted.');

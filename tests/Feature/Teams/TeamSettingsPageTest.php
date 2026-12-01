@@ -50,7 +50,7 @@ it('shows pending invitations and management actions to owners', function () {
             ->where('invitations.0.email', 'new@example.com')
             ->missing('invitations.0.token_hash')
             ->where('members.0.role', 'owner')
-            ->where('roles', ['admin', 'developer', 'viewer']));
+            ->where('roles', ['admin', 'developer', 'operator', 'viewer']));
 });
 
 it('hides team settings from non-members', function () {

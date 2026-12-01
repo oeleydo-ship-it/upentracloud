@@ -7,6 +7,7 @@ namespace App\Domains\Applications\Presenters;
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Models\EnvironmentVariable;
+use App\Domains\Applications\Services\AppDashboards;
 use App\Domains\Applications\Services\LaravelAppSetup;
 use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Enums\DeploymentStatus;
@@ -15,6 +16,7 @@ use App\Domains\Deployments\Models\DeploymentStage;
 use App\Domains\Deployments\Services\ReleaseHistory;
 use App\Domains\Domains\Models\Domain;
 use App\Models\User;
+use Closure;
 
 /** Public fields only: never the webhook secret, the deploy private key, or env values for Viewers. */
 final class ApplicationPresenter
@@ -87,6 +89,8 @@ final class ApplicationPresenter
                 'reverb' => (bool) ($app->laravel_services['reverb'] ?? false),
                 'reverbPort' => $app->laravel_services['reverb_port'] ?? null,
             ],
+            // Horizon and Pulse logins. The password itself is fetched on demand from apps.laravel.dashboard.credentials.
+            'laravelDashboards' => $this->dashboards($app),
             'laravelPlugins' => $app->laravel_plugins ?? [],
             'laravelPluginCatalog' => app(LaravelAppSetup::class)->catalogFor($app),
         ];
@@ -146,15 +150,26 @@ final class ApplicationPresenter
     /** @return list<array<string, mixed>> the last 20 deployments, newest first */
     public function deployments(Application $app): array
     {
+        return array_values($app->deployments()->latest('id')->limit(20)->get()
+            ->map($this->deploymentRow($app))->all());
+    }
+
+    /**
+     * Presents one deployment of $app with its rollback flag. The kept and live
+     * releases are read once, so the closure is cheap to map over a page.
+     *
+     * @return Closure(Deployment): array<string, mixed>
+     */
+    public function deploymentRow(Application $app): Closure
+    {
         $kept = $this->releases->kept($app);
         $live = $this->releases->live($app)?->release_path;
 
-        return array_values($app->deployments()->latest('id')->limit(20)->get()
-            ->map(fn (Deployment $d) => [
-                ...$this->deployment($d),
-                'canRollback' => ! $app->isTemplate() && $d->status === DeploymentStatus::Completed
-                    && $d->release_path !== null && $d->release_path !== $live && in_array($d->release_path, $kept, true),
-            ])->all());
+        return fn (Deployment $d): array => [
+            ...$this->deployment($d),
+            'canRollback' => ! $app->isTemplate() && $d->status === DeploymentStatus::Completed
+                && $d->release_path !== null && $d->release_path !== $live && in_array($d->release_path, $kept, true),
+        ];
     }
 
     /** @return list<array<string, mixed>> */
@@ -201,6 +216,27 @@ final class ApplicationPresenter
             'startedAt' => $deployment->started_at?->toIso8601String(),
             'finishedAt' => $deployment->finished_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * @return array<string, array{url: string|null, username: string|null, hasPassword: bool}|null>
+     */
+    private function dashboards(Application $app): array
+    {
+        $url = $this->url($app);
+        $dashboards = [];
+
+        foreach (AppDashboards::NAMES as $name) {
+            $dashboards[$name] = AppDashboards::enabled($app, $name)
+                ? [
+                    'url' => $url !== null ? rtrim($url, '/').'/'.$name : null,
+                    'username' => AppDashboards::username($app, $name),
+                    'hasPassword' => AppDashboards::password($app, $name) !== null,
+                ]
+                : null;
+        }
+
+        return $dashboards;
     }
 
     private function url(Application $app): ?string

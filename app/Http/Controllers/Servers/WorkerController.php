@@ -45,7 +45,7 @@ class WorkerController extends Controller
 
     public function control(Request $request, Server $server, Worker $worker, string $action, ControlWorker $control): RedirectResponse
     {
-        Gate::authorize('manage', $server);
+        Gate::authorize('operate', $server);
         $control->handle($worker, $action, $request->user());
 
         return $this->done(true, match ($action) {

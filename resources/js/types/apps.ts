@@ -61,6 +61,15 @@ export type AppSummary = {
     url: string | null;
 };
 
+export type LaravelDashboardName = 'horizon' | 'pulse';
+
+/** Login for a Laravel dashboard (Horizon, Pulse) that nginx guards on the deployed app. */
+export type LaravelDashboard = {
+    url: string | null;
+    username: string | null;
+    hasPassword: boolean;
+};
+
 export type AppDetail = AppSummary & {
     detectedType: string | null;
     repositoryUrl: string | null;
@@ -97,6 +106,7 @@ export type AppDetail = AppSummary & {
         reverb: boolean;
         reverbPort: number | null;
     };
+    laravelDashboards?: Record<LaravelDashboardName, LaravelDashboard | null>;
     laravelPlugins?: string[];
     laravelPluginCatalog?: {
         package: string;

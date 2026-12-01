@@ -15,6 +15,7 @@ function userInTwoTeams(): array
 {
     $user = User::factory()->withPersonalTeam()->create();
     $teamA = $user->currentTeam;
+    onBusinessPlan($teamA); // creating tokens needs API access
     $teamB = Team::factory()->create(['name' => 'Team B']);
     $teamB->members()->attach($user, ['role' => TeamRole::Admin->value]);
 

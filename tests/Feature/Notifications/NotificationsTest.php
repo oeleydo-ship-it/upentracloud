@@ -114,7 +114,7 @@ it('shows a member their own settings and owners everyone', function () {
         ->component('teams/notifications')
         ->where('mine', collect(NotificationEvent::defaults())->map->value->values()->all())
         ->where('members', null)
-        ->has('events', 6));
+        ->has('events', count(NotificationEvent::cases())));
 
     $this->actingAs($this->owner)->get("/teams/{$this->team->ulid}/notifications")->assertInertia(fn (AssertableInertia $page) => $page
         ->has('members', 2)

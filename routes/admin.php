@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\Route;
 Route::redirect('/', '/admin/health')->name('home');
 Route::get('settings', [PlatformSettingsController::class, 'edit'])->name('settings.edit');
 Route::put('settings', [PlatformSettingsController::class, 'update'])->name('settings.update');
+Route::put('settings/billing', [PlatformSettingsController::class, 'updateBilling'])->name('settings.billing.update');
+Route::put('settings/provider-oauth', [PlatformSettingsController::class, 'updateProviderOAuth'])->name('settings.provider-oauth.update');
 
 Route::get('providers', [PlatformProviderController::class, 'index'])->name('providers.index');
 Route::post('providers', [PlatformProviderController::class, 'store'])->name('providers.store');

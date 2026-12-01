@@ -1,4 +1,4 @@
-export type TeamRole = 'owner' | 'admin' | 'developer' | 'viewer';
+export type TeamRole = 'owner' | 'admin' | 'developer' | 'operator' | 'viewer';
 
 export type TeamSummary = {
     ulid: string;

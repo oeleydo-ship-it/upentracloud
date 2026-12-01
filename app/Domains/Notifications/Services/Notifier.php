@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domains\Notifications\Services;
 
+use App\Domains\Backups\Models\Backup;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Monitoring\Models\Alert;
 use App\Domains\Notifications\Enums\NotificationEvent;
+use App\Domains\Notifications\Models\InboxNotice;
 use App\Domains\Notifications\Models\NotificationChannel;
+use App\Domains\Notifications\Models\NotificationMute;
+use App\Domains\Notifications\Notifications\AlertNotice;
+use App\Domains\Notifications\Notifications\BackupFailedNotice;
 use App\Domains\Notifications\Notifications\CertificateExpiring;
 use App\Domains\Notifications\Notifications\DeploymentFinished;
 use App\Domains\Notifications\Notifications\ServerOffline;
@@ -20,22 +26,31 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * Sends a team event to subscribed email members and webhook channels (Slack, Discord, Telegram).
+ * Sends a team event to subscribed email members, every member's in-app inbox, and the team's
+ * webhook (Slack, Discord, Telegram) and SMS channels. Members who muted the server get no email
+ * or in-app notice about it.
  */
 final class Notifier
 {
     public function send(Team $team, NotificationEvent $event, Model $subject): void
     {
         $notification = self::notification($team, $event, $subject);
+        $content = NoticeContent::for($event, $subject);
+
+        // Members who muted the server this is about get neither email nor in-app notices.
+        $muted = $content->serverId === null ? [] : NotificationMute::withoutTeamScope()
+            ->where('team_id', $team->id)->where('server_id', $content->serverId)->pluck('user_id')->all();
 
         $userIds = NotificationChannel::withoutTeamScope()
             ->where('team_id', $team->id)->where('type', 'email')
             ->whereHas('subscriptions', fn ($q) => $q->where('event', $event))
             ->pluck('user_id')
-            ->filter();
+            ->filter()
+            ->reject(fn ($id) => in_array($id, $muted, true));
 
         $recipients = User::query()->whereIn('id', $userIds)
             ->whereHas('teams', fn ($q) => $q->whereKey($team->id))
@@ -45,7 +60,63 @@ final class Notifier
             Notification::send($recipients, $notification);
         }
 
+        $this->inbox($team, $event, $content, $muted);
         $this->sendWebhooks($team, $event, self::summaryText($team, $event, $subject));
+        $this->sendSms($team, $event, self::summaryText($team, $event, $subject));
+    }
+
+    /**
+     * One in-app notice per member, whatever their email choices, except those who muted the server.
+     *
+     * @param  list<int>  $muted
+     */
+    private function inbox(Team $team, NotificationEvent $event, NoticeContent $content, array $muted): void
+    {
+        $now = now();
+        $rows = $team->members()->pluck('users.id')
+            ->reject(fn ($id) => in_array((int) $id, $muted, true))
+            ->map(fn ($id) => [
+                'ulid' => (string) Str::ulid(),
+                'team_id' => $team->id,
+                'user_id' => (int) $id,
+                'event' => $event->value,
+                'severity' => $content->severity,
+                'title' => mb_substr($content->title, 0, 200),
+                'body' => $content->body !== null ? mb_substr($content->body, 0, 500) : null,
+                'url' => $content->url,
+                'created_at' => $now,
+            ])->values()->all();
+
+        if ($rows !== []) {
+            InboxNotice::withoutTeamScope()->insert($rows);
+        }
+    }
+
+    /** Twilio SMS channels subscribed to this event. A failing send never stops the others. */
+    private function sendSms(Team $team, NotificationEvent $event, string $text): void
+    {
+        $channels = NotificationChannel::withoutTeamScope()
+            ->where('team_id', $team->id)->where('type', 'sms')
+            ->whereHas('subscriptions', fn ($q) => $q->where('event', $event))
+            ->get();
+
+        foreach ($channels as $channel) {
+            $c = $channel->config ?? [];
+            if (! isset($c['account_sid'], $c['auth_token'], $c['from'], $c['to'])) {
+                continue;
+            }
+
+            try {
+                Http::timeout(10)->asForm()->withBasicAuth((string) $c['account_sid'], (string) $c['auth_token'])
+                    ->post('https://api.twilio.com/2010-04-01/Accounts/'.rawurlencode((string) $c['account_sid']).'/Messages.json', [
+                        'From' => $c['from'],
+                        'To' => $c['to'],
+                        'Body' => mb_substr($text, 0, 320),
+                    ])->throw();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
     }
 
     private function sendWebhooks(Team $team, NotificationEvent $event, string $text): void
@@ -83,6 +154,8 @@ final class Notifier
             $subject instanceof Deployment => "Application {$subject->application->name}",
             $subject instanceof Server => "Server {$subject->name}",
             $subject instanceof Domain => "Domain {$subject->hostname}",
+            $subject instanceof Alert => "[{$subject->severity->label()}] {$subject->title}",
+            $subject instanceof Backup => 'Backup of '.($subject->database?->name ?? 'server files')." on {$subject->server->name}",
             default => class_basename($subject),
         };
 
@@ -108,6 +181,21 @@ final class Notifier
                 $team->name,
                 max(0, (int) floor(now()->diffInDays($subject->certificate_expires_at ?? now()))),
                 route('apps.show', $subject->application->ulid),
+            ),
+            $subject instanceof Alert && in_array($event, [NotificationEvent::AlertTriggered, NotificationEvent::AlertResolved], true) => new AlertNotice(
+                $subject->title,
+                $subject->message,
+                $subject->severity->label(),
+                $team->name,
+                $event === NotificationEvent::AlertResolved,
+                route('alerts.index'),
+            ),
+            $subject instanceof Backup && $event === NotificationEvent::BackupFailed => new BackupFailedNotice(
+                $subject->database?->name ?? 'server files',
+                $subject->server->name,
+                $team->name,
+                $subject->failure_reason,
+                route('backups.index'),
             ),
             default => throw new InvalidArgumentException("No notification for {$event->value} about ".$subject::class.'.'),
         };

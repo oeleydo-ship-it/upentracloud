@@ -20,6 +20,7 @@ import {
     Star,
     Terminal,
     Trash2,
+    Wrench,
 } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import InputError from '@/components/input-error';
@@ -42,7 +43,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CronPanel } from '@/components/upentra/cron-panel';
 import { DatabasesPanel } from '@/components/upentra/databases-panel';
+import { DestroyServerDialog } from '@/components/upentra/destroy-server-dialog';
 import { ProvisioningSteps } from '@/components/upentra/provisioning-steps';
+import { ServerHealth } from '@/components/upentra/server-health';
 import { ServerMetrics } from '@/components/upentra/server-metrics';
 import { ServerStatusDot } from '@/components/upentra/server-status';
 import { ServerTabs, tabFromUrl } from '@/components/upentra/server-tabs';
@@ -217,7 +220,14 @@ function AutomatedBackupsArtwork() {
                 fill="#60a5fa"
                 fillOpacity="0.28"
             />
-            <circle cx="226" cy="91" r="14" fill="white" stroke="#38bdf8" strokeWidth="2" />
+            <circle
+                cx="226"
+                cy="91"
+                r="14"
+                fill="white"
+                stroke="#38bdf8"
+                strokeWidth="2"
+            />
             <path
                 d="M226 82C226 82 219 90 219 94.5C219 98.4 222.1 101.5 226 101.5C229.9 101.5 233 98.4 233 94.5C233 90 226 82 226 82Z"
                 fill="#0284c7"
@@ -302,7 +312,7 @@ export default function ShowServer({
     cronPresets: Record<string, string>;
     snapshots?: ServerSnapshotRow[];
     backupSchedules?: ServerBackupScheduleRow[];
-    can: { manage: boolean; manageDatabases: boolean };
+    can: { manage: boolean; operate?: boolean; manageDatabases: boolean };
 }) {
     const page = usePage();
     const { currentTeam } = page.props;
@@ -481,9 +491,7 @@ export default function ShowServer({
                 );
             }
         } catch {
-            setConsoleOut(
-                (prev) => `${prev}\n$ ${command}\nNetwork error.\n`,
-            );
+            setConsoleOut((prev) => `${prev}\n$ ${command}\nNetwork error.\n`);
         } finally {
             setConsoleRunning(false);
         }
@@ -514,10 +522,9 @@ export default function ShowServer({
 
     const deleteSnapshot = (snapshotUlid: string, name: string) => {
         if (confirm(`Remove snapshot record "${name}"?`)) {
-            router.delete(
-                `/servers/${server.ulid}/snapshots/${snapshotUlid}`,
-                { preserveScroll: true },
-            );
+            router.delete(`/servers/${server.ulid}/snapshots/${snapshotUlid}`, {
+                preserveScroll: true,
+            });
         }
     };
 
@@ -549,20 +556,8 @@ export default function ShowServer({
         }
     };
 
-    const confirmDestroy = () => {
-        const question =
-            server.mode === 'byo'
-                ? `Disconnect ${server.name}? Upentra stops managing it. Nothing on the server is removed.`
-                : `Delete ${server.name}? The server and everything on it will be destroyed at ${server.provider}.`;
-        if (confirm(question)) {
-            router.cancelAll({
-                async: true,
-                prefetch: false,
-                sync: false,
-            });
-            router.delete(`/servers/${server.ulid}`);
-        }
-    };
+    const [destroyOpen, setDestroyOpen] = useState(false);
+    const confirmDestroy = () => setDestroyOpen(true);
 
     const sshCmd = server.ipv4
         ? server.sshPort !== 22
@@ -682,6 +677,17 @@ export default function ShowServer({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="rounded-full px-4 font-medium"
+                            asChild
+                        >
+                            <Link href={`/servers/${server.ulid}/tools`}>
+                                <Wrench className="mr-1.5 size-3.5" />
+                                Server tools
+                            </Link>
+                        </Button>
                         {can.manage && server.status === 'ready' ? (
                             <Button
                                 type="button"
@@ -695,7 +701,7 @@ export default function ShowServer({
                             </Button>
                         ) : null}
 
-                        {can.manage ? (
+                        {can.manage || can.operate ? (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button
@@ -710,7 +716,7 @@ export default function ShowServer({
                                     align="end"
                                     className="w-52"
                                 >
-                                    {server.status === 'ready' ? (
+                                    {can.manage && server.status === 'ready' ? (
                                         <DropdownMenuItem asChild>
                                             <Link
                                                 href="/apps/create"
@@ -752,18 +758,17 @@ export default function ShowServer({
                                             Power On
                                         </DropdownMenuItem>
                                     ) : null}
-                                    {server.status === 'ready' ? (
+                                    {can.manage && server.status === 'ready' ? (
                                         <DropdownMenuItem
-                                            onClick={() =>
-                                                changeTab('backups')
-                                            }
+                                            onClick={() => changeTab('backups')}
                                             className="cursor-pointer"
                                         >
                                             <HardDrive className="mr-2 size-4" />
                                             Enable Backups
                                         </DropdownMenuItem>
                                     ) : null}
-                                    {server.status !== 'deleting' ? (
+                                    {can.manage &&
+                                    server.status !== 'deleting' ? (
                                         <>
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem
@@ -1086,7 +1091,8 @@ export default function ShowServer({
                                         }
                                         onUpdateAgent={() => post('agent')}
                                         canManage={
-                                            can.manage &&
+                                            (can.manage ||
+                                                can.operate === true) &&
                                             server.status === 'ready'
                                         }
                                         onRestartService={(svc) =>
@@ -1263,6 +1269,7 @@ export default function ShowServer({
                         aria-labelledby="tab-insights"
                         className="flex flex-col gap-6"
                     >
+                        <ServerHealth serverUlid={server.ulid} />
                         {server.hasAgent ? (
                             <ServerMetrics serverUlid={server.ulid} />
                         ) : (
@@ -2030,6 +2037,12 @@ export default function ShowServer({
                     </form>
                 </DialogContent>
             </Dialog>
+
+            <DestroyServerDialog
+                server={destroyOpen ? server : null}
+                apps={apps}
+                onClose={() => setDestroyOpen(false)}
+            />
         </>
     );
 }

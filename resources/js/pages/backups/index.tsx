@@ -9,7 +9,7 @@ import {
     Server as ServerIcon,
     Trash2,
 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,6 +37,8 @@ type Schedule = {
     frequency: string;
     retentionDays: number;
     isActive: boolean;
+    encrypt: boolean;
+    kind: 'database' | 'files';
     lastRunAt: string | null;
 };
 
@@ -48,8 +50,31 @@ type BackupRow = {
     databaseName: string | null;
     storagePath: string | null;
     sizeBytes: number | null;
+    kind: 'database' | 'files';
+    encrypted: boolean;
+    checksum: string | null;
+    verifiedAt: string | null;
+    failureReason: string | null;
+    finishedAt: string | null;
+    restoreStatus: 'queued' | 'running' | 'completed' | 'failed' | null;
+    restoreMessage: string | null;
+    canRestore: boolean;
     createdAt: string;
 };
+
+function formatBytes(bytes: number | null): string {
+    if (bytes === null) {
+        return '—';
+    }
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+        value /= 1024;
+        unit++;
+    }
+    return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
 
 type SnapshotRow = {
     ulid: string;
@@ -108,9 +133,52 @@ export default function BackupsIndex({
     backups: BackupRow[];
     snapshots?: SnapshotRow[];
     servers: ServerOption[];
-    databases: Array<{ ulid: string; name: string }>;
+    databases: Array<{
+        ulid: string;
+        name: string;
+        serverUlid?: string | null;
+    }>;
     backupRules?: BackupRules | null;
 }) {
+    const [scheduleServer, setScheduleServer] = useState<string>(
+        servers[0]?.ulid ?? '',
+    );
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [encrypt, setEncrypt] = useState(true);
+    const busy = backups.some(
+        (b) =>
+            b.status === 'pending' ||
+            b.status === 'running' ||
+            b.restoreStatus === 'queued' ||
+            b.restoreStatus === 'running',
+    );
+
+    // Backups and restores run in the queue; refresh their rows until they finish.
+    useEffect(() => {
+        if (!busy) {
+            return;
+        }
+        const timer = window.setInterval(
+            () => router.reload({ only: ['backups'] }),
+            5000,
+        );
+        return () => window.clearInterval(timer);
+    }, [busy]);
+
+    const postAction = (url: string) => {
+        setActionError(null);
+        router.post(
+            url,
+            {},
+            {
+                preserveScroll: true,
+                onError: (errors) =>
+                    setActionError(
+                        Object.values(errors)[0] ?? 'Request failed.',
+                    ),
+            },
+        );
+    };
     const allowedRetention = RETENTION_DAYS.filter(
         (days) =>
             backupRules?.maxRetentionDays == null ||
@@ -170,8 +238,8 @@ export default function BackupsIndex({
                     <p className="mt-1 text-sm text-muted-foreground">
                         Create full server OS snapshots on DigitalOcean,
                         Hetzner, or custom servers, or schedule automated
-                        backups to S3, Cloudflare R2, Backblaze B2, and custom
-                        S3-compatible storage.
+                        backups to S3, Cloudflare R2, Backblaze B2, Wasabi, and
+                        custom S3-compatible storage.
                     </p>
                 </div>
 
@@ -483,7 +551,8 @@ export default function BackupsIndex({
                                                 message={
                                                     errors.plan ??
                                                     errors.retention_days ??
-                                                    errors.frequency
+                                                    errors.frequency ??
+                                                    errors.database_ulid
                                                 }
                                             />
                                             <select
@@ -506,6 +575,12 @@ export default function BackupsIndex({
                                                 aria-label="Server"
                                                 className="flex h-9 rounded-md border border-input bg-background px-3 text-sm"
                                                 required
+                                                value={scheduleServer}
+                                                onChange={(e) =>
+                                                    setScheduleServer(
+                                                        e.target.value,
+                                                    )
+                                                }
                                             >
                                                 {servers.map((s) => (
                                                     <option
@@ -522,16 +597,25 @@ export default function BackupsIndex({
                                                 className="flex h-9 rounded-md border border-input bg-background px-3 text-sm"
                                             >
                                                 <option value="">
-                                                    Full server
+                                                    Server files (nginx,
+                                                    supervisor, apps)
                                                 </option>
-                                                {databases.map((db) => (
-                                                    <option
-                                                        key={db.ulid}
-                                                        value={db.ulid}
-                                                    >
-                                                        {db.name}
-                                                    </option>
-                                                ))}
+                                                {databases
+                                                    .filter(
+                                                        (db) =>
+                                                            db.serverUlid ===
+                                                                undefined ||
+                                                            db.serverUlid ===
+                                                                scheduleServer,
+                                                    )
+                                                    .map((db) => (
+                                                        <option
+                                                            key={db.ulid}
+                                                            value={db.ulid}
+                                                        >
+                                                            {db.name}
+                                                        </option>
+                                                    ))}
                                             </select>
                                             <select
                                                 name="frequency"
@@ -593,6 +677,27 @@ export default function BackupsIndex({
                                                         ),
                                                     )}
                                                 </select>
+                                                <input
+                                                    type="hidden"
+                                                    name="encrypt"
+                                                    value={encrypt ? '1' : '0'}
+                                                />
+                                                <label
+                                                    className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground"
+                                                    title="AES-256 with a key kept by Upentra for this destination"
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={encrypt}
+                                                        onChange={(e) =>
+                                                            setEncrypt(
+                                                                e.target
+                                                                    .checked,
+                                                            )
+                                                        }
+                                                    />
+                                                    Encrypt
+                                                </label>
                                                 <Button
                                                     type="submit"
                                                     disabled={
@@ -627,9 +732,15 @@ export default function BackupsIndex({
                                                 </span>
                                             ) : null}
                                             <span className="ml-3 text-xs text-muted-foreground">
+                                                {s.kind === 'files'
+                                                    ? 'server files · '
+                                                    : ''}
                                                 {s.frequency} ·{' '}
                                                 {s.retentionDays}d retention →{' '}
                                                 {s.destinationName}
+                                                {s.encrypt
+                                                    ? ' · encrypted'
+                                                    : ''}
                                             </span>
                                         </div>
                                         <div className="flex items-center gap-1">
@@ -637,7 +748,7 @@ export default function BackupsIndex({
                                                 variant="outline"
                                                 size="sm"
                                                 onClick={() =>
-                                                    router.post(
+                                                    postAction(
                                                         `/backups/schedules/${s.ulid}/run`,
                                                     )
                                                 }
@@ -667,6 +778,19 @@ export default function BackupsIndex({
                                 <h3 className="text-base font-semibold">
                                     Recent Archive Backups
                                 </h3>
+                                <p className="text-xs text-muted-foreground">
+                                    A backup is marked completed only after
+                                    Upentra checks the uploaded copy in your
+                                    bucket (size and MD5).
+                                </p>
+                                {actionError ? (
+                                    <p
+                                        role="alert"
+                                        className="text-sm text-destructive"
+                                    >
+                                        {actionError}
+                                    </p>
+                                ) : null}
                                 <div className="overflow-x-auto rounded-xl border bg-card shadow-2xs">
                                     <table className="w-full text-sm">
                                         <thead className="border-b bg-muted/30 text-left text-xs text-muted-foreground">
@@ -694,13 +818,39 @@ export default function BackupsIndex({
                                         <tbody className="divide-y">
                                             {backups.map((b) => (
                                                 <tr key={b.ulid}>
-                                                    <td className="px-4 py-2.5">
+                                                    <td className="max-w-[260px] px-4 py-2.5 align-top">
                                                         <StatusDot
                                                             status={backupDot(
                                                                 b.status,
                                                             )}
-                                                            label={b.status}
+                                                            label={
+                                                                b.status ===
+                                                                    'completed' &&
+                                                                b.verifiedAt
+                                                                    ? 'verified'
+                                                                    : b.status
+                                                            }
                                                         />
+                                                        {b.failureReason ? (
+                                                            <p className="mt-1 text-xs text-destructive">
+                                                                {
+                                                                    b.failureReason
+                                                                }
+                                                            </p>
+                                                        ) : null}
+                                                        {b.restoreStatus ? (
+                                                            <p
+                                                                className={`mt-1 text-xs ${b.restoreStatus === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}
+                                                            >
+                                                                Restore{' '}
+                                                                {
+                                                                    b.restoreStatus
+                                                                }
+                                                                {b.restoreMessage
+                                                                    ? `: ${b.restoreMessage}`
+                                                                    : ''}
+                                                            </p>
+                                                        ) : null}
                                                     </td>
                                                     <td className="px-4 py-2.5">
                                                         {b.serverName}
@@ -711,8 +861,22 @@ export default function BackupsIndex({
                                                     <td className="px-4 py-2.5 text-muted-foreground">
                                                         {b.destinationName}
                                                     </td>
-                                                    <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
-                                                        {b.storagePath ?? '—'}
+                                                    <td className="px-4 py-2.5 align-top text-xs text-muted-foreground">
+                                                        <div className="font-mono break-all">
+                                                            {b.storagePath ??
+                                                                '—'}
+                                                        </div>
+                                                        <div className="mt-0.5">
+                                                            {formatBytes(
+                                                                b.sizeBytes,
+                                                            )}
+                                                            {b.encrypted
+                                                                ? ' · encrypted'
+                                                                : ''}
+                                                            {b.checksum
+                                                                ? ` · sha256 ${b.checksum.slice(0, 12)}…`
+                                                                : ''}
+                                                        </div>
                                                     </td>
                                                     <td className="px-4 py-2.5 text-xs text-muted-foreground">
                                                         {new Date(
@@ -720,18 +884,20 @@ export default function BackupsIndex({
                                                         ).toLocaleString()}
                                                     </td>
                                                     <td className="px-4 py-2.5 text-right">
-                                                        {b.status ===
-                                                        'completed' ? (
+                                                        {b.canRestore ? (
                                                             <Button
                                                                 variant="outline"
                                                                 size="sm"
                                                                 onClick={() => {
                                                                     if (
                                                                         confirm(
-                                                                            'Restore this backup?',
+                                                                            b.kind ===
+                                                                                'files'
+                                                                                ? `Unpack this backup into /var/backups/upentra/restores on ${b.serverName}? Live files are not changed.`
+                                                                                : `Restore ${b.databaseName} on ${b.serverName}? This replaces the current data in that database.`,
                                                                         )
                                                                     ) {
-                                                                        router.post(
+                                                                        postAction(
                                                                             `/backups/${b.ulid}/restore`,
                                                                         );
                                                                     }
@@ -764,8 +930,8 @@ export default function BackupsIndex({
                             </h2>
                             <p className="mt-1 text-xs text-muted-foreground">
                                 Connect Amazon S3, Cloudflare R2, Backblaze B2,
-                                DigitalOcean Spaces, MinIO, or any custom
-                                S3-compatible bucket.
+                                Wasabi, DigitalOcean Spaces, MinIO, or any
+                                custom S3-compatible bucket.
                             </p>
 
                             <Form
@@ -809,6 +975,9 @@ export default function BackupsIndex({
                                                 <option value="b2">
                                                     Backblaze B2
                                                 </option>
+                                                <option value="wasabi">
+                                                    Wasabi
+                                                </option>
                                                 <option value="custom">
                                                     Custom S3-Compatible (Spaces
                                                     / MinIO)
@@ -839,8 +1008,18 @@ export default function BackupsIndex({
                                             <Input
                                                 id="region"
                                                 name="region"
-                                                placeholder="us-east-1 or auto"
+                                                placeholder={
+                                                    driver === 'wasabi'
+                                                        ? 'us-east-1, eu-central-1, ap-northeast-1…'
+                                                        : 'us-east-1 or auto'
+                                                }
                                             />
+                                            {driver === 'wasabi' ? (
+                                                <p className="text-xs text-muted-foreground">
+                                                    Defaults to us-east-1 when
+                                                    left empty.
+                                                </p>
+                                            ) : null}
                                             <InputError
                                                 message={errors.region}
                                             />
@@ -857,8 +1036,20 @@ export default function BackupsIndex({
                                                 id="endpoint"
                                                 name="endpoint"
                                                 type="url"
-                                                placeholder="https://nyc3.digitaloceanspaces.com"
+                                                placeholder={
+                                                    driver === 'wasabi'
+                                                        ? 'https://s3.<region>.wasabisys.com'
+                                                        : 'https://nyc3.digitaloceanspaces.com'
+                                                }
                                             />
+                                            {driver === 'wasabi' ? (
+                                                <p className="text-xs text-muted-foreground">
+                                                    Leave empty to use the
+                                                    endpoint for your region
+                                                    (s3.wasabisys.com for
+                                                    us-east-1).
+                                                </p>
+                                            ) : null}
                                             <InputError
                                                 message={errors.endpoint}
                                             />

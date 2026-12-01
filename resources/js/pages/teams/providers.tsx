@@ -4,6 +4,7 @@ import {
     ProviderAccountsPanel,
     type ProviderTypeOption,
 } from '@/components/upentra/provider-accounts-panel';
+import { TeamSettingsTabs } from '@/components/upentra/team-settings-tabs';
 
 export default function TeamProviders({
     team,
@@ -19,12 +20,11 @@ export default function TeamProviders({
     return (
         <>
             <Head title="Cloud providers" />
-            <div className="flex flex-1 flex-col gap-6 p-6 lg:p-8">
+            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-6 lg:p-8">
+                <TeamSettingsTabs team={team} active="providers" />
                 <div>
-                    <h1 className="text-3xl font-semibold tracking-tight">
-                        Cloud providers
-                    </h1>
-                    <p className="mt-1 max-w-prose text-muted-foreground">
+                    <h2 className="text-lg font-semibold">Cloud providers</h2>
+                    <p className="mt-1 max-w-prose text-sm text-muted-foreground">
                         Connect your own DigitalOcean or Hetzner account to
                         create servers there. You pay the provider directly.
                     </p>

@@ -1,5 +1,13 @@
-import { Form, Head, Link } from '@inertiajs/react';
+import { Form, Head, Link, useForm } from '@inertiajs/react';
+import { Check, Copy, CreditCard, Eye, EyeOff } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+    ProviderOAuthSettingsPanel,
+    type ProviderOAuthSettings,
+} from '@/components/upentra/provider-oauth-settings';
 import type { ServerModes } from '@/types';
 
 type SettingsProps = ServerModes & {
@@ -11,6 +19,21 @@ type ManagedReadiness = {
     providerAccounts: number;
     hasGlobalMarkup: boolean;
     catalogSizes: number;
+};
+
+type BillingSettings = {
+    require_payment_for_managed: boolean;
+    stripe_key: string;
+    has_stripe_secret: boolean;
+    stripe_secret_preview: string;
+    has_webhook_secret: boolean;
+    webhook_secret_preview: string;
+    stripe_metered_price_id: string;
+    stripe_meter_event: string;
+    billing_threshold_cents: number;
+    billing_grace_days: number;
+    billing_delete_after_days: number;
+    webhook_url: string;
 };
 
 const switches: {
@@ -31,7 +54,7 @@ const switches: {
         prop: 'ownProvider',
         label: 'Own provider account',
         description:
-            'Customers connect their own DigitalOcean or Hetzner token and pay the provider directly.',
+            'Customers connect their own DigitalOcean (OAuth or token) or Hetzner token and pay the provider directly.',
     },
     {
         name: 'byo',
@@ -59,10 +82,53 @@ const switches: {
 export default function AdminSettings({
     settings,
     managedReadiness,
+    billing,
+    providerOAuth,
 }: {
     settings: SettingsProps;
     managedReadiness?: ManagedReadiness;
+    billing?: BillingSettings;
+    providerOAuth?: ProviderOAuthSettings;
 }) {
+    const [showSecret, setShowSecret] = useState(false);
+    const [showWebhookSecret, setShowWebhookSecret] = useState(false);
+    const [copiedWebhook, setCopiedWebhook] = useState(false);
+
+    const billingForm = useForm({
+        require_payment_for_managed:
+            billing?.require_payment_for_managed ?? true,
+        stripe_key: billing?.stripe_key ?? '',
+        stripe_secret: '',
+        stripe_webhook_secret: '',
+        stripe_metered_price_id: billing?.stripe_metered_price_id ?? '',
+        stripe_meter_event:
+            billing?.stripe_meter_event ?? 'upentra_managed_usage',
+        billing_threshold_cents: billing?.billing_threshold_cents ?? 10000,
+        billing_grace_days: billing?.billing_grace_days ?? 7,
+        billing_delete_after_days: billing?.billing_delete_after_days ?? 14,
+    });
+
+    const saveBilling = (event: FormEvent) => {
+        event.preventDefault();
+        billingForm.put('/admin/settings/billing', {
+            preserveScroll: true,
+            onSuccess: () => {
+                billingForm.setData((prev) => ({
+                    ...prev,
+                    stripe_secret: '',
+                    stripe_webhook_secret: '',
+                }));
+            },
+        });
+    };
+
+    const copyWebhook = () => {
+        if (!billing?.webhook_url) return;
+        navigator.clipboard?.writeText(billing.webhook_url);
+        setCopiedWebhook(true);
+        setTimeout(() => setCopiedWebhook(false), 1800);
+    };
+
     return (
         <>
             <Head title="Platform settings" />
@@ -176,6 +242,340 @@ export default function AdminSettings({
                             </li>
                         </ul>
                     </section>
+                ) : null}
+
+                {billing ? (
+                    <section
+                        aria-labelledby="payment-config"
+                        className="max-w-2xl rounded-lg border bg-card p-5"
+                    >
+                        <div className="flex items-start justify-between gap-3 border-b pb-4">
+                            <div className="flex items-start gap-3">
+                                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-signal/10 text-signal">
+                                    <CreditCard className="size-4" />
+                                </div>
+                                <div>
+                                    <h2
+                                        id="payment-config"
+                                        className="text-base font-semibold"
+                                    >
+                                        Payment &amp; Billing Configuration (Stripe)
+                                    </h2>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                        Configure Stripe keys and payment gating for Managed server provisioning.
+                                    </p>
+                                </div>
+                            </div>
+                            <span
+                                className={
+                                    billing.has_stripe_secret
+                                        ? 'rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600'
+                                        : 'rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-600'
+                                }
+                            >
+                                {billing.has_stripe_secret
+                                    ? 'Configured'
+                                    : 'Not configured'}
+                            </span>
+                        </div>
+
+                        <form
+                            onSubmit={saveBilling}
+                            className="mt-4 flex flex-col gap-4"
+                        >
+                            <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 p-3.5">
+                                <input
+                                    type="checkbox"
+                                    checked={
+                                        billingForm.data
+                                            .require_payment_for_managed
+                                    }
+                                    onChange={(e) =>
+                                        billingForm.setData(
+                                            'require_payment_for_managed',
+                                            e.target.checked,
+                                        )
+                                    }
+                                    className="mt-0.5 size-4 accent-[var(--signal)]"
+                                />
+                                <span className="grid gap-0.5 text-sm">
+                                    <span className="font-medium">
+                                        Require payment before provisioning Managed servers
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">
+                                        Customers must have an active billing subscription and payment method on file before they can create a Managed server.
+                                    </span>
+                                </span>
+                            </label>
+
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="stripe_key">
+                                        Stripe Publishable Key
+                                    </Label>
+                                    <Input
+                                        id="stripe_key"
+                                        value={billingForm.data.stripe_key}
+                                        onChange={(e) =>
+                                            billingForm.setData(
+                                                'stripe_key',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="pk_live_... or pk_test_..."
+                                    />
+                                </div>
+
+                                <div className="grid gap-1.5">
+                                    <div className="flex items-center justify-between">
+                                        <Label htmlFor="stripe_secret">
+                                            Stripe Secret Key
+                                        </Label>
+                                        {billing.has_stripe_secret && (
+                                            <span className="text-[11px] text-muted-foreground">
+                                                Saved (
+                                                {billing.stripe_secret_preview ||
+                                                    '••••'}
+                                                )
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="relative">
+                                        <Input
+                                            id="stripe_secret"
+                                            type={
+                                                showSecret ? 'text' : 'password'
+                                            }
+                                            value={
+                                                billingForm.data.stripe_secret
+                                            }
+                                            onChange={(e) =>
+                                                billingForm.setData(
+                                                    'stripe_secret',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder={
+                                                billing.has_stripe_secret
+                                                    ? 'Leave blank to keep existing'
+                                                    : 'sk_live_... or sk_test_...'
+                                            }
+                                            className="pr-9"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setShowSecret((v) => !v)
+                                            }
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                            aria-label="Toggle Stripe secret visibility"
+                                        >
+                                            {showSecret ? (
+                                                <EyeOff className="size-4" />
+                                            ) : (
+                                                <Eye className="size-4" />
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="grid gap-1.5">
+                                    <div className="flex items-center justify-between">
+                                        <Label htmlFor="stripe_webhook_secret">
+                                            Stripe Webhook Secret
+                                        </Label>
+                                        {billing.has_webhook_secret && (
+                                            <span className="text-[11px] text-muted-foreground">
+                                                Saved (
+                                                {billing.webhook_secret_preview ||
+                                                    '••••'}
+                                                )
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="relative">
+                                        <Input
+                                            id="stripe_webhook_secret"
+                                            type={
+                                                showWebhookSecret
+                                                    ? 'text'
+                                                    : 'password'
+                                            }
+                                            value={
+                                                billingForm.data
+                                                    .stripe_webhook_secret
+                                            }
+                                            onChange={(e) =>
+                                                billingForm.setData(
+                                                    'stripe_webhook_secret',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder={
+                                                billing.has_webhook_secret
+                                                    ? 'Leave blank to keep existing'
+                                                    : 'whsec_...'
+                                            }
+                                            className="pr-9"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setShowWebhookSecret((v) => !v)
+                                            }
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                            aria-label="Toggle webhook secret visibility"
+                                        >
+                                            {showWebhookSecret ? (
+                                                <EyeOff className="size-4" />
+                                            ) : (
+                                                <Eye className="size-4" />
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="stripe_metered_price_id">
+                                        Metered Usage Price ID
+                                    </Label>
+                                    <Input
+                                        id="stripe_metered_price_id"
+                                        value={
+                                            billingForm.data
+                                                .stripe_metered_price_id
+                                        }
+                                        onChange={(e) =>
+                                            billingForm.setData(
+                                                'stripe_metered_price_id',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="price_..."
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid gap-4 sm:grid-cols-4">
+                                <div className="grid gap-1.5 sm:col-span-1">
+                                    <Label htmlFor="stripe_meter_event">
+                                        Meter Event
+                                    </Label>
+                                    <Input
+                                        id="stripe_meter_event"
+                                        value={
+                                            billingForm.data.stripe_meter_event
+                                        }
+                                        onChange={(e) =>
+                                            billingForm.setData(
+                                                'stripe_meter_event',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="billing_threshold_cents">
+                                        Threshold (cents)
+                                    </Label>
+                                    <Input
+                                        id="billing_threshold_cents"
+                                        type="number"
+                                        min={100}
+                                        value={
+                                            billingForm.data
+                                                .billing_threshold_cents
+                                        }
+                                        onChange={(e) =>
+                                            billingForm.setData(
+                                                'billing_threshold_cents',
+                                                Number(e.target.value),
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="billing_grace_days">
+                                        Grace days
+                                    </Label>
+                                    <Input
+                                        id="billing_grace_days"
+                                        type="number"
+                                        min={1}
+                                        value={
+                                            billingForm.data.billing_grace_days
+                                        }
+                                        onChange={(e) =>
+                                            billingForm.setData(
+                                                'billing_grace_days',
+                                                Number(e.target.value),
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="billing_delete_after_days">
+                                        Delete after (days)
+                                    </Label>
+                                    <Input
+                                        id="billing_delete_after_days"
+                                        type="number"
+                                        min={1}
+                                        value={
+                                            billingForm.data
+                                                .billing_delete_after_days
+                                        }
+                                        onChange={(e) =>
+                                            billingForm.setData(
+                                                'billing_delete_after_days',
+                                                Number(e.target.value),
+                                            )
+                                        }
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs">
+                                <div className="min-w-0">
+                                    <span className="font-medium text-foreground">
+                                        Stripe Webhook URL:{' '}
+                                    </span>
+                                    <code className="truncate font-mono text-muted-foreground">
+                                        {billing.webhook_url}
+                                    </code>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={copyWebhook}
+                                    className="inline-flex shrink-0 items-center gap-1 rounded border bg-card px-2 py-1 text-xs font-medium hover:border-foreground/30"
+                                >
+                                    {copiedWebhook ? (
+                                        <>
+                                            <Check className="size-3 text-emerald-600" />
+                                            Copied
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Copy className="size-3" />
+                                            Copy
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+
+                            <div>
+                                <Button disabled={billingForm.processing}>
+                                    {billingForm.processing
+                                        ? 'Saving...'
+                                        : 'Save payment settings'}
+                                </Button>
+                            </div>
+                        </form>
+                    </section>
+                ) : null}
+
+                {providerOAuth ? (
+                    <ProviderOAuthSettingsPanel settings={providerOAuth} />
                 ) : null}
             </div>
         </>

@@ -3,14 +3,10 @@
 use App\Domains\Monitoring\Http\AgentMetricsController;
 use App\Http\Controllers\Api\V1\ApplicationController;
 use App\Http\Controllers\Api\V1\DeploymentController;
+use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\ResourceController;
 use App\Http\Controllers\Api\V1\ServerController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
 
 // Metrics agent on each server (bearer token = "{server ulid}.{secret}").
 Route::post('agent/metrics', AgentMetricsController::class)
@@ -18,8 +14,10 @@ Route::post('agent/metrics', AgentMetricsController::class)
     ->name('agent.metrics');
 
 // Every v1 route names the token ability it needs; policies then check the team role.
-Route::prefix('v1')->middleware(['auth:sanctum', 'throttle:60,1'])->name('api.v1.')->group(function () {
+Route::prefix('v1')->middleware(['auth:sanctum', 'throttle:api-v1'])->name('api.v1.')->group(function () {
     Route::middleware('ability:read')->group(function () {
+        Route::get('me', MeController::class)->name('me');
+
         Route::get('servers', [ServerController::class, 'index'])->name('servers.index');
         Route::get('servers/{server}', [ServerController::class, 'show'])->name('servers.show');
 
@@ -32,11 +30,11 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'throttle:60,1'])->name('api.v1
         Route::get('templates', [ResourceController::class, 'templates'])->name('templates.index');
     });
 
-    Route::middleware('ability:write')->group(function () {
+    Route::middleware(['ability:write', 'throttle:api-v1-writes'])->group(function () {
         Route::post('servers/{server}/reboot', [ServerController::class, 'reboot'])->name('servers.reboot');
     });
 
-    Route::middleware('ability:deploy')->group(function () {
+    Route::middleware(['ability:deploy', 'throttle:api-v1-writes'])->group(function () {
         Route::post('applications/{application}/deploy', [DeploymentController::class, 'deploy'])->name('applications.deploy');
         Route::post('applications/{application}/deployments/{deployment}/rollback', [DeploymentController::class, 'rollback'])
             ->scopeBindings()

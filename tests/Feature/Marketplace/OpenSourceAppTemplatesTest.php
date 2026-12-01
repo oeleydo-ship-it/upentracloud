@@ -75,7 +75,8 @@ it('runs the EspoCRM daemon on the same files as the web app', function () {
 it('lets Kimai answer the health check and the app domain', function () {
     $env = seededCompose('kimai')['services']['kimai']['environment'];
 
-    expect($env['TRUSTED_HOSTS'])->toContain('127.0.0.1')->toContain('{{UPENTRA_DOMAIN}}')
+    // Kimai splits TRUSTED_HOSTS on "|": a comma list is read as one regex and trusts nothing.
+    expect($env['TRUSTED_HOSTS'])->toBe('localhost|127.0.0.1|{{UPENTRA_DOMAIN}}')
         ->and($env['DATABASE_URL'])->toStartWith('mysql://kimai:{{DB_PASSWORD}}@db:3306/kimai');
 });
 
@@ -85,7 +86,15 @@ it('creates the Healthchecks admin after migrating and before the web server sta
 
     expect($services['web']['depends_on']['setup']['condition'])->toBe('service_completed_successfully')
         ->and($setup)->toContain('manage.py migrate &&')->toContain('create_superuser')
-        ->and($services['web']['environment']['REGISTRATION_OPEN'])->toBe('False');
+        ->and($services['web']['environment']['REGISTRATION_OPEN'])->toBe('False')
+        ->and($services['web']['environment']['ALLOWED_HOSTS'])->toContain('127.0.0.1')->toContain('{{UPENTRA_DOMAIN}}');
+});
+
+it('lets Baserow answer the ready check on 127.0.0.1 as well as its domain', function () {
+    $env = seededCompose('baserow')['services']['baserow']['environment'];
+
+    expect($env['BASEROW_PUBLIC_URL'])->toBe('{{UPENTRA_URL}}')
+        ->and($env['BASEROW_EXTRA_PUBLIC_URLS'])->toBe('http://127.0.0.1:{{UPENTRA_PORT}}');
 });
 
 it('runs the Hoppscotch migrations before the app starts and serves everything on one port', function () {

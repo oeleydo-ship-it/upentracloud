@@ -6,8 +6,10 @@ namespace App\Domains\Servers\Actions;
 
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Billing\Contracts\BillingGateway;
+use App\Domains\Billing\Gateways\FakeBillingGateway;
 use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Billing\Services\ServerPricing;
+use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Models\ProviderAccount;
@@ -146,12 +148,19 @@ final class CreateServer
         // card must be on file. The price is snapshotted so later changes never reprice it.
         $price = app(ServerPricing::class)->quote($size);
 
-        if ($team->dunning_step !== null && $team->dunning_step !== 'deleted') {
-            throw ValidationException::withMessages(['payment' => 'Pay the overdue invoice in Billing before creating managed servers.']);
-        }
+        if ((bool) $this->settings->get(PlatformSettingKey::BillingRequirePaymentForManaged)) {
+            if ($team->dunning_step !== null && $team->dunning_step !== 'deleted') {
+                throw ValidationException::withMessages(['payment' => 'Pay the overdue invoice in Billing before creating managed servers.']);
+            }
 
-        if (! app(BillingGateway::class)->hasPaymentMethod($team)) {
-            throw ValidationException::withMessages(['payment' => 'Add a card in Billing before creating a managed server.']);
+            $gateway = app(BillingGateway::class);
+            if ($gateway instanceof FakeBillingGateway && ! app()->runningUnitTests()) {
+                throw ValidationException::withMessages(['payment' => 'Managed server billing is not configured yet. Configure Stripe in SuperAdmin → Settings first.']);
+            }
+
+            if (! $gateway->hasPaymentMethod($team)) {
+                throw ValidationException::withMessages(['payment' => 'Add a payment method and active subscription in Billing before creating a managed server.']);
+            }
         }
 
         return [...$attributes, 'hourly_price' => $price['hourly'], 'monthly_cap' => $price['monthly']];

@@ -27,3 +27,6 @@ if ! grep -qF @sh('"' . $pkg . '"') composer.json 2>/dev/null; then
     composer require @sh($pkg) --no-interaction
 fi
 @endforeach
+@if (($dashboardInstall ?? null) !== null)
+{!! $dashboardInstall !!}
+@endif

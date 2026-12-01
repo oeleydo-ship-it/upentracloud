@@ -49,7 +49,7 @@ class ServerActionController extends Controller
 
     public function reboot(Server $server, ServerPower $power): RedirectResponse
     {
-        Gate::authorize('manage', $server);
+        Gate::authorize('operate', $server);
         $power->reboot($server);
 
         return $this->done("{$server->name} is rebooting.");
@@ -57,7 +57,7 @@ class ServerActionController extends Controller
 
     public function powerOff(Server $server, ServerPower $power): RedirectResponse
     {
-        Gate::authorize('manage', $server);
+        Gate::authorize('operate', $server);
         $power->powerOff($server);
 
         return $this->done("{$server->name} is powered off.");
@@ -65,7 +65,7 @@ class ServerActionController extends Controller
 
     public function powerOn(Server $server, ServerPower $power): RedirectResponse
     {
-        Gate::authorize('manage', $server);
+        Gate::authorize('operate', $server);
         $power->powerOn($server);
 
         return $this->done("{$server->name} is starting.");
@@ -136,7 +136,7 @@ class ServerActionController extends Controller
 
     public function restartService(Server $server, string $service, SshService $ssh, AuditLogger $audit): RedirectResponse
     {
-        Gate::authorize('manage', $server);
+        Gate::authorize('operate', $server);
 
         $unit = self::SERVICES[$service] ?? null;
         if ($unit === null) {
@@ -253,9 +253,17 @@ class ServerActionController extends Controller
         return $this->done('Metrics agent updated.');
     }
 
-    public function destroy(Server $server, DeleteServer $deleteServer): RedirectResponse
+    public function destroy(Request $request, Server $server, DeleteServer $deleteServer): RedirectResponse
     {
         Gate::authorize('manage', $server);
+
+        // Typed confirmation, checked here too so a bare DELETE can't skip the dialog.
+        // TrimStrings has already removed surrounding spaces; the match is case-sensitive.
+        $typed = $request->input('confirm_name');
+        if (! is_string($typed) || $typed !== $server->name) {
+            throw ValidationException::withMessages(['confirm_name' => "Type {$server->name} to confirm."]);
+        }
+
         $deleteServer->handle($server);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$server->name} is being removed."]);
@@ -309,6 +317,14 @@ class ServerActionController extends Controller
             'servers.*' => ['string', 'size:26'],
             'tag' => ['nullable', 'string', 'max:32', 'regex:/^[A-Za-z0-9._-]+$/'],
         ]);
+
+        if ($data['action'] === 'delete') {
+            $selected = count(array_unique($data['servers']));
+            $phrase = "delete {$selected} ".($selected === 1 ? 'server' : 'servers');
+            if ($request->input('confirm_text') !== $phrase) {
+                throw ValidationException::withMessages(['confirm_text' => "Type {$phrase} to confirm."]);
+            }
+        }
 
         $targets = Server::query()->whereIn('ulid', $data['servers'])->get();
         $count = 0;

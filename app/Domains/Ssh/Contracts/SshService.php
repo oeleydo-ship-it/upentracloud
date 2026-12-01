@@ -38,6 +38,13 @@ interface SshService
 
     public function checkConnection(Server $server): bool;
 
+    /**
+     * A root login shell on a PTY of the given size (TERM=xterm-256color).
+     *
+     * @throws SshException
+     */
+    public function openShell(Server $server, int $cols, int $rows): InteractiveShell;
+
     /** @throws SshException */
     public function restartService(Server $server, string $service): CommandResult;
 

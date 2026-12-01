@@ -1,6 +1,18 @@
 import { Head, router } from '@inertiajs/react';
+import {
+    AlertTriangle,
+    Check,
+    CreditCard,
+    Gauge,
+    Minus,
+    Network,
+    Receipt,
+    Sparkles,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import type { QuotaStatus } from '@/components/upentra/plan-limit-alert';
+import { TeamSettingsTabs } from '@/components/upentra/team-settings-tabs';
 import { UsageBar } from '@/components/upentra/usage-bar';
 import { cn } from '@/lib/utils';
 
@@ -73,6 +85,79 @@ function gigabytes(bytes: number): string {
     return `${(bytes / 1024 ** 3).toFixed(bytes > 10 * 1024 ** 3 ? 0 : 1)} GB`;
 }
 
+/** What a plan includes, as lines for its card. */
+function planLines(p: PlanInfo): { text: string; included: boolean }[] {
+    return [
+        { text: limitText(p.limits.servers, 'server', 'servers'), included: true },
+        { text: limitText(p.limits.apps, 'app', 'apps'), included: true },
+        {
+            text:
+                p.limits.deploysPerMonth === null
+                    ? 'Unlimited deploys'
+                    : `${p.limits.deploysPerMonth} deploys a month`,
+            included: true,
+        },
+        { text: limitText(p.limits.members, 'member', 'members'), included: true },
+        {
+            text: limitText(p.limits.databases, 'database', 'databases'),
+            included: true,
+        },
+        {
+            text: limitText(p.limits.domains, 'custom domain', 'custom domains'),
+            included: true,
+        },
+        {
+            text:
+                limitText(
+                    p.limits.backupSchedules,
+                    'backup schedule',
+                    'backup schedules',
+                ) +
+                (p.limits.backupRetentionDays === null
+                    ? ''
+                    : `, kept up to ${p.limits.backupRetentionDays} days`) +
+                (p.features.hourlyBackups ? ', hourly' : ''),
+            included: true,
+        },
+        {
+            text: p.features.apiAccess
+                ? `API: ${limitText(p.limits.apiTokens, 'token', 'tokens').toLowerCase()}, ${p.limits.apiRequestsPerMinute} requests a minute`
+                : 'No API access',
+            included: p.features.apiAccess,
+        },
+        { text: 'IP allowlist', included: p.features.ipAllowlist },
+        { text: 'Marketplace apps', included: true },
+        { text: 'Priority support', included: p.prioritySupport },
+    ];
+}
+
+function StatCard({
+    icon,
+    label,
+    value,
+    hint,
+}: {
+    icon: ReactNode;
+    label: string;
+    value: ReactNode;
+    hint: string;
+}) {
+    return (
+        <div className="flex flex-col gap-3 rounded-xl border bg-card p-5">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span className="flex size-8 items-center justify-center rounded-lg bg-muted text-foreground">
+                    {icon}
+                </span>
+                {label}
+            </div>
+            <div className="text-2xl font-semibold tracking-tight tabular-nums">
+                {value}
+            </div>
+            <p className="text-xs text-muted-foreground">{hint}</p>
+        </div>
+    );
+}
+
 export default function TeamBilling({
     team,
     plan,
@@ -99,118 +184,162 @@ export default function TeamBilling({
             { plan: slug },
             { preserveScroll: true },
         );
+    const openPortal = () => (window.location.href = `${base}/portal`);
+
+    const status = pastDue
+        ? { text: 'Payment failed', className: 'bg-halt/10 text-halt' }
+        : subscribed
+          ? {
+                text: 'Active',
+                className:
+                    'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+            }
+          : { text: 'No card on file', className: 'bg-muted text-muted-foreground' };
 
     return (
         <>
             <Head title="Billing" />
-            <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8">
-                <div>
-                    <h1 className="text-3xl font-semibold tracking-tight">
-                        Billing
-                    </h1>
-                    <p className="mt-1 text-muted-foreground">
-                        {team.name} is on the{' '}
-                        <span className="font-medium text-foreground">
-                            {plan.name}
-                        </span>{' '}
-                        plan.
-                    </p>
-                </div>
+            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 p-6 lg:p-8">
+                <TeamSettingsTabs
+                    team={team}
+                    active="billing"
+                    actions={
+                        can.manageBilling && subscribed ? (
+                            <Button variant="outline" onClick={openPortal}>
+                                <CreditCard className="size-4" />
+                                Manage card and invoices
+                            </Button>
+                        ) : null
+                    }
+                />
 
                 {pastDue ? (
                     <div
                         role="alert"
-                        className="max-w-3xl rounded-lg border border-halt/40 bg-halt/5 p-4"
+                        className="flex flex-wrap items-start gap-3 rounded-xl border border-halt/40 bg-halt/5 p-4"
                     >
-                        <p className="font-medium text-halt">Payment failed</p>
-                        <p className="mt-1">
-                            We couldn&apos;t collect the latest invoice. Update
-                            the card to keep managed servers running.
-                        </p>
+                        <AlertTriangle className="mt-0.5 size-5 shrink-0 text-halt" />
+                        <div className="min-w-0 flex-1">
+                            <p className="font-medium text-halt">
+                                Payment failed
+                            </p>
+                            <p className="mt-0.5 text-sm">
+                                We couldn&apos;t collect the latest invoice.
+                                Update the card to keep managed servers
+                                running.
+                            </p>
+                        </div>
                         {can.manageBilling ? (
-                            <Button
-                                className="mt-3"
-                                variant="outline"
-                                onClick={() =>
-                                    (window.location.href = `${base}/portal`)
-                                }
-                            >
+                            <Button variant="outline" onClick={openPortal}>
                                 Update card
                             </Button>
                         ) : null}
                     </div>
                 ) : null}
 
+                {/* Overview */}
                 <section
-                    aria-labelledby="usage"
-                    className="flex max-w-3xl flex-col gap-4"
+                    aria-label="Overview"
+                    className="grid gap-4 lg:grid-cols-3"
                 >
-                    <h2 id="usage" className="text-base font-semibold">
-                        This month
-                    </h2>
-                    <div className="grid gap-5 rounded-lg border bg-card p-5 sm:grid-cols-2">
-                        {QUOTA_LABELS.map(([key, label]) => (
-                            <UsageBar
-                                key={key}
-                                label={label}
-                                used={quotas[key].used}
-                                limit={quotas[key].limit}
-                            />
-                        ))}
-                    </div>
-                    <dl className="grid gap-4 sm:grid-cols-2">
-                        <div className="rounded-lg border bg-card p-4">
-                            <dt className="text-sm text-muted-foreground">
-                                Managed servers so far
-                            </dt>
-                            <dd className="mt-1 text-xl font-semibold tabular-nums">
-                                ${usage.managed}
-                            </dd>
-                            <dd className="text-xs text-muted-foreground">
-                                Billed hourly, never more than each
-                                server&apos;s monthly price.
-                            </dd>
-                        </div>
-                        <div className="rounded-lg border bg-card p-4">
-                            <dt className="text-sm text-muted-foreground">
-                                Bandwidth
-                            </dt>
-                            <dd className="mt-1 text-xl font-semibold tabular-nums">
-                                {gigabytes(usage.bandwidthBytes)}
-                            </dd>
-                            <dd className="text-xs text-muted-foreground">
-                                Included; shown for your information.
-                            </dd>
-                        </div>
-                    </dl>
-                    {can.manageBilling && subscribed ? (
-                        <div>
-                            <Button
-                                variant="outline"
-                                onClick={() =>
-                                    (window.location.href = `${base}/portal`)
-                                }
+                    <div className="relative flex flex-col gap-3 overflow-hidden rounded-xl border bg-card p-5">
+                        <div
+                            aria-hidden="true"
+                            className="absolute inset-x-0 top-0 h-1 bg-primary"
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                                <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                    <Sparkles className="size-4" />
+                                </span>
+                                Current plan
+                            </span>
+                            <span
+                                className={cn(
+                                    'rounded-full px-2 py-0.5 text-xs font-medium',
+                                    status.className,
+                                )}
                             >
-                                Manage card and invoices
-                            </Button>
+                                {status.text}
+                            </span>
                         </div>
-                    ) : null}
+                        <div className="flex items-baseline gap-2">
+                            <span className="text-2xl font-semibold tracking-tight">
+                                {plan.name}
+                            </span>
+                            <span className="text-sm text-muted-foreground">
+                                {plan.priceMonthly === null
+                                    ? 'Price not set'
+                                    : `$${plan.priceMonthly} / month`}
+                            </span>
+                        </div>
+                        <a
+                            href="#plans"
+                            className="text-xs font-medium text-primary hover:underline"
+                        >
+                            Compare plans
+                        </a>
+                    </div>
+                    <StatCard
+                        icon={<Receipt className="size-4" />}
+                        label="Managed servers so far"
+                        value={`$${usage.managed}`}
+                        hint="Billed hourly, never more than each server's monthly price."
+                    />
+                    <StatCard
+                        icon={<Network className="size-4" />}
+                        label="Bandwidth"
+                        value={gigabytes(usage.bandwidthBytes)}
+                        hint="Included; shown for your information."
+                    />
                 </section>
 
+                {/* Usage */}
                 <section
-                    aria-labelledby="plans"
+                    aria-labelledby="usage"
                     className="flex flex-col gap-4"
                 >
-                    <h2 id="plans" className="text-base font-semibold">
-                        Plans
-                    </h2>
-                    {!subscribed && can.manageBilling ? (
-                        <p className="max-w-3xl text-sm text-muted-foreground">
-                            Choosing a plan, Free included, adds your card. A
-                            card is needed before creating managed servers.
-                        </p>
-                    ) : null}
-                    <ul className="grid max-w-5xl gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <div className="flex items-center gap-2">
+                        <Gauge className="size-4 text-muted-foreground" />
+                        <h2 id="usage" className="text-base font-semibold">
+                            Usage this month
+                        </h2>
+                    </div>
+                    <div className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 lg:grid-cols-4">
+                        {QUOTA_LABELS.map(([key, label]) => (
+                            <div key={key} className="bg-card p-5">
+                                <UsageBar
+                                    label={label}
+                                    used={quotas[key].used}
+                                    limit={quotas[key].limit}
+                                />
+                            </div>
+                        ))}
+                    </div>
+                </section>
+
+                {/* Plans */}
+                <section
+                    id="plans"
+                    aria-labelledby="plans-heading"
+                    className="flex scroll-mt-6 flex-col gap-4"
+                >
+                    <div>
+                        <h2
+                            id="plans-heading"
+                            className="text-base font-semibold"
+                        >
+                            Plans
+                        </h2>
+                        {!subscribed && can.manageBilling ? (
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Choosing a plan, Free included, adds your card.
+                                A card is needed before creating managed
+                                servers.
+                            </p>
+                        ) : null}
+                    </div>
+                    <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                         {plans.map((p) => {
                             const current = p.slug === plan.slug;
 
@@ -218,94 +347,60 @@ export default function TeamBilling({
                                 <li
                                     key={p.slug}
                                     className={cn(
-                                        'flex flex-col gap-3 rounded-lg border bg-card p-5',
-                                        current && 'border-signal',
+                                        'relative flex flex-col gap-5 rounded-xl border bg-card p-5',
+                                        current &&
+                                            'border-primary ring-1 ring-primary',
                                     )}
                                 >
-                                    <div>
+                                    <div className="flex items-start justify-between gap-2">
                                         <h3 className="font-semibold">
                                             {p.name}
                                         </h3>
-                                        <p className="text-sm text-muted-foreground">
-                                            {p.priceMonthly === null
-                                                ? 'Price not set'
-                                                : `$${p.priceMonthly} a month`}
-                                        </p>
-                                    </div>
-                                    <ul className="flex flex-1 flex-col gap-1 text-sm">
-                                        <li>
-                                            {limitText(
-                                                p.limits.servers,
-                                                'server',
-                                                'servers',
-                                            )}
-                                        </li>
-                                        <li>
-                                            {limitText(
-                                                p.limits.apps,
-                                                'app',
-                                                'apps',
-                                            )}
-                                        </li>
-                                        <li>
-                                            {p.limits.deploysPerMonth === null
-                                                ? 'Unlimited deploys'
-                                                : `${p.limits.deploysPerMonth} deploys a month`}
-                                        </li>
-                                        <li>
-                                            {limitText(
-                                                p.limits.members,
-                                                'member',
-                                                'members',
-                                            )}
-                                        </li>
-                                        <li>
-                                            {limitText(
-                                                p.limits.databases,
-                                                'database',
-                                                'databases',
-                                            )}
-                                        </li>
-                                        <li>
-                                            {limitText(
-                                                p.limits.domains,
-                                                'custom domain',
-                                                'custom domains',
-                                            )}
-                                        </li>
-                                        <li>
-                                            {limitText(
-                                                p.limits.backupSchedules,
-                                                'backup schedule',
-                                                'backup schedules',
-                                            )}
-                                            {p.limits.backupRetentionDays ===
-                                            null
-                                                ? ''
-                                                : `, kept up to ${p.limits.backupRetentionDays} days`}
-                                            {p.features.hourlyBackups
-                                                ? ', hourly'
-                                                : ''}
-                                        </li>
-                                        <li>
-                                            {p.features.apiAccess
-                                                ? `API: ${limitText(p.limits.apiTokens, 'token', 'tokens').toLowerCase()}, ${p.limits.apiRequestsPerMinute} requests a minute`
-                                                : 'No API access'}
-                                        </li>
-                                        {p.features.ipAllowlist ? (
-                                            <li>IP allowlist</li>
+                                        {current ? (
+                                            <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                                Current
+                                            </span>
                                         ) : null}
-                                        <li>
-                                            Marketplace apps
-                                            {p.prioritySupport
-                                                ? ' and priority support'
-                                                : ''}
-                                        </li>
+                                    </div>
+                                    <div className="-mt-3">
+                                        {p.priceMonthly === null ? (
+                                            <span className="text-sm text-muted-foreground">
+                                                Price not set
+                                            </span>
+                                        ) : (
+                                            <span className="flex items-baseline gap-1">
+                                                <span className="text-3xl font-semibold tracking-tight tabular-nums">
+                                                    ${p.priceMonthly}
+                                                </span>
+                                                <span className="text-sm text-muted-foreground">
+                                                    / month
+                                                </span>
+                                            </span>
+                                        )}
+                                    </div>
+                                    <ul className="flex flex-1 flex-col gap-2 border-t pt-4 text-sm">
+                                        {planLines(p).map((line) => (
+                                            <li
+                                                key={line.text}
+                                                className={cn(
+                                                    'flex gap-2',
+                                                    !line.included &&
+                                                        'text-muted-foreground',
+                                                )}
+                                            >
+                                                {line.included ? (
+                                                    <Check className="mt-0.5 size-4 shrink-0 text-primary" />
+                                                ) : (
+                                                    <Minus className="mt-0.5 size-4 shrink-0" />
+                                                )}
+                                                <span>{line.text}</span>
+                                            </li>
+                                        ))}
                                     </ul>
                                     {current && subscribed ? (
-                                        <p className="text-sm font-medium text-signal">
+                                        <Button variant="secondary" disabled>
                                             Your plan
-                                        </p>
+                                        </Button>
                                     ) : can.manageBilling ? (
                                         <Button
                                             variant={

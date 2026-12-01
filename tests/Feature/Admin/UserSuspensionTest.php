@@ -9,7 +9,6 @@ use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia;
-use Laravel\Sanctum\Sanctum;
 
 const SUSPENDED_MESSAGE = 'This account is suspended. Contact support if you think this is a mistake.';
 
@@ -97,10 +96,10 @@ it('signs out a suspended user on their next request', function () {
 });
 
 it('refuses API tokens of a suspended user', function () {
+    $plain = apiToken($this->user);
     $this->user->forceFill(['suspended_at' => now()])->save();
-    Sanctum::actingAs($this->user);
 
-    $this->getJson('/api/user')->assertForbidden()->assertJson(['message' => SUSPENDED_MESSAGE]);
+    $this->withToken($plain)->getJson('/api/v1/me')->assertForbidden()->assertJson(['message' => SUSPENDED_MESSAGE]);
 });
 
 it('unsuspends a user', function () {

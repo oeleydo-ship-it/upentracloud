@@ -64,6 +64,10 @@ use InvalidArgumentException;
  * @property Carbon|null $crontab_out_of_sync_at
  * @property Carbon|null $workers_out_of_sync_at
  * @property Carbon|null $created_at
+ * @property string|null $os_name
+ * @property string|null $kernel
+ * @property int|null $cpu_cores
+ * @property list<array{mount: string, totalGb: float, usedGb: float}>|null $disk_partitions
  * @property-read SshKey|null $sshKey
  * @property-read ProviderAccount|null $providerAccount
  * @property-read ServerMetric|null $latestMetric
@@ -95,6 +99,7 @@ class Server extends Model
             'unreachable_since' => 'datetime',
             'postgres_installed_at' => 'datetime',
             'service_status' => 'array',
+            'disk_partitions' => 'array',
             'tags' => 'array',
             'crontab_out_of_sync_at' => 'datetime',
             'workers_out_of_sync_at' => 'datetime',

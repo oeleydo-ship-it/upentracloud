@@ -47,6 +47,15 @@ final class ServerPolicy
         return $team !== null && $user->hasPermission($team, Permission::ManageServers);
     }
 
+    /** Run-time actions (reboot, power, restart services/workers, alerts, scans): managers and operators. */
+    public function operate(User $user, Server $server): bool
+    {
+        $team = $this->teamOf($server);
+
+        return $team !== null && ($user->hasPermission($team, Permission::ManageServers)
+            || $user->hasPermission($team, Permission::OperateServers));
+    }
+
     private function teamOf(Server $server): ?Team
     {
         return Team::query()->whereKey($server->team_id)->first();

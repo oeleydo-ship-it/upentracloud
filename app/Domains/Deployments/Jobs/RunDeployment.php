@@ -8,6 +8,7 @@ use App\Domains\Applications\Services\EnvRenderer;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Enums\StageStatus;
 use App\Domains\Deployments\Events\DeploymentStatusChanged;
+use App\Domains\Deployments\Exceptions\DeploymentCancelled;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Exceptions\StaleDeploymentState;
 use App\Domains\Deployments\Models\Deployment;
@@ -137,6 +138,10 @@ final class RunDeployment implements ShouldQueue
             return;
         } catch (StaleDeploymentState) {
             return; // finished elsewhere (interrupted and marked failed)
+        } catch (DeploymentCancelled) {
+            $this->cancel($deployment, $context);
+
+            return;
         } catch (Throwable $e) {
             report($e);
             $deployment->stages()->where('status', StageStatus::Running)->update(['status' => StageStatus::Failed, 'finished_at' => now()]);
@@ -221,6 +226,20 @@ final class RunDeployment implements ShouldQueue
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /** Stopped on request before traffic moved: the live release is untouched; drop the unfinished one. */
+    private function cancel(Deployment $deployment, DeploymentContext $context): void
+    {
+        try {
+            $deployment->transitionTo(DeploymentStatus::Cancelled);
+        } catch (StaleDeploymentState) {
+            return;
+        }
+
+        $deployment->stages()->where('status', StageStatus::Pending)->update(['status' => StageStatus::Skipped]);
+        LiveUpdate::send(new DeploymentStatusChanged($deployment->application->ulid, $deployment->ulid, DeploymentStatus::Cancelled->value));
+        $this->cleanup($context);
     }
 
     /** The worker died or the job timed out mid-deploy. */
