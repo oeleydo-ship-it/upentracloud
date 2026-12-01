@@ -1,4 +1,4 @@
-import { echo } from '@laravel/echo-react';
+import { liveEcho } from '@/lib/realtime';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
@@ -87,7 +87,7 @@ export function InteractiveTerminal({
             `\r\n\x1b[90m[${reason ?? 'Session ended.'}]\x1b[0m\r\n`,
         );
         if (session.current) {
-            echo().leave(`terminal.${session.current}`);
+            liveEcho()?.leave(`terminal.${session.current}`);
         }
     }, []);
 
@@ -115,6 +115,14 @@ export function InteractiveTerminal({
         setSlow(false);
         t.write(`\x1b[90mConnecting to ${serverName}…\x1b[0m\r\n`);
 
+        const live = liveEcho();
+        if (live === null) {
+            finish(
+                'The terminal needs live updates (Reverb), which are not set up on this panel.',
+            );
+            return;
+        }
+
         let id: string;
         try {
             const res = await jsonRequest<{ session: string }>(
@@ -132,8 +140,7 @@ export function InteractiveTerminal({
         }
         session.current = id;
 
-        echo()
-            .private(`terminal.${id}`)
+        live.private(`terminal.${id}`)
             .subscribed(() => send({ t: 'a' }))
             .error(() =>
                 finish('Could not subscribe to the terminal stream (Reverb).'),
@@ -198,7 +205,7 @@ export function InteractiveTerminal({
                     'DELETE',
                     `/terminal-sessions/${session.current}`,
                 ).catch(() => undefined);
-                echo().leave(`terminal.${session.current}`);
+                liveEcho()?.leave(`terminal.${session.current}`);
             }
             term.current?.dispose();
         },

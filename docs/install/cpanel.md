@@ -99,7 +99,8 @@ If your host has no `flock`, drop the `flock -n storage/queue.lock` part.
 2. Back up the database (cPanel → **Backup**) and your `.env`.
 3. Upload and extract over the old files, **keeping your `.env` and `storage/` folder**.
 4. Run the migrations: cPanel → **Terminal** (if available) `cd ~/upentra && php artisan migrate --force &&
-   php artisan optimize:clear`, or add a one-off cron job with the same command.
+   php artisan optimize:clear`, or add a one-off cron job with the same command. Migrating also adds any
+   new marketplace apps; `php artisan upentra:sync-templates` does just that step and lists what it added.
 
 ## Troubleshooting
 

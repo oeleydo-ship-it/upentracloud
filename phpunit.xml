@@ -33,6 +33,7 @@
         <env name="DB_DATABASE" value="upentra_test"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
+        <env name="MARKETPLACE_SYNC_ON_MIGRATE" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="QUEUE_LONG_CONNECTION" value="sync"/>
         <env name="QUEUE_TERMINAL_CONNECTION" value="sync"/>

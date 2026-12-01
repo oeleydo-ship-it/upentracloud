@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { useEcho } from '@laravel/echo-react';
+import { useLiveEcho } from '@/lib/realtime';
 import {
     Activity as ActivityIcon,
     ArrowLeft,
@@ -376,7 +376,7 @@ export default function ShowServer({
     const operating = ['ready', 'offline', 'suspended'].includes(server.status);
     const reloadProps = { only: ['server', 'steps', 'tasks', 'latestMetric'] };
 
-    useEcho<{ taskUlid: string; chunk: string }>(
+    useLiveEcho<{ taskUlid: string; chunk: string }>(
         `servers.${server.ulid}`,
         '.ServerTaskOutput',
         (event) =>
@@ -386,7 +386,7 @@ export default function ShowServer({
             })),
         [server.ulid],
     );
-    useEcho<{ status: string }>(
+    useLiveEcho<{ status: string }>(
         `servers.${server.ulid}`,
         '.ServerStatusChanged',
         (event) =>

@@ -6,11 +6,8 @@ import AppLayout from '@/layouts/app-layout';
 import AdminLayout from '@/layouts/admin-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
-import { configureEcho } from '@laravel/echo-react';
-
-configureEcho({
-    broadcaster: 'reverb',
-});
+// Configures Echo for live updates, or turns them off when no Reverb key was built in.
+import '@/lib/realtime';
 
 // Set by the setup wizard / admin settings; rendered into app.blade.php.
 const appName =

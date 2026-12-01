@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { useEcho } from '@laravel/echo-react';
+import { useLiveEcho } from '@/lib/realtime';
 import {
     AppWindow,
     ArrowLeft,
@@ -243,7 +243,7 @@ export default function ShowApp({
     const [consoleOut, setConsoleOut] = useState<string>('');
     const [consoleRunning, setConsoleRunning] = useState<boolean>(false);
 
-    useEcho<{ deploymentUlid: string; stage: StageName; chunk: string }>(
+    useLiveEcho<{ deploymentUlid: string; stage: StageName; chunk: string }>(
         `apps.${app.ulid}`,
         '.DeploymentOutput',
         (event) => {
@@ -256,7 +256,7 @@ export default function ShowApp({
         },
         [app.ulid, latestDeployment?.ulid],
     );
-    useEcho(
+    useLiveEcho(
         `apps.${app.ulid}`,
         ['.DeploymentStageChanged', '.DeploymentStatusChanged'],
         () => router.reload(reloadProps),

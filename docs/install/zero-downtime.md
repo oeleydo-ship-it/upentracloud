@@ -22,7 +22,8 @@ Each deploy:
 1. clones the branch into a new `releases/<timestamp>` folder,
 2. links `shared/.env` and `shared/storage` into it,
 3. runs `composer install --no-dev`, builds the assets (`pnpm`/`npm`), then deletes `node_modules`,
-4. runs `php artisan migrate --force` and `php artisan optimize`, **while the old release is still live**,
+4. runs `php artisan migrate --force`, `php artisan upentra:sync-templates` (adds new marketplace apps from
+   `database/templates`; `migrate` does this too) and `php artisan optimize`, **while the old release is still live**,
 5. swaps `current` to the new release atomically (`ln -sfn` + `mv -T`),
 6. restarts queue workers, Horizon and Reverb, optionally reloads PHP-FPM, and checks `HEALTHCHECK_URL`
    (rolls back if it fails),
@@ -47,6 +48,40 @@ curl -o .env https://raw.githubusercontent.com/<you>/<repo>/main/.env.example   
 php -r "echo 'base64:'.base64_encode(random_bytes(32)).PHP_EOL;"                 # paste as APP_KEY
 nano .env   # APP_ENV=production, APP_DEBUG=false, APP_URL, DB_*, REDIS_*, MAIL_*, REVERB_*
 ```
+
+**Live updates (Reverb).** The browser connects to Reverb through Nginx on the panel's own HTTPS
+address, while the app talks to Reverb directly. The `VITE_*` values are baked into the assets when they
+are built, so set them before deploying (changing them later needs a new deploy):
+
+```dotenv
+REVERB_APP_ID=upentra
+REVERB_APP_KEY=<random string>          # e.g. openssl rand -hex 16
+REVERB_APP_SECRET=<random string>
+REVERB_HOST=127.0.0.1                   # how the app reaches Reverb
+REVERB_PORT=8081
+REVERB_SCHEME=http
+REVERB_SERVER_HOST=127.0.0.1
+REVERB_SERVER_PORT=8081
+VITE_REVERB_APP_KEY="${REVERB_APP_KEY}"
+VITE_REVERB_HOST=panel.example.com      # how browsers reach Reverb: your panel's domain
+VITE_REVERB_PORT=443
+VITE_REVERB_SCHEME=https
+```
+
+and proxy WebSockets to it in the Nginx site:
+
+```nginx
+location /app {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "Upgrade";
+    proxy_set_header Host $host;
+}
+```
+
+Without `VITE_REVERB_APP_KEY` the panel still works, but pages poll for changes instead of updating
+live and the web terminal is off; the deploy script warns about it.
 
 The deploy user needs read access to the repository (a deploy key in GitHub → Settings → Deploy keys).
 

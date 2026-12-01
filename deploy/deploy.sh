@@ -149,6 +149,11 @@ log "composer install"
 "$COMPOSER_BIN" install --working-dir="$RELEASE" --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress
 
 if [[ "${SKIP_ASSETS:-0}" != "1" ]]; then
+    # VITE_* values are baked into the assets at build time. Without a Reverb key the panel has no
+    # live updates (pages fall back to polling and the web terminal is off).
+    if ! grep -Eq '^VITE_REVERB_APP_KEY=.+' "$SHARED/.env"; then
+        log "Warning: VITE_REVERB_APP_KEY is empty in $SHARED/.env, so live updates and the web terminal will be off. Set the REVERB_* and VITE_REVERB_* values (see .env.example)."
+    fi
     NODE_PM="${NODE_PM:-$([[ -f "$RELEASE/pnpm-lock.yaml" ]] && echo pnpm || echo npm)}"
     log "Building assets with $NODE_PM"
     if [[ "$NODE_PM" == "pnpm" ]]; then
@@ -164,6 +169,10 @@ if [[ "${SKIP_MIGRATE:-0}" != "1" ]]; then
     log "Migrating"
     artisan "$RELEASE" migrate --force
 fi
+# Migrating already adds new marketplace templates; this also covers SKIP_MIGRATE=1 and
+# prints what was added. It never changes templates an admin edited or retired.
+log "Syncing marketplace templates"
+artisan "$RELEASE" upentra:sync-templates || log "Some marketplace templates were skipped (see above); deploy continues"
 log "Caching config, routes, views and events"
 artisan "$RELEASE" optimize
 artisan "$RELEASE" storage:link --force > /dev/null 2>&1 || true
