@@ -70,7 +70,12 @@ VITE_REVERB_SCHEME=https
 
 and proxy WebSockets to it in the Nginx site. Match `/app/` **with the trailing slash**: a bare
 `location /app` is a prefix match that also catches the panel's own `/apps` pages and hands them to
-Reverb, which answers "Not found.".
+Reverb, which answers "Not found.". `deploy.sh` repairs an old bare `location /app {` by itself on each
+deploy: it rewrites it, runs `nginx -t`, reloads, and puts the old file back if anything fails. That
+needs passwordless `sudo` for the deploy user (otherwise it only warns); set `NGINX_FIX=0` to turn it off.
+
+Reverb is optional. Without the `REVERB_*`/`VITE_REVERB_*` values the panel still works: pages poll
+for changes instead of updating live, and the web terminal is off.
 
 ```nginx
 location ^~ /app/ {

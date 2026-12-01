@@ -89,6 +89,38 @@ rollback() {
     log "Rolled back. Note: database migrations are not reversed; run migrate:rollback yourself if needed."
 }
 
+# A bare `location /app` (prefix match) also swallows the panel's /apps pages and hands them to
+# Reverb, which answers "Not found.". Rewrite it to `location ^~ /app/` (Reverb only uses /app/<key>),
+# check the config and reload; any failure puts the old files back. Needs passwordless sudo for
+# cp, sed, nginx and systemctl; without it this only warns. NGINX_FIX=0 turns it off.
+NGINX_BARE_APP='location[[:space:]]+/app[[:space:]]*\{'
+fix_reverb_nginx() {
+    [[ "${NGINX_FIX:-1}" == "1" ]] || return 0
+    local files file backup ok=1
+    files="$(grep -rlsE "$NGINX_BARE_APP" /etc/nginx/ 2> /dev/null || true)"
+    [[ -n "$files" ]] || return 0
+
+    local warning="An Nginx site has 'location /app {', which also catches /apps (App Platform shows \"Not found.\"). Change it to 'location ^~ /app/ {' in: $(echo $files) and reload Nginx."
+    if ! sudo -n true 2> /dev/null; then
+        log "Warning: $warning (no passwordless sudo, so it wasn't changed automatically)"
+        return 0
+    fi
+
+    log "Fixing the Reverb block in Nginx so /apps reaches the panel"
+    while read -r file; do
+        backup="$file.upentra-bak"
+        sudo -n cp -p "$file" "$backup" && sudo -n sed -i -E "s#${NGINX_BARE_APP}#location ^~ /app/ {#" "$file" || ok=0
+    done <<< "$files"
+
+    if [[ $ok == 1 ]] && sudo -n nginx -t > /dev/null 2>&1 && { sudo -n systemctl reload nginx 2> /dev/null || sudo -n nginx -s reload; }; then
+        log "Nginx reloaded with 'location ^~ /app/'"
+        while read -r file; do sudo -n rm -f "$file.upentra-bak"; done <<< "$files"
+    else
+        while read -r file; do [[ -f "$file.upentra-bak" ]] && sudo -n mv -f "$file.upentra-bak" "$file"; done <<< "$files"
+        log "Warning: couldn't apply the Nginx fix, so the old config was kept. $warning"
+    fi
+}
+
 if [[ "${1:-}" == "--rollback" ]]; then
     rollback
     exit 0
@@ -196,9 +228,6 @@ ls -1d "$RELEASES"/*/ | sed 's#/$##' | sort -r | tail -n +"$((KEEP_RELEASES + 1)
     rm -rf "$old"
 done
 
-# A bare `location /app` (prefix match) also swallows the panel's /apps pages and sends them to Reverb.
-if grep -rqsE 'location[[:space:]]+/app[[:space:]]*\{' /etc/nginx/ 2> /dev/null; then
-    log "Warning: an Nginx site has 'location /app {', which also catches /apps (App Platform shows \"Not found.\"). Change it to 'location ^~ /app/ {' and reload Nginx."
-fi
+fix_reverb_nginx
 
 log "Deployed $RELEASE_NAME. First deploy? Open the site and finish /install."
