@@ -12,7 +12,13 @@ configureEcho({
     broadcaster: 'reverb',
 });
 
-const appName = import.meta.env.VITE_APP_NAME || 'Upentra Cloud';
+// Set by the setup wizard / admin settings; rendered into app.blade.php.
+const appName =
+    document
+        .querySelector('meta[name="application-name"]')
+        ?.getAttribute('content') ||
+    import.meta.env.VITE_APP_NAME ||
+    'Upentra Cloud';
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
@@ -20,7 +26,7 @@ void createInertiaApp({
         switch (true) {
             case name === 'welcome':
                 return null;
-            case name.startsWith('auth/'):
+            case name.startsWith('auth/') || name.startsWith('install/'):
                 return AuthLayout;
             case name.startsWith('admin/'):
                 return AdminLayout;

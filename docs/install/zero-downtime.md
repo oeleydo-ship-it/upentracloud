@@ -1,0 +1,158 @@
+# Zero-downtime deploys from git
+
+This is how to run Upentra itself on a VPS and ship every `git push` without downtime, the way Ploi,
+Forge/Envoyer and Laravel Cloud do it. The script is [`deploy/deploy.sh`](../../deploy/deploy.sh).
+
+## How it works
+
+```
+/home/upentra/upentra/
+├── repo/                    bare mirror of your git repository (fetched each deploy)
+├── releases/
+│   ├── 20261201120000/      older release (kept for rollback)
+│   └── 20261201130000/      newest release
+├── shared/
+│   ├── .env                 lives across releases
+│   └── storage/             logs, sessions, uploads, install marker
+└── current -> releases/20261201130000
+```
+
+Each deploy:
+
+1. clones the branch into a new `releases/<timestamp>` folder,
+2. links `shared/.env` and `shared/storage` into it,
+3. runs `composer install --no-dev`, builds the assets (`pnpm`/`npm`), then deletes `node_modules`,
+4. runs `php artisan migrate --force` and `php artisan optimize`, **while the old release is still live**,
+5. swaps `current` to the new release atomically (`ln -sfn` + `mv -T`),
+6. restarts queue workers, Horizon and Reverb, optionally reloads PHP-FPM, and checks `HEALTHCHECK_URL`
+   (rolls back if it fails),
+7. deletes all but the newest `KEEP_RELEASES` releases (default 5).
+
+If any step before the swap fails, the half-built release is deleted and the live site is untouched.
+Only one deploy runs at a time (`flock`).
+
+> Migrations run before the swap, so the old code briefly runs against the new schema. Write
+> migrations that the previous release can live with (add columns before using them, drop them a
+> release later).
+
+## First-time server setup
+
+Ubuntu 24.04 with Nginx, PHP 8.4-FPM, MySQL or PostgreSQL, Redis, Node 22 + pnpm, Composer and
+Supervisor. (Ploi / Forge provision all of this for you.)
+
+```bash
+sudo mkdir -p /home/upentra/upentra/shared && sudo chown -R upentra: /home/upentra/upentra
+cd /home/upentra/upentra/shared
+curl -o .env https://raw.githubusercontent.com/<you>/<repo>/main/.env.example   # or copy it in
+php -r "echo 'base64:'.base64_encode(random_bytes(32)).PHP_EOL;"                 # paste as APP_KEY
+nano .env   # APP_ENV=production, APP_DEBUG=false, APP_URL, DB_*, REDIS_*, MAIL_*, REVERB_*
+```
+
+The deploy user needs read access to the repository (a deploy key in GitHub → Settings → Deploy keys).
+
+First deploy:
+
+```bash
+DEPLOY_PATH=/home/upentra/upentra \
+DEPLOY_REPO=git@github.com:<you>/<repo>.git \
+DEPLOY_BRANCH=main \
+bash deploy/deploy.sh          # run from a checkout, or copy deploy.sh to the server
+```
+
+Then:
+
+- **Nginx** `root /home/upentra/upentra/current/public;` (Nginx resolves the symlink per request).
+  Use `fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;` and
+  `fastcgi_param DOCUMENT_ROOT $realpath_root;` so PHP-FPM and opcache see the real release path
+  after a swap.
+- **Scheduler** (crontab of the deploy user):
+  `* * * * * cd /home/upentra/upentra/current && php artisan schedule:run >> /dev/null 2>&1`
+- **Supervisor** programs pointing at `current`:
+  `php /home/upentra/upentra/current/artisan horizon` and
+  `php /home/upentra/upentra/current/artisan reverb:start`.
+  The deploy script sends `horizon:terminate` / `reverb:restart`; Supervisor starts them again from
+  the new release.
+- Open the site: the first visit goes to **`/install`**, where you name the app and create the super
+  admin. After that `/install` is gone for good.
+
+Settings the script reads: `DEPLOY_PATH`, `DEPLOY_REPO`, `DEPLOY_BRANCH`, `DEPLOY_COMMIT`,
+`KEEP_RELEASES`, `PHP_BIN`, `COMPOSER_BIN`, `NODE_PM`, `SKIP_ASSETS`, `SKIP_MIGRATE`,
+`PHP_FPM_SERVICE` (e.g. `php8.4-fpm`, needs passwordless `sudo systemctl reload`) and `HEALTHCHECK_URL`
+(e.g. `https://panel.example.com/up`).
+
+## Rolling back
+
+```bash
+DEPLOY_PATH=/home/upentra/upentra bash /home/upentra/upentra/current/deploy/deploy.sh --rollback
+```
+
+This points `current` at the previous release and restarts workers. It does **not** undo migrations.
+
+## Deploying on push
+
+### Ploi
+
+Ploi has zero-downtime deployments built in: Site → Settings → enable **Zero downtime deployment**, and use
+this deploy script (Ploi provides the release folder as the working directory):
+
+```bash
+composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+corepack enable && pnpm install --frozen-lockfile && pnpm run build && rm -rf node_modules
+php artisan migrate --force
+php artisan optimize
+php artisan storage:link --force
+{RELOAD_PHP_FPM}
+php artisan queue:restart
+php artisan horizon:terminate
+php artisan reverb:restart
+```
+
+Mark `.env` and `storage` as shared (Ploi does this by default) and turn on **Quick deploy** to deploy on
+every push. Alternatively point a plain Ploi/Forge site at `deploy/deploy.sh` with the variables above.
+
+### Laravel Forge + Envoyer
+
+Same commands as Ploi in Envoyer's deployment hooks ("After activate new release": queue/horizon/reverb
+restarts). With Forge's built-in zero-downtime deployments, paste the Ploi script into the deploy script.
+
+### Laravel Cloud
+
+Laravel Cloud builds and swaps releases itself; no script needed.
+
+- **Build commands:** `composer install --no-dev --optimize-autoloader` and
+  `corepack enable && pnpm install --frozen-lockfile && pnpm run build`
+- **Deploy commands:** `php artisan migrate --force`, `php artisan optimize`
+- Add a database, a KV/Redis cache, and a queue worker cluster (`php artisan horizon` or
+  `queue:work`). Reverb: use Laravel Cloud's managed WebSockets and set the `REVERB_*` variables.
+- Cloud injects environment variables instead of a `.env` file; that's fine — the installer only offers
+  its database step when there is neither a `.env` nor an `APP_KEY`. The first visit still goes to
+  `/install` to create the super admin.
+- Storage is ephemeral: point uploads at an S3-compatible bucket (`FILESYSTEM_DISK=s3`). The install lock
+  also lives in the database (`install.completed_at`), so it survives redeploys.
+
+### GitHub Actions (any VPS)
+
+```yaml
+# .github/workflows/deploy.yml
+name: Deploy
+on:
+  push:
+    branches: [main]
+concurrency: deploy-production
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            DEPLOY_PATH=/home/upentra/upentra \
+            DEPLOY_BRANCH=main DEPLOY_COMMIT=${{ github.sha }} \
+            HEALTHCHECK_URL=https://panel.example.com/up \
+            bash /home/upentra/upentra/current/deploy/deploy.sh
+```
+
+(For the very first deploy run the script by hand, since `current/` doesn't exist yet.)

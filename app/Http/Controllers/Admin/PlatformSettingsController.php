@@ -36,7 +36,22 @@ class PlatformSettingsController extends Controller
             ],
             'billing' => $this->billingProps($settings),
             'providerOAuth' => $this->providerOAuthProps($settings),
+            'general' => ['app_name' => (string) $settings->get(PlatformSettingKey::AppName)],
         ]);
+    }
+
+    /** App name chosen in the setup wizard; overrides APP_NAME from the next request. */
+    public function updateGeneral(Request $request, PlatformSettings $settings): RedirectResponse
+    {
+        $validated = $request->validate(['app_name' => ['required', 'string', 'max:60']]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $settings->set(PlatformSettingKey::AppName, trim((string) $validated['app_name']), $user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'App name saved.']);
+
+        return back();
     }
 
     public function updateBilling(Request $request, PlatformSettings $settings): RedirectResponse

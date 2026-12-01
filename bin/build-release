@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+#
+# Builds a ready-to-upload release zip for shared hosting (cPanel):
+#   dist/upentra-<version>.zip  with vendor/ and public/build/ included,
+#   no .env, no node_modules, no tests or dev tooling.
+#
+# Usage: bin/build-release [version]      (default: git describe)
+# Needs: git, php, composer, node + pnpm (or npm), zip.
+#
+set -Eeuo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VERSION="${1:-$(git -C "$ROOT" describe --tags --always --dirty)}"
+PHP_BIN="${PHP_BIN:-php}"
+COMPOSER_BIN="${COMPOSER_BIN:-composer}"
+DIST="$ROOT/dist"
+WORK="$(mktemp -d)"
+APP="$WORK/upentra"
+trap 'rm -rf "$WORK"' EXIT
+
+echo "==> Exporting $VERSION (committed files only)"
+mkdir -p "$APP"
+git -C "$ROOT" archive --format=tar HEAD | tar -x -C "$APP"
+
+echo "==> composer install --no-dev"
+# Horizon needs pcntl/posix, which shared hosts rarely enable for web PHP. Horizon isn't used
+# there (cron runs queue:work), so don't let Composer's runtime platform check refuse to boot;
+# the installer's own requirements page checks what the app actually needs.
+"$COMPOSER_BIN" config --working-dir="$APP" platform-check false
+"$COMPOSER_BIN" install --working-dir="$APP" --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress --no-scripts \
+    --ignore-platform-req=ext-pcntl --ignore-platform-req=ext-posix
+(cd "$APP" && "$PHP_BIN" artisan package:discover --ansi)
+
+echo "==> Building assets"
+if [[ -f "$APP/pnpm-lock.yaml" ]] && command -v pnpm > /dev/null; then
+    (cd "$APP" && pnpm install --frozen-lockfile && pnpm run build)
+else
+    (cd "$APP" && npm install && npm run build)
+fi
+
+echo "==> Trimming"
+rm -rf "$APP/node_modules" "$APP/tests" "$APP/docker" "$APP/compose.yaml" "$APP/.github" \
+    "$APP/.claude" "$APP/.agents" "$APP/phpunit.xml" "$APP/phpstan.neon" "$APP/phpstan-baseline.neon" \
+    "$APP/public/hot" "$APP/bootstrap/cache/"*.php "$APP/.env" "$APP/storage/installer.key"
+mkdir -p "$APP/storage/app/private" "$APP/storage/app/public" "$APP/storage/framework/"{cache/data,sessions,views} "$APP/storage/logs" "$APP/bootstrap/cache"
+echo "$VERSION" > "$APP/VERSION"
+
+echo "==> Zipping"
+mkdir -p "$DIST"
+rm -f "$DIST/upentra-$VERSION.zip"
+if command -v zip > /dev/null; then
+    (cd "$WORK" && zip -qr "$DIST/upentra-$VERSION.zip" upentra)
+else
+    # No zip binary (e.g. Git Bash on Windows): use PHP's ZipArchive.
+    "$PHP_BIN" -r '
+        [$src, $out] = [$argv[1], $argv[2]];
+        $zip = new ZipArchive();
+        $zip->open($out, ZipArchive::CREATE | ZipArchive::OVERWRITE) || exit(1);
+        $base = strlen(dirname($src)) + 1;
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($src, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
+        foreach ($it as $file) {
+            $name = str_replace("\\", "/", substr($file->getPathname(), $base));
+            $file->isDir() ? $zip->addEmptyDir($name) : $zip->addFile($file->getPathname(), $name);
+        }
+        $zip->close() || exit(1);
+    ' "$APP" "$DIST/upentra-$VERSION.zip"
+fi
+
+echo "Built $DIST/upentra-$VERSION.zip — see docs/install/cpanel.md"

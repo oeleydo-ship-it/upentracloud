@@ -52,8 +52,16 @@ class AppController extends Controller
         $github = $accounts->for($user);
 
         return Inertia::render('apps/create', [
-            'servers' => Server::query()->where('status', ServerStatus::Ready)->orderBy('name')->get()
-                ->map(fn (Server $s) => ['ulid' => $s->ulid, 'name' => $s->name])->values()->all(),
+            'servers' => Server::query()->where('status', ServerStatus::Ready)->withCount('applications')->orderBy('name')->get()
+                ->map(fn (Server $s) => [
+                    'ulid' => $s->ulid,
+                    'name' => $s->name,
+                    'provider' => $s->provider_type?->value,
+                    'region' => $s->region,
+                    'size' => $s->size,
+                    'ipv4' => $s->ipv4,
+                    'apps' => (int) $s->applications_count,
+                ])->values()->all(),
             'types' => array_map(fn (AppType $t) => ['value' => $t->value, 'label' => $t->label()], AppType::cases()),
             'github' => $github === null ? null : ['username' => $github->username],
             'quota' => $limits->quota($team, 'apps'),

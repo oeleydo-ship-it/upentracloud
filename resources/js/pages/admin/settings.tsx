@@ -84,7 +84,9 @@ export default function AdminSettings({
     managedReadiness,
     billing,
     providerOAuth,
+    general,
 }: {
+    general?: { app_name: string };
     settings: SettingsProps;
     managedReadiness?: ManagedReadiness;
     billing?: BillingSettings;
@@ -143,6 +145,42 @@ export default function AdminSettings({
                         running.
                     </p>
                 </div>
+
+                {general ? (
+                    <Form
+                        action="/admin/settings/general"
+                        method="put"
+                        options={{ preserveScroll: true }}
+                        className="flex max-w-2xl flex-col gap-3 rounded-lg border bg-card p-5"
+                    >
+                        {({ processing, errors }) => (
+                            <>
+                                <Label htmlFor="app_name">App name</Label>
+                                <Input
+                                    id="app_name"
+                                    name="app_name"
+                                    required
+                                    maxLength={60}
+                                    defaultValue={general.app_name}
+                                />
+                                <p className="text-sm text-muted-foreground">
+                                    Shown in page titles and emails. Set during
+                                    setup; overrides APP_NAME.
+                                </p>
+                                {errors.app_name ? (
+                                    <p className="text-sm text-destructive">
+                                        {errors.app_name}
+                                    </p>
+                                ) : null}
+                                <div>
+                                    <Button disabled={processing}>
+                                        Save name
+                                    </Button>
+                                </div>
+                            </>
+                        )}
+                    </Form>
+                ) : null}
 
                 <Form
                     action="/admin/settings"

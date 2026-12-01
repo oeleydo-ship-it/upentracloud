@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnforceTeamIpAllowlist;
 use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureEmailIsVerifiedWhenEnabled;
+use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -10,14 +11,19 @@ use App\Http\Middleware\ResolveCurrentTeam;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\ThrottleAuthForms;
 use App\Http\Middleware\WebApplicationFirewall;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\AuthenticateSession;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Laravel\Sanctum\Http\Middleware\CheckAbilities;
 use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
 
@@ -29,6 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
         channels: __DIR__.'/../routes/channels.php',
         health: '/up',
         then: function (): void {
+            Route::middleware('installer')->group(base_path('routes/install.php'));
+
             Route::middleware(['web', 'auth', 'verified', 'super-admin'])
                 ->prefix('admin')
                 ->name('admin.')
@@ -55,6 +63,24 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureAccountActive::class,
             ResolveCurrentTeam::class,
             EnforceTeamIpAllowlist::class,
+        ]);
+
+        // First-run wizard: before the session starts, so it works without Redis/DB.
+        $middleware->web(prepend: [EnsureInstalled::class]);
+
+        // The wizard itself skips the database-backed web middleware (WAF settings,
+        // teams, IP allowlists), which can't run before the install exists.
+        $middleware->group('installer', [
+            EnsureInstalled::class,
+            EncryptCookies::class,
+            AddQueuedCookiesToResponse::class,
+            StartSession::class,
+            ShareErrorsFromSession::class,
+            ValidateCsrfToken::class,
+            SubstituteBindings::class,
+            SecurityHeaders::class,
+            HandleAppearance::class,
+            HandleInertiaRequests::class,
         ]);
 
         $middleware->web(append: [

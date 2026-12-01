@@ -1,0 +1,18 @@
+# Only used when the whole app is uploaded into a web-served folder (for example
+# cPanel's public_html) and the domain's document root can't point at public/.
+# Every request is sent into public/, so .env, vendor/, storage/ and the rest are
+# never served directly. Pointing the document root at public/ is still better:
+# see docs/install/cpanel.md.
+
+Options -Indexes
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>

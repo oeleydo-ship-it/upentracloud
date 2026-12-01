@@ -24,6 +24,8 @@ enum PlatformSettingKey: string
     case EmailVerificationEnabled = 'auth.email_verification.enabled';
     case DigitalOceanOAuthClientId = 'providers.digitalocean.oauth_client_id';
     case DigitalOceanOAuthClientSecret = 'providers.digitalocean.oauth_client_secret';
+    case AppName = 'app.name';
+    case InstallCompletedAt = 'install.completed_at';
 
     public function default(): mixed
     {
@@ -42,7 +44,9 @@ enum PlatformSettingKey: string
             self::StripeMeteredPriceId,
             self::StripeMeterEvent,
             self::DigitalOceanOAuthClientId,
-            self::DigitalOceanOAuthClientSecret => null,
+            self::DigitalOceanOAuthClientSecret,
+            self::InstallCompletedAt => null,
+            self::AppName => (string) config('app.name'),
             self::BillingGraceDays => (int) config('billing.grace_days'),
             self::BillingDeleteAfterDays => (int) config('billing.delete_after_days'),
             self::BillingThresholdCents => (int) config('billing.threshold_cents'),

@@ -33,6 +33,9 @@ abstract class TestCase extends BaseTestCase
 
         // A running Vite dev server (public/hot) would make Inertia try server-side rendering through it.
         config(['inertia.ssr.enabled' => false]);
+
+        // Feature tests start on an empty database; don't send them to the setup wizard.
+        config(['install.assume_installed' => true]);
     }
 
     protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void
