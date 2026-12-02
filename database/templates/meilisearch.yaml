@@ -8,6 +8,11 @@ web_port: 7700
 min_ram_mb: 256
 ready_path: /health
 ready_timeout: 120
+admin:
+    login_path: "/"
+    password: "{{MASTER_KEY}}"
+    password_label: "Master key"
+    note: "Meilisearch has no sign-in page: send the master key as a Bearer token in the Authorization header of API requests."
 environment_variables:
     - {
           key: MASTER_KEY,

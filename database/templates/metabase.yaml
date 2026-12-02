@@ -8,6 +8,10 @@ web_port: 3000
 min_ram_mb: 1024
 ready_path: /api/health
 ready_timeout: 300
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "Metabase asks you to create the admin account on first visit."
 environment_variables:
     - {
           key: DB_PASSWORD,

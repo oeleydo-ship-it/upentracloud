@@ -8,6 +8,10 @@ web_port: 8069
 min_ram_mb: 1024
 ready_path: /web/database/selector
 ready_timeout: 240
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "On first visit Odoo asks you to create a database; you choose the admin email and password there. Keep the master password it shows."
 environment_variables:
     - {
           key: DB_PASSWORD,

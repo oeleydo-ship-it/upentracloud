@@ -8,6 +8,10 @@ web_port: 80
 min_ram_mb: 2048
 ready_path: /
 ready_timeout: 600
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "The app works without an account. Signing in and the /admin dashboard need SMTP or an OAuth provider configured first; the first account to sign in becomes the admin."
 environment_variables:
     - {
           key: DB_PASSWORD,

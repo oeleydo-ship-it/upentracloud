@@ -8,6 +8,10 @@ web_port: 8000
 min_ram_mb: 512
 ready_path: /
 ready_timeout: 240
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "Finish Flarum's installer in your browser; you choose the admin account there."
 environment_variables:
     - {
           key: DB_PASSWORD,

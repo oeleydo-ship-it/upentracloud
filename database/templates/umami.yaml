@@ -8,6 +8,11 @@ web_port: 3000
 min_ram_mb: 512
 ready_path: /api/heartbeat
 ready_timeout: 240
+admin:
+    login_path: "/login"
+    username: "admin"
+    password: "umami"
+    note: "This is Umami's built-in default account, the same on every install. Change the password in Settings > Profile right after signing in."
 environment_variables:
     - {
           key: DB_PASSWORD,

@@ -8,6 +8,10 @@ web_port: 2368
 min_ram_mb: 1024
 ready_path: /
 ready_timeout: 300
+admin:
+    first_visit: true
+    login_path: "/ghost"
+    note: "Create the admin account at /ghost on first visit."
 environment_variables:
     - {
           key: DB_PASSWORD,

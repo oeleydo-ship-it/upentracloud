@@ -43,6 +43,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { AdminLoginCard } from '@/components/upentra/admin-login-card';
 import { DeploymentLog } from '@/components/upentra/deployment-log';
 import { DeploymentStatusDot } from '@/components/upentra/deployment-status';
 import { DomainsPanel } from '@/components/upentra/domains-panel';
@@ -1071,6 +1072,10 @@ export default function ShowApp({
                                         isLive={isLive}
                                         canUpdate={can.update}
                                     />
+                                ) : null}
+
+                                {app.adminLogin ? (
+                                    <AdminLoginCard login={app.adminLogin} />
                                 ) : null}
 
                                 {app.database ? (

@@ -8,6 +8,10 @@ web_port: 8080
 min_ram_mb: 2048
 ready_path: /
 ready_timeout: 420
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "Register your account on first visit."
 environment_variables:
     - {
           key: DB_PASSWORD,

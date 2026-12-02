@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Marketplace\Actions;
 
 use App\Domains\Marketplace\Models\Template;
+use App\Domains\Marketplace\Services\AdminLogin;
 use App\Domains\Marketplace\Services\ComposeValidator;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -14,12 +15,14 @@ use Symfony\Component\Yaml\Yaml;
  *
  * Runs on every deploy (after `migrate`), so new template files reach production without a
  * manual seed. Safe to re-run: existing templates, which an admin may have edited or retired,
- * are left alone. A file that is unreadable or fails ComposeValidator is skipped and reported,
+ * are left alone, except that one without an admin login gets the file's `admin` block (a
+ * field added after it was seeded; it only says how to sign in, and the block is checked
+ * against the template's own variables). A file that is unreadable or fails ComposeValidator is skipped and reported,
  * so one bad template never blocks a deploy or the other templates.
  */
 final class SyncTemplates
 {
-    public function __construct(private readonly ComposeValidator $validator) {}
+    public function __construct(private readonly ComposeValidator $validator, private readonly AdminLogin $adminLogin) {}
 
     /**
      * @return array{added: list<string>, skipped: list<string>, errors: array<string, string>}
@@ -59,7 +62,10 @@ final class SyncTemplates
 
             $slug = (string) $data['slug'];
 
+            $admin = AdminLogin::normalize($data['admin'] ?? null);
+
             if (isset($existing[$slug])) {
+                $this->backfillAdminLogin($slug, $admin);
                 $skipped[] = $slug;
 
                 continue;
@@ -73,7 +79,10 @@ final class SyncTemplates
                 'generate' => (string) ($v['generate'] ?? 'none'),
             ], $data['environment_variables'] ?? []));
 
-            $problems = $this->validator->errors($data['compose'], $variables, (int) $data['web_port']);
+            $problems = [
+                ...$this->validator->errors($data['compose'], $variables, (int) $data['web_port']),
+                ...$this->adminLogin->errors($admin, $variables),
+            ];
 
             if ($problems !== []) {
                 $errors[$name] = "{$slug} isn't safe to add: ".implode(' ', $problems);
@@ -89,6 +98,7 @@ final class SyncTemplates
                 'description' => $data['description'],
                 'docker_template' => $data['compose'],
                 'environment_variables' => $variables,
+                'admin_login' => $admin,
                 'web_port' => (int) $data['web_port'],
                 'min_ram_mb' => (int) $data['min_ram_mb'],
                 'version' => (string) $data['version'],
@@ -102,5 +112,19 @@ final class SyncTemplates
         }
 
         return ['added' => $added, 'skipped' => $skipped, 'errors' => $errors];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $admin
+     */
+    private function backfillAdminLogin(string $slug, ?array $admin): void
+    {
+        $template = Template::query()->where('slug', $slug)->whereNull('admin_login')->first();
+
+        if ($admin === null || $template === null || $this->adminLogin->errors($admin, $template->environment_variables) !== []) {
+            return;
+        }
+
+        $template->forceFill(['admin_login' => $admin])->saveQuietly();
     }
 }

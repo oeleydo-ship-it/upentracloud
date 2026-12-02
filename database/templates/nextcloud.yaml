@@ -8,7 +8,18 @@ web_port: 80
 min_ram_mb: 1024
 ready_path: /status.php
 ready_timeout: 300
+admin:
+    login_path: "/login"
+    username: "admin"
+    password: "{{ADMIN_PASSWORD}}"
 environment_variables:
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
     - {
           key: DB_PASSWORD,
           label: Database password,
@@ -31,6 +42,9 @@ compose: |
           POSTGRES_DB: nextcloud
           POSTGRES_USER: nextcloud
           POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+          NEXTCLOUD_ADMIN_USER: admin
+          NEXTCLOUD_ADMIN_PASSWORD: "{{ADMIN_PASSWORD}}"
+          NEXTCLOUD_TRUSTED_DOMAINS: "{{UPENTRA_DOMAIN}}"
         volumes:
           - nextcloud_data:/var/www/html
       db:

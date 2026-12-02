@@ -15,6 +15,8 @@ use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Models\DeploymentStage;
 use App\Domains\Deployments\Services\ReleaseHistory;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Marketplace\Services\AdminLogin;
+use App\Domains\Marketplace\Services\ComposeRenderer;
 use App\Models\User;
 use Closure;
 
@@ -80,6 +82,7 @@ final class ApplicationPresenter
             'appPath' => $app->path(),
             'composeProject' => $usesDocker ? $app->composeProject($app->active_color) : null,
             'database' => $this->databaseSummary($app, $withSecrets),
+            'adminLogin' => $this->adminLogin($app, $withSecrets),
             'deployKey' => $app->deploy_key_public,
             'webhookUrl' => url("/webhooks/github/{$app->ulid}"),
             'serverIp' => $app->server->ipv4,
@@ -129,6 +132,51 @@ final class ApplicationPresenter
             'database' => $database,
             'username' => $username,
             'password' => $password,
+        ];
+    }
+
+    /**
+     * How to sign in to a marketplace app: the admin account Upentra set up at install, or a
+     * note that the app asks for its first account on the first visit. Installs made before
+     * logins were stored are filled from the template and the app's current variables. The
+     * password is included only when `$withSecrets` is true.
+     *
+     * @return array{setup: string, url: string|null, username: string|null, usernameLabel: string, password: string|null, hasPassword: bool, passwordLabel: string, note: string|null}|null
+     */
+    private function adminLogin(Application $app, bool $withSecrets): ?array
+    {
+        $install = $app->isTemplate() ? $app->templateInstall : null;
+
+        if ($install === null) {
+            return null;
+        }
+
+        $login = $install->admin_login;
+
+        if ($login === null) {
+            /** @var array<string, string> $vars */
+            $vars = $app->production()->variables()->pluck('value', 'key')->all();
+            $login = app(AdminLogin::class)->render(
+                $install->template->admin_login,
+                [...$vars, ...app(ComposeRenderer::class)->reserved($app)],
+            );
+        }
+
+        if ($login === null) {
+            return null;
+        }
+
+        $base = $this->url($app);
+
+        return [
+            'setup' => (string) ($login['setup'] ?? AdminLogin::CREDENTIALS),
+            'url' => $base === null ? null : rtrim($base, '/').($login['login_path'] ?? '/'),
+            'username' => $login['username'] ?? null,
+            'usernameLabel' => (string) ($login['username_label'] ?? 'Username'),
+            'password' => $withSecrets ? ($login['password'] ?? null) : null,
+            'hasPassword' => ($login['password'] ?? null) !== null,
+            'passwordLabel' => (string) ($login['password_label'] ?? 'Password'),
+            'note' => $login['note'] ?? null,
         ];
     }
 

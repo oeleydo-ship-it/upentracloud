@@ -8,6 +8,10 @@ web_port: 8090
 min_ram_mb: 256
 ready_path: /api/health
 ready_timeout: 180
+admin:
+    first_visit: true
+    login_path: "/_/"
+    note: "On first start PocketBase prints a one-time link in Runtime Logs; open it to create the first superuser."
 environment_variables: []
 compose: |
     services:

@@ -8,6 +8,10 @@ web_port: 8000
 min_ram_mb: 2048
 ready_path: /api/health
 ready_timeout: 600
+admin:
+    first_visit: true
+    login_path: "/register"
+    note: "Register your account on first visit."
 environment_variables:
     - {
           key: DB_PASSWORD,

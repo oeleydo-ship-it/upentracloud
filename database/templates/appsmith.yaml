@@ -8,6 +8,10 @@ web_port: 80
 min_ram_mb: 4096
 ready_path: /api/v1/health
 ready_timeout: 600
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "Create your account on first visit; the first account becomes the instance admin."
 environment_variables:
     - {
           key: ENCRYPTION_PASSWORD,

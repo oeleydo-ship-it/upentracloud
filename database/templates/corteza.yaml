@@ -8,6 +8,10 @@ web_port: 80
 min_ram_mb: 1024
 ready_path: /healthcheck
 ready_timeout: 600
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "Sign up on first visit; the first account becomes the administrator."
 environment_variables:
     - {
           key: AUTH_JWT_SECRET,

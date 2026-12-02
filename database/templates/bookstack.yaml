@@ -8,6 +8,12 @@ web_port: 80
 min_ram_mb: 512
 ready_path: /login
 ready_timeout: 300
+admin:
+    login_path: "/login"
+    username: "admin@admin.com"
+    password: "password"
+    username_label: "Email"
+    note: "This is BookStack's built-in default account, the same on every install. Change the email and password in your profile right after signing in."
 environment_variables:
     - {
           key: DB_PASS,

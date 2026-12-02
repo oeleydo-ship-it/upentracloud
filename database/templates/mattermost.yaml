@@ -8,6 +8,10 @@ web_port: 8065
 min_ram_mb: 2048
 ready_path: /api/v4/system/ping
 ready_timeout: 600
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "Create your account on first visit; the first account becomes the system admin."
 environment_variables:
     - {
           key: DB_PASSWORD,

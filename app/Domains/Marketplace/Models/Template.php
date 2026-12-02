@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string $description
  * @property string $docker_template compose YAML with {{VAR}} placeholders
  * @property list<array{key: string, label: string, default: string|null, required: bool, generate: 'password'|'secret'|'none'}> $environment_variables
+ * @property array{setup: string, login_path: string, username: string|null, password: string|null, username_label: string, password_label: string, note: string|null}|null $admin_login how to sign in once installed (AdminLogin)
  * @property int $web_port
  * @property int $min_ram_mb
  * @property string $version
@@ -41,7 +42,7 @@ class Template extends Model
     public const RESERVED = ['UPENTRA_PORT', 'UPENTRA_DOMAIN', 'UPENTRA_URL'];
 
     protected $fillable = [
-        'name', 'slug', 'icon', 'category', 'description', 'docker_template', 'environment_variables',
+        'name', 'slug', 'icon', 'category', 'description', 'docker_template', 'environment_variables', 'admin_login',
         'web_port', 'min_ram_mb', 'version', 'ready_path', 'ready_timeout', 'is_active',
     ];
 
@@ -50,6 +51,7 @@ class Template extends Model
         return [
             'category' => TemplateCategory::class,
             'environment_variables' => 'array',
+            'admin_login' => 'array',
             'web_port' => 'integer',
             'min_ram_mb' => 'integer',
             'ready_timeout' => 'integer',

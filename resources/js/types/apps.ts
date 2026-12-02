@@ -70,6 +70,18 @@ export type LaravelDashboard = {
     hasPassword: boolean;
 };
 
+/** How to sign in to a marketplace app; `password` is null for Viewers. */
+export type AdminLogin = {
+    setup: 'credentials' | 'first_visit';
+    url: string | null;
+    username: string | null;
+    usernameLabel: string;
+    password: string | null;
+    hasPassword: boolean;
+    passwordLabel: string;
+    note: string | null;
+};
+
 export type AppDetail = AppSummary & {
     detectedType: string | null;
     repositoryUrl: string | null;
@@ -97,6 +109,7 @@ export type AppDetail = AppSummary & {
         username: string | null;
         password: string | null;
     } | null;
+    adminLogin?: AdminLogin | null;
     deployKey: string;
     webhookUrl: string;
     serverIp: string | null;

@@ -8,6 +8,11 @@ web_port: 8055
 min_ram_mb: 512
 ready_path: /server/health
 ready_timeout: 300
+admin:
+    login_path: "/admin/login"
+    username: "{{ADMIN_EMAIL}}"
+    password: "{{ADMIN_PASSWORD}}"
+    username_label: "Email"
 environment_variables:
     - {
           key: ADMIN_EMAIL,

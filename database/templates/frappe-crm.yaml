@@ -8,6 +8,10 @@ web_port: 8080
 min_ram_mb: 2048
 ready_path: /api/method/ping
 ready_timeout: 1200
+admin:
+    login_path: "/crm"
+    username: "Administrator"
+    password: "{{ADMIN_PASSWORD}}"
 environment_variables:
     - {
           key: ADMIN_PASSWORD,

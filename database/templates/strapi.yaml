@@ -8,6 +8,10 @@ web_port: 1337
 min_ram_mb: 2048
 ready_path: /_health
 ready_timeout: 1200
+admin:
+    first_visit: true
+    login_path: "/admin"
+    note: "Create the admin account at /admin on first visit."
 environment_variables:
     - {
           key: DB_PASSWORD,

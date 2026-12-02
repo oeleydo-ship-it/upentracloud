@@ -2,13 +2,24 @@ name: OpenProject
 slug: openproject
 icon: kanban
 category: dev_tools
-description: Project management with work packages, Gantt charts and boards. Sign in as admin with the password admin, then choose a new one. The first start takes several minutes.
+description: Project management with work packages, Gantt charts and boards. Sign in as admin with the password on the app's page. The first start takes several minutes.
 version: '15.1.0'
 web_port: 80
 min_ram_mb: 4096
 ready_path: /health_checks/default
 ready_timeout: 900
+admin:
+    login_path: "/login"
+    username: "admin"
+    password: "{{ADMIN_PASSWORD}}"
 environment_variables:
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
     - {
           key: SECRET_KEY_BASE,
           label: Session secret,
@@ -28,6 +39,8 @@ compose: |
           OPENPROJECT_HTTPS: "true"
           OPENPROJECT_SECRET_KEY_BASE: "{{SECRET_KEY_BASE}}"
           OPENPROJECT_DEFAULT__LANGUAGE: en
+          OPENPROJECT_SEED_ADMIN_USER_PASSWORD: "{{ADMIN_PASSWORD}}"
+          OPENPROJECT_SEED_ADMIN_USER_PASSWORD_RESET: "false"
         volumes:
           - pgdata:/var/openproject/pgdata
           - assets:/var/openproject/assets

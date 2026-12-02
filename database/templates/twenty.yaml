@@ -8,6 +8,10 @@ web_port: 3000
 min_ram_mb: 2048
 ready_path: /healthz
 ready_timeout: 360
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "Sign up on first visit; the first account creates your workspace."
 environment_variables:
     - {
           key: DB_PASSWORD,

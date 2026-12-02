@@ -8,6 +8,10 @@ web_port: 80
 min_ram_mb: 512
 ready_path: /
 ready_timeout: 600
+admin:
+    first_visit: true
+    login_path: "/register"
+    note: "Register your account on first visit."
 environment_variables:
     - {
           key: APP_KEY,

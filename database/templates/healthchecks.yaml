@@ -8,6 +8,11 @@ web_port: 8000
 min_ram_mb: 512
 ready_path: /
 ready_timeout: 300
+admin:
+    login_path: "/accounts/login/"
+    username: "{{ADMIN_EMAIL}}"
+    password: "{{ADMIN_PASSWORD}}"
+    username_label: "Email"
 environment_variables:
     - {
           key: ADMIN_EMAIL,

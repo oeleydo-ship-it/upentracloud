@@ -8,6 +8,10 @@ web_port: 8080
 min_ram_mb: 512
 ready_path: /api/v1/health
 ready_timeout: 240
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "Sign up on first visit; the first account becomes the super admin."
 environment_variables:
     - {
           key: DB_PASSWORD,

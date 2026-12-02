@@ -8,6 +8,10 @@ web_port: 80
 min_ram_mb: 1024
 ready_path: /
 ready_timeout: 300
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "Finish PrestaShop's installer in your browser. Use Database Credentials on the database step (server db); you choose the admin account there."
 environment_variables:
     - {
           key: DB_PASSWORD,

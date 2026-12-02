@@ -8,6 +8,10 @@ web_port: 80
 min_ram_mb: 1024
 ready_path: /api/v1/flags
 ready_timeout: 300
+admin:
+    first_visit: true
+    login_path: "/sign-up"
+    note: "Sign up on first visit; the first account becomes the platform admin."
 environment_variables:
     - {
           key: DB_PASSWORD,

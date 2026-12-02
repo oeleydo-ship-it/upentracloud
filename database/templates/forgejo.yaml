@@ -8,6 +8,10 @@ web_port: 3000
 min_ram_mb: 512
 ready_path: /api/v1/version
 ready_timeout: 240
+admin:
+    first_visit: true
+    login_path: "/"
+    note: "Finish the install page on first visit and fill in Administrator account settings at the bottom; otherwise the first account you register becomes the admin."
 environment_variables:
     - {
           key: DB_PASSWORD,

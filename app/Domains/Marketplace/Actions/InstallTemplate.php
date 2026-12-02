@@ -11,6 +11,7 @@ use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Marketplace\Models\Template;
 use App\Domains\Marketplace\Models\TemplateInstall;
+use App\Domains\Marketplace\Services\AdminLogin;
 use App\Domains\Marketplace\Services\ComposeRenderer;
 use App\Domains\Marketplace\Services\ServerMemory;
 use App\Domains\Servers\Enums\ServerStatus;
@@ -23,6 +24,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * One-click install: a docker app created from a template, with its values (generated
  * secrets and what the customer entered) stored as encrypted environment variables,
+ * and the app's admin sign-in (filled from those values) stored encrypted on the install,
  * then deployed. Authorization: ApplicationPolicy::create.
  */
 final class InstallTemplate
@@ -34,6 +36,7 @@ final class InstallTemplate
         private readonly QueueDeployment $queue,
         private readonly AuditLogger $audit,
         private readonly AppDatabaseProvisioner $dbProvisioner,
+        private readonly AdminLogin $adminLogin,
     ) {}
 
     /**
@@ -82,6 +85,7 @@ final class InstallTemplate
                 'template_id' => $template->id,
                 'template_version' => $template->version,
                 'compose' => $this->renderer->compose($template),
+                'admin_login' => $this->adminLogin->render($template->admin_login, [...$values, ...$this->renderer->reserved($app)]),
             ]);
 
             $this->audit->record('template.installed', $app, ['template' => $template->slug, 'variables' => array_keys($values)], $team);

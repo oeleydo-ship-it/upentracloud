@@ -8,6 +8,11 @@ web_port: 9000
 min_ram_mb: 256
 ready_path: /
 ready_timeout: 300
+admin:
+    login_path: "/admin"
+    username: "admin"
+    password: "{{ADMIN_PASSWORD}}"
+    note: "Add your SMTP server in Settings before sending campaigns."
 environment_variables:
     - {
           key: ADMIN_PASSWORD,
