@@ -40,6 +40,11 @@ compose: |
         environment:
           DB_DSN: "postgres://corteza:{{DB_PASSWORD}}@db:5432/corteza?sslmode=disable"
           DOMAIN: "{{UPENTRA_DOMAIN}}"
+          # Upentra's proxy terminates HTTPS in front of Corteza. Without these, Corteza builds its
+          # sign-in redirect for http:// and rejects the https:// one ("invalid redirect uri").
+          HTTP_SSL_TERMINATED: "true"
+          AUTH_BASE_URL: "{{UPENTRA_URL}}/auth"
+          AUTH_SESSION_COOKIE_SECURE: "true"
           HTTP_WEBAPP_ENABLED: "true"
           AUTH_JWT_SECRET: "{{AUTH_JWT_SECRET}}"
           CORREDOR_ENABLED: "false"
