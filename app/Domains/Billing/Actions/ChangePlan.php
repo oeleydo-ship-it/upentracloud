@@ -12,8 +12,9 @@ use App\Domains\Teams\Models\Team;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Moves a subscribed team to another plan at once (Stripe prorates). Downgrading never
- * removes anything; items beyond the new limits stay, new ones are refused.
+ * Moves a subscribed team to another plan or billing period at once (Stripe prorates).
+ * Downgrading never removes anything; items beyond the new limits stay, new ones are refused.
+ * A running trial carries over.
  */
 final class ChangePlan
 {
@@ -23,21 +24,22 @@ final class ChangePlan
     ) {}
 
     /** @throws ValidationException */
-    public function handle(Team $team, Plan $plan): void
+    public function handle(Team $team, Plan $plan, string $interval = Plan::MONTH): void
     {
-        StartCheckout::ensureAvailable($plan);
+        StartCheckout::ensureAvailable($plan, $interval);
 
         if ($team->subscription('default')?->valid() !== true) {
             throw ValidationException::withMessages(['plan' => 'Add a card first: choose a plan to go to checkout.']);
         }
 
         $from = TeamPlan::for($team)->slug;
+        $fromInterval = TeamPlan::interval($team);
 
-        if ($from === $plan->slug) {
+        if ($from === $plan->slug && $fromInterval === $interval) {
             return;
         }
 
-        $this->gateway->swapPlan($team, $plan);
-        $this->audit->record('billing.plan_changed', $team, ['from' => $from, 'to' => $plan->slug], $team);
+        $this->gateway->swapPlan($team, $plan, $interval);
+        $this->audit->record('billing.plan_changed', $team, ['from' => $from, 'to' => $plan->slug, 'from_interval' => $fromInterval, 'to_interval' => $interval], $team);
     }
 }

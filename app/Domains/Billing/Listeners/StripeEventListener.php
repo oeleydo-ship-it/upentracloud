@@ -64,6 +64,12 @@ final class StripeEventListener
             return;
         }
 
+        // Yearly checkouts can't carry the monthly usage price; it's added here. Adding it sends
+        // another subscription.updated, which then finds it there.
+        if (in_array($object['status'] ?? null, ['active', 'trialing', 'past_due'], true)) {
+            $this->gateway->ensureUsageItem($team, $subscriptionId);
+        }
+
         $threshold = (int) app(PlatformSettings::class)->get(PlatformSettingKey::BillingThresholdCents);
         $current = $object['billing_thresholds']['amount_gte'] ?? null;
 

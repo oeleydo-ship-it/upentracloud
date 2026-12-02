@@ -22,9 +22,14 @@ final class Revenue
     {
         $period = now()->format('Y-m');
         $active = Subscription::query()->where('type', 'default')->whereIn('stripe_status', ['active', 'trialing', 'past_due'])->with('items')->get();
-        $prices = Plan::query()->whereNotNull('stripe_price_id')->pluck('price_monthly', 'stripe_price_id');
+        // What each Stripe price brings in a month: yearly prices count for a twelfth.
+        $plans = Plan::query()->get();
+        $prices = $plans->whereNotNull('stripe_price_id')->pluck('price_monthly', 'stripe_price_id')
+            ->union($plans->whereNotNull('yearly_stripe_price_id')->filter(fn (Plan $p) => $p->price_yearly !== null)
+                ->mapWithKeys(fn (Plan $p) => [(string) $p->yearly_stripe_price_id => (float) $p->price_yearly / 12]));
 
-        $subscriptions = $active->sum(fn (Subscription $s) => (float) ($s->items->pluck('stripe_price')->map(fn (mixed $price) => $prices[(string) $price] ?? null)->filter()->first() ?? 0));
+        // A subscription on its free trial brings in nothing yet.
+        $subscriptions = $active->where('stripe_status', '!=', 'trialing')->sum(fn (Subscription $s) => (float) ($s->items->pluck('stripe_price')->map(fn (mixed $price) => $prices[(string) $price] ?? null)->filter()->first() ?? 0));
 
         $usage = UsageRecord::withoutTeamScope()->where('kind', UsageRecord::MANAGED_HOUR)->where('period', $period)
             ->groupBy('server_id')->selectRaw('server_id, count(*) as hours, sum(amount) as amount')->get();

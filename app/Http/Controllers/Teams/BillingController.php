@@ -17,6 +17,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -37,12 +38,17 @@ class BillingController extends Controller
     {
         Gate::authorize('view', $team);
         $plan = TeamPlan::for($team);
+        $subscription = $team->subscription('default');
+        $subscribed = $subscription?->valid() === true;
+        $trialEligible = $team->subscriptions()->doesntExist();
 
         return Inertia::render('teams/billing', [
             'team' => ['ulid' => $team->ulid, 'name' => $team->name],
-            'plan' => self::plan($plan),
-            'plans' => Plan::query()->where('is_active', true)->orderBy('sort')->get()->map(fn (Plan $p) => self::plan($p))->values()->all(),
-            'subscribed' => $team->subscription('default')?->valid() === true,
+            'plan' => self::plan($plan, $trialEligible),
+            'plans' => Plan::query()->where('is_active', true)->orderBy('sort')->get()->map(fn (Plan $p) => self::plan($p, $trialEligible))->values()->all(),
+            'subscribed' => $subscribed,
+            'interval' => $subscribed ? TeamPlan::interval($team) : null,
+            'trialEndsAt' => $subscribed && $subscription?->onTrial() ? $subscription->trial_ends_at?->toIso8601String() : null,
             'pastDue' => $team->past_due_since !== null,
             'usage' => $meter->currentMonth($team),
             'quotas' => $limits->quotas($team),
@@ -55,15 +61,17 @@ class BillingController extends Controller
         Gate::authorize('manageBilling', $team);
         $plan = $this->plan_($request);
 
-        return Inertia::location($checkout->handle($team, $plan));
+        return Inertia::location($checkout->handle($team, $plan, $this->interval($request)));
     }
 
     public function changePlan(Request $request, Team $team, ChangePlan $change): RedirectResponse
     {
         Gate::authorize('manageBilling', $team);
         $plan = $this->plan_($request);
-        $change->handle($team, $plan);
-        Inertia::flash('toast', ['type' => 'success', 'message' => "You're on the {$plan->name} plan."]);
+        $interval = $this->interval($request);
+        $change->handle($team, $plan, $interval);
+        $period = $interval === Plan::YEAR ? 'yearly' : 'monthly';
+        Inertia::flash('toast', ['type' => 'success', 'message' => "You're on the {$plan->name} plan, billed {$period}."]);
 
         return back();
     }
@@ -83,14 +91,25 @@ class BillingController extends Controller
             ?? throw ValidationException::withMessages(['plan' => 'Choose one of the plans.']);
     }
 
+    /** Monthly unless the request asks for yearly billing. */
+    private function interval(Request $request): string
+    {
+        return (string) ($request->validate(['interval' => ['sometimes', 'string', Rule::in(Plan::INTERVALS)]])['interval'] ?? Plan::MONTH);
+    }
+
     /** @return array<string, mixed> */
-    private static function plan(Plan $plan): array
+    private static function plan(Plan $plan, bool $trialEligible): array
     {
         return [
             'slug' => $plan->slug,
             'name' => $plan->name,
             'priceMonthly' => $plan->price_monthly,
+            'priceYearly' => $plan->price_yearly,
             'available' => $plan->purchasable(),
+            'availableYearly' => $plan->purchasable(Plan::YEAR),
+            'trialDays' => $plan->trial_days,
+            // The trial applies to a team's first subscription only.
+            'trialOffered' => $trialEligible && $plan->trial_days > 0,
             'limits' => [
                 'servers' => $plan->max_servers,
                 'apps' => $plan->max_apps,

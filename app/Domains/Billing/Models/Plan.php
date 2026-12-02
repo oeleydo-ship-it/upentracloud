@@ -31,7 +31,10 @@ use Illuminate\Support\Facades\DB;
  * @property bool $ip_allowlist may add IP allowlist rules
  * @property bool $priority_support
  * @property string|null $price_monthly
- * @property string|null $stripe_price_id
+ * @property string|null $stripe_price_id monthly
+ * @property string|null $price_yearly
+ * @property string|null $yearly_stripe_price_id
+ * @property int $trial_days days before the first charge of a team's first subscription; 0 = none
  * @property bool $is_active
  * @property int $sort
  */
@@ -41,10 +44,17 @@ class Plan extends Model
 
     public const FREE = 'free';
 
+    public const MONTH = 'month';
+
+    public const YEAR = 'year';
+
+    public const INTERVALS = [self::MONTH, self::YEAR];
+
     protected $fillable = [
         'slug', 'name', 'max_servers', 'max_apps', 'max_deploys_per_month', 'max_members',
         'max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'hourly_backups',
-        'api_access', 'max_api_tokens', 'api_requests_per_minute', 'ip_allowlist', 'priority_support', 'price_monthly', 'stripe_price_id', 'is_active', 'sort',
+        'api_access', 'max_api_tokens', 'api_requests_per_minute', 'ip_allowlist', 'priority_support', 'price_monthly', 'stripe_price_id',
+        'price_yearly', 'yearly_stripe_price_id', 'trial_days', 'is_active', 'sort',
     ];
 
     protected function casts(): array
@@ -64,14 +74,53 @@ class Plan extends Model
             'api_requests_per_minute' => 'integer',
             'ip_allowlist' => 'boolean',
             'priority_support' => 'boolean',
+            'price_monthly' => 'decimal:2',
+            'price_yearly' => 'decimal:2',
+            'trial_days' => 'integer',
             'is_active' => 'boolean',
             'sort' => 'integer',
         ];
     }
 
-    public function purchasable(): bool
+    /** On sale for this billing period: active, with that period's Stripe price set. */
+    public function purchasable(string $interval = self::MONTH): bool
     {
-        return $this->is_active && $this->stripe_price_id !== null && $this->stripe_price_id !== '';
+        $price = $this->priceId($interval);
+
+        return $this->is_active && $price !== null && $price !== '';
+    }
+
+    /** The current Stripe price for this billing period. */
+    public function priceId(string $interval): ?string
+    {
+        return $interval === self::YEAR ? $this->yearly_stripe_price_id : $this->stripe_price_id;
+    }
+
+    /**
+     * The plan and billing period that a subscription's Stripe prices belong to: current
+     * prices first, then earlier ones. Higher plans win when several match.
+     *
+     * @param  list<string>  $prices
+     * @return array{0: self, 1: string}|null
+     */
+    public static function forPrices(array $prices): ?array
+    {
+        if ($prices === []) {
+            return null;
+        }
+
+        $plan = self::query()->where(fn ($q) => $q->whereIn('stripe_price_id', $prices)->orWhereIn('yearly_stripe_price_id', $prices))
+            ->orderByDesc('sort')->first();
+
+        if ($plan !== null) {
+            return [$plan, in_array($plan->stripe_price_id, $prices, true) ? self::MONTH : self::YEAR];
+        }
+
+        $old = DB::table('plan_prices')->join('plans', 'plans.id', '=', 'plan_prices.plan_id')
+            ->whereIn('plan_prices.stripe_price_id', $prices)->orderByDesc('plans.sort')
+            ->select('plan_prices.plan_id', 'plan_prices.interval')->first();
+
+        return $old === null ? null : [self::query()->findOrFail($old->plan_id), (string) $old->interval];
     }
 
     public static function free(): self
@@ -80,10 +129,10 @@ class Plan extends Model
     }
 
     /** Keeps a replaced Stripe price mapped to this plan: its existing subscribers stay on it. */
-    public function rememberOldPrice(?string $priceId): void
+    public function rememberOldPrice(?string $priceId, string $interval = self::MONTH): void
     {
-        if ($priceId !== null && $priceId !== '' && $priceId !== $this->stripe_price_id) {
-            DB::table('plan_prices')->insertOrIgnore(['plan_id' => $this->id, 'stripe_price_id' => $priceId, 'created_at' => now(), 'updated_at' => now()]);
+        if ($priceId !== null && $priceId !== '' && $priceId !== $this->stripe_price_id && $priceId !== $this->yearly_stripe_price_id) {
+            DB::table('plan_prices')->insertOrIgnore(['plan_id' => $this->id, 'stripe_price_id' => $priceId, 'interval' => $interval, 'created_at' => now(), 'updated_at' => now()]);
         }
     }
 }

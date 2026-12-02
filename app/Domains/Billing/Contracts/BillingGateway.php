@@ -14,14 +14,21 @@ use Carbon\CarbonInterface;
  */
 interface BillingGateway
 {
-    /** A hosted checkout page that subscribes the team to the plan plus managed-server usage. */
-    public function checkoutUrl(Team $team, Plan $plan, string $successUrl, string $cancelUrl): string;
+    /**
+     * A hosted checkout page that subscribes the team to the plan, billed each `$interval`
+     * (Plan::MONTH or Plan::YEAR), plus managed-server usage, with `$trialDays` before the
+     * first charge (0 for none).
+     */
+    public function checkoutUrl(Team $team, Plan $plan, string $interval, int $trialDays, string $successUrl, string $cancelUrl): string;
 
     /** The hosted page where the team manages its card and invoices. */
     public function portalUrl(Team $team, string $returnUrl): string;
 
-    /** Moves an active subscription to another plan, keeping the usage item. */
-    public function swapPlan(Team $team, Plan $plan): void;
+    /** Moves an active subscription to another plan or billing period, keeping the usage item. */
+    public function swapPlan(Team $team, Plan $plan, string $interval): void;
+
+    /** Adds the managed-server usage item to this subscription when it lacks it (yearly checkouts). */
+    public function ensureUsageItem(Team $team, string $subscriptionId): void;
 
     public function hasPaymentMethod(Team $team): bool;
 

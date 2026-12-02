@@ -10,6 +10,7 @@ use App\Domains\Teams\Models\Team;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 use Laravel\Cashier\Cashier;
+use Laravel\Cashier\Exceptions\SubscriptionUpdateFailure;
 use Laravel\Cashier\Subscription;
 use RuntimeException;
 use Stripe\Exception\ApiErrorException;
@@ -17,14 +18,28 @@ use Stripe\Exception\ApiErrorException;
 /** Stripe through Cashier. Bound when a Stripe secret is configured. */
 final class StripeGateway implements BillingGateway
 {
-    public function checkoutUrl(Team $team, Plan $plan, string $successUrl, string $cancelUrl): string
+    /**
+     * Monthly: the plan and usage prices together. Yearly: Checkout can't create a
+     * subscription whose items bill on different periods, so it gets the yearly price alone,
+     * in flexible billing mode (which allows mixed periods), and ensureUsageItem() adds the
+     * monthly usage price once the subscription.created webhook arrives.
+     */
+    public function checkoutUrl(Team $team, Plan $plan, string $interval, int $trialDays, string $successUrl, string $cancelUrl): string
     {
-        $session = $team->newSubscription('default', (string) $plan->stripe_price_id)
-            ->meteredPrice(self::meteredPrice())
-            ->checkout(['success_url' => $successUrl, 'cancel_url' => $cancelUrl])
-            ->asStripeCheckoutSession();
+        $builder = $team->newSubscription('default', [(string) $plan->priceId($interval)]);
+        $options = ['success_url' => $successUrl, 'cancel_url' => $cancelUrl];
 
-        return (string) $session->url;
+        if ($interval === Plan::YEAR) {
+            $options['subscription_data'] = ['billing_mode' => ['type' => 'flexible']];
+        } else {
+            $builder->meteredPrice(self::meteredPrice());
+        }
+
+        if ($trialDays > 0) {
+            $builder->trialDays($trialDays);
+        }
+
+        return (string) $builder->checkout($options)->asStripeCheckoutSession()->url;
     }
 
     public function portalUrl(Team $team, string $returnUrl): string
@@ -34,12 +49,34 @@ final class StripeGateway implements BillingGateway
         return $team->billingPortalUrl($returnUrl);
     }
 
-    public function swapPlan(Team $team, Plan $plan): void
+    public function swapPlan(Team $team, Plan $plan, string $interval): void
     {
         $subscription = $team->subscription('default') ?? throw new RuntimeException('The team has no subscription.');
 
+        // A yearly plan beside the monthly usage price needs flexible billing mode; subscriptions
+        // from monthly checkouts start in classic mode and are moved over once.
+        if ($interval === Plan::YEAR && ! $subscription->usesFlexibleBilling()) {
+            Cashier::stripe()->subscriptions->migrate($subscription->stripe_id, ['billing_mode' => ['type' => 'flexible']]);
+        }
+
         // Listing both prices keeps the usage item; Cashier drops any item not listed.
-        $subscription->swap([(string) $plan->stripe_price_id, self::meteredPrice()]);
+        $subscription->swap([(string) $plan->priceId($interval), self::meteredPrice()]);
+    }
+
+    public function ensureUsageItem(Team $team, string $subscriptionId): void
+    {
+        $subscription = self::subscription($team, $subscriptionId);
+
+        if ($subscription === null || $subscription->type !== 'default' || $subscription->hasPrice(self::meteredPrice())) {
+            return;
+        }
+
+        try {
+            // Metered prices take no quantity.
+            $subscription->addPrice(self::meteredPrice(), null);
+        } catch (SubscriptionUpdateFailure) {
+            // Incomplete (unpaid) or already added by a concurrent webhook: a later event retries.
+        }
     }
 
     /**

@@ -73,7 +73,7 @@ it('keeps the usage item when swapping plans', function () {
         ]],
     ]];
 
-    (new StripeGateway)->swapPlan($this->team, $plan);
+    (new StripeGateway)->swapPlan($this->team, $plan, Plan::MONTH);
 
     $update = collect($this->stripe->requests)->first(fn ($r) => $r['method'] === 'post' && str_contains($r['url'], "subscriptions/{$subscriptionId}"));
     $prices = collect($update['params']['items'] ?? [])->pluck('price')->filter()->values()->all();

@@ -48,7 +48,7 @@ final class SubscriptionDirectory
 
             if ($subscription instanceof Subscription && $subscription->valid()) {
                 $prices = $subscription->items->pluck('stripe_price')->all();
-                $matched = $plansBySort->first(fn (Plan $p) => in_array($p->stripe_price_id, $prices, true));
+                $matched = $plansBySort->first(fn (Plan $p) => in_array($p->stripe_price_id, $prices, true) || in_array($p->yearly_stripe_price_id, $prices, true));
 
                 if ($matched === null) {
                     $historicPlanIds = collect($prices)->map(fn ($p) => $planIdByHistoricPrice[$p] ?? null)->filter()->all();

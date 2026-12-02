@@ -1,9 +1,9 @@
-import { Head, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
-import InputError from '@/components/input-error';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Head, useForm } from "@inertiajs/react";
+import type { FormEvent } from "react";
+import InputError from "@/components/input-error";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 type AdminPlan = {
     ulid: string;
@@ -24,32 +24,54 @@ type AdminPlan = {
     hourlyBackups: boolean;
     priceMonthly: string | null;
     stripePriceId: string | null;
+    priceYearly: string | null;
+    yearlyStripePriceId: string | null;
+    trialDays: number;
     isActive: boolean;
     available: boolean;
+    availableYearly: boolean;
 };
 
+/** Which billing periods a plan is on sale for. */
+function saleStatus(plan: AdminPlan): string {
+    if (plan.available && plan.availableYearly) {
+        return "On sale monthly and yearly";
+    }
+    if (plan.available) {
+        return "On sale monthly; yearly once its yearly Stripe price is set";
+    }
+    if (plan.availableYearly) {
+        return "On sale yearly; monthly once its Stripe price is set";
+    }
+
+    return "Not on sale until its Stripe price is set";
+}
+
 const limit = (value: string): number | null =>
-    value.trim() === '' ? null : Number(value);
+    value.trim() === "" ? null : Number(value);
 
 function PlanForm({ plan }: { plan: AdminPlan }) {
     const form = useForm({
         name: plan.name,
-        max_servers: plan.maxServers?.toString() ?? '',
-        max_apps: plan.maxApps?.toString() ?? '',
-        max_deploys_per_month: plan.maxDeploysPerMonth?.toString() ?? '',
-        max_members: plan.maxMembers?.toString() ?? '',
-        max_databases: plan.maxDatabases?.toString() ?? '',
-        max_domains: plan.maxDomains?.toString() ?? '',
-        max_backup_schedules: plan.maxBackupSchedules?.toString() ?? '',
+        max_servers: plan.maxServers?.toString() ?? "",
+        max_apps: plan.maxApps?.toString() ?? "",
+        max_deploys_per_month: plan.maxDeploysPerMonth?.toString() ?? "",
+        max_members: plan.maxMembers?.toString() ?? "",
+        max_databases: plan.maxDatabases?.toString() ?? "",
+        max_domains: plan.maxDomains?.toString() ?? "",
+        max_backup_schedules: plan.maxBackupSchedules?.toString() ?? "",
         max_backup_retention_days:
-            plan.maxBackupRetentionDays?.toString() ?? '',
-        max_api_tokens: plan.maxApiTokens?.toString() ?? '',
+            plan.maxBackupRetentionDays?.toString() ?? "",
+        max_api_tokens: plan.maxApiTokens?.toString() ?? "",
         api_requests_per_minute: plan.apiRequestsPerMinute.toString(),
         api_access: plan.apiAccess,
         ip_allowlist: plan.ipAllowlist,
         hourly_backups: plan.hourlyBackups,
-        price_monthly: plan.priceMonthly ?? '',
-        stripe_price_id: plan.stripePriceId ?? '',
+        price_monthly: plan.priceMonthly ?? "",
+        stripe_price_id: plan.stripePriceId ?? "",
+        price_yearly: plan.priceYearly ?? "",
+        yearly_stripe_price_id: plan.yearlyStripePriceId ?? "",
+        trial_days: plan.trialDays.toString(),
         is_active: plan.isActive,
     });
 
@@ -68,24 +90,31 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
             max_api_tokens: limit(data.max_api_tokens),
             api_requests_per_minute: Number(data.api_requests_per_minute),
             price_monthly:
-                data.price_monthly === '' ? null : data.price_monthly,
+                data.price_monthly === "" ? null : data.price_monthly,
             stripe_price_id:
-                data.stripe_price_id === '' ? null : data.stripe_price_id,
+                data.stripe_price_id === "" ? null : data.stripe_price_id,
+            price_yearly: data.price_yearly === "" ? null : data.price_yearly,
+            yearly_stripe_price_id:
+                data.yearly_stripe_price_id === ""
+                    ? null
+                    : data.yearly_stripe_price_id,
+            trial_days:
+                data.trial_days.trim() === "" ? 0 : Number(data.trial_days),
         }));
         form.put(`/admin/plans/${plan.ulid}`, { preserveScroll: true });
     };
 
     const field = (
         key:
-            | 'max_servers'
-            | 'max_apps'
-            | 'max_deploys_per_month'
-            | 'max_members'
-            | 'max_databases'
-            | 'max_domains'
-            | 'max_backup_schedules'
-            | 'max_backup_retention_days'
-            | 'max_api_tokens',
+            | "max_servers"
+            | "max_apps"
+            | "max_deploys_per_month"
+            | "max_members"
+            | "max_databases"
+            | "max_domains"
+            | "max_backup_schedules"
+            | "max_backup_retention_days"
+            | "max_api_tokens",
         label: string,
     ) => (
         <div className="grid gap-1.5">
@@ -102,7 +131,7 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
     );
 
     const feature = (
-        key: 'api_access' | 'ip_allowlist' | 'hourly_backups',
+        key: "api_access" | "ip_allowlist" | "hourly_backups",
         label: string,
     ) => (
         <label className="flex items-center gap-2 text-sm">
@@ -116,6 +145,36 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
         </label>
     );
 
+    const price = (key: "price_monthly" | "price_yearly", label: string) => (
+        <div className="grid gap-1.5">
+            <Label htmlFor={`${plan.slug}-${key}`}>{label}</Label>
+            <Input
+                id={`${plan.slug}-${key}`}
+                inputMode="decimal"
+                value={form.data[key]}
+                onChange={(e) => form.setData(key, e.target.value)}
+            />
+            <InputError message={form.errors[key]} />
+        </div>
+    );
+
+    const stripePrice = (
+        key: "stripe_price_id" | "yearly_stripe_price_id",
+        label: string,
+    ) => (
+        <div className="grid gap-1.5">
+            <Label htmlFor={`${plan.slug}-${key}`}>{label}</Label>
+            <Input
+                id={`${plan.slug}-${key}`}
+                className="font-mono text-sm"
+                value={form.data[key]}
+                placeholder="price_…"
+                onChange={(e) => form.setData(key, e.target.value)}
+            />
+            <InputError message={form.errors[key]} />
+        </div>
+    );
+
     return (
         <form
             onSubmit={save}
@@ -124,21 +183,19 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
             <div className="flex items-center justify-between gap-3">
                 <h2 className="text-base font-semibold">{plan.name}</h2>
                 <span className="text-xs text-muted-foreground">
-                    {plan.available
-                        ? 'On sale'
-                        : 'Not on sale until its Stripe price is set'}
+                    {saleStatus(plan)}
                 </span>
             </div>
             <div className="grid gap-4 sm:grid-cols-4">
-                {field('max_servers', 'Servers')}
-                {field('max_apps', 'Apps')}
-                {field('max_deploys_per_month', 'Deploys a month')}
-                {field('max_members', 'Members')}
-                {field('max_databases', 'Databases')}
-                {field('max_domains', 'Custom domains')}
-                {field('max_backup_schedules', 'Backup schedules')}
-                {field('max_backup_retention_days', 'Backup retention (days)')}
-                {field('max_api_tokens', 'API tokens')}
+                {field("max_servers", "Servers")}
+                {field("max_apps", "Apps")}
+                {field("max_deploys_per_month", "Deploys a month")}
+                {field("max_members", "Members")}
+                {field("max_databases", "Databases")}
+                {field("max_domains", "Custom domains")}
+                {field("max_backup_schedules", "Backup schedules")}
+                {field("max_backup_retention_days", "Backup retention (days)")}
+                {field("max_api_tokens", "API tokens")}
                 <div className="grid gap-1.5">
                     <Label htmlFor={`${plan.slug}-api-rate`}>
                         API requests a minute
@@ -149,7 +206,7 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
                         value={form.data.api_requests_per_minute}
                         onChange={(e) =>
                             form.setData(
-                                'api_requests_per_minute',
+                                "api_requests_per_minute",
                                 e.target.value,
                             )
                         }
@@ -159,47 +216,45 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
             </div>
             <fieldset className="flex flex-wrap gap-x-6 gap-y-2">
                 <legend className="mb-2 text-sm font-medium">Features</legend>
-                {feature('api_access', 'API access')}
-                {feature('ip_allowlist', 'IP allowlist')}
-                {feature('hourly_backups', 'Hourly backups')}
+                {feature("api_access", "API access")}
+                {feature("ip_allowlist", "IP allowlist")}
+                {feature("hourly_backups", "Hourly backups")}
             </fieldset>
             <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
+                {price("price_monthly", "Price a month ($)")}
+                {stripePrice("stripe_price_id", "Stripe price ID")}
+                {price("price_yearly", "Price a year ($)")}
+                {stripePrice(
+                    "yearly_stripe_price_id",
+                    "Yearly Stripe price ID",
+                )}
                 <div className="grid gap-1.5">
-                    <Label htmlFor={`${plan.slug}-price`}>
-                        Price a month ($)
+                    <Label htmlFor={`${plan.slug}-trial`}>
+                        Free trial (days)
                     </Label>
                     <Input
-                        id={`${plan.slug}-price`}
-                        inputMode="decimal"
-                        value={form.data.price_monthly}
+                        id={`${plan.slug}-trial`}
+                        inputMode="numeric"
+                        value={form.data.trial_days}
+                        placeholder="0"
                         onChange={(e) =>
-                            form.setData('price_monthly', e.target.value)
+                            form.setData("trial_days", e.target.value)
                         }
                     />
-                    <InputError message={form.errors.price_monthly} />
+                    <InputError message={form.errors.trial_days} />
                 </div>
-                <div className="grid gap-1.5">
-                    <Label htmlFor={`${plan.slug}-stripe`}>
-                        Stripe price ID
-                    </Label>
-                    <Input
-                        id={`${plan.slug}-stripe`}
-                        className="font-mono text-sm"
-                        value={form.data.stripe_price_id}
-                        placeholder="price_…"
-                        onChange={(e) =>
-                            form.setData('stripe_price_id', e.target.value)
-                        }
-                    />
-                    <InputError message={form.errors.stripe_price_id} />
-                </div>
+                <p className="self-center text-xs text-muted-foreground sm:mt-5">
+                    A team&apos;s first subscription gets this many days before
+                    the first charge; 0 for no trial. Teams that had a
+                    subscription before don&apos;t get another trial.
+                </p>
             </div>
             <label className="flex items-center gap-2 text-sm">
                 <input
                     type="checkbox"
                     checked={form.data.is_active}
                     onChange={(e) =>
-                        form.setData('is_active', e.target.checked)
+                        form.setData("is_active", e.target.checked)
                     }
                     className="accent-[var(--signal)]"
                 />
@@ -246,8 +301,9 @@ export default function AdminPlans({
                         Limits and features apply at once to every team on the
                         plan. Leave a limit empty for unlimited. Teams over a
                         limit, or that lose a feature, keep what they have but
-                        can&apos;t add more. A plan goes on sale once it has a
-                        Stripe price.
+                        can&apos;t add more. A plan goes on sale monthly once it
+                        has a Stripe price, and yearly once it has a yearly
+                        Stripe price (a price billed every year).
                     </p>
                 </div>
                 {usagePriceProblem ? (
@@ -269,7 +325,7 @@ export default function AdminPlans({
                 <form
                     onSubmit={(e) => {
                         e.preventDefault();
-                        form.put('/admin/plans/settings', {
+                        form.put("/admin/plans/settings", {
                             preserveScroll: true,
                         });
                     }}
@@ -292,7 +348,7 @@ export default function AdminPlans({
                                 value={form.data.grace_days}
                                 onChange={(e) =>
                                     form.setData(
-                                        'grace_days',
+                                        "grace_days",
                                         Number(e.target.value),
                                     )
                                 }
@@ -310,7 +366,7 @@ export default function AdminPlans({
                                 value={form.data.delete_after_days}
                                 onChange={(e) =>
                                     form.setData(
-                                        'delete_after_days',
+                                        "delete_after_days",
                                         Number(e.target.value),
                                     )
                                 }
@@ -329,7 +385,7 @@ export default function AdminPlans({
                                 value={form.data.threshold_dollars}
                                 onChange={(e) =>
                                     form.setData(
-                                        'threshold_dollars',
+                                        "threshold_dollars",
                                         e.target.value,
                                     )
                                 }

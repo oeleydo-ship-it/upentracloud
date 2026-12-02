@@ -13,11 +13,14 @@ use RuntimeException;
 /** Records what would be sent to Stripe. Used in tests and when no Stripe key is set. */
 final class FakeBillingGateway implements BillingGateway
 {
-    /** @var list<array{team: int, plan: string}> */
+    /** @var list<array{team: int, plan: string, interval?: string, trialDays?: int}> */
     public array $checkouts = [];
 
-    /** @var list<array{team: int, plan: string}> */
+    /** @var list<array{team: int, plan: string, interval?: string}> */
     public array $swaps = [];
+
+    /** @var list<string> subscriptions the usage item was added to */
+    public array $usageItemsAdded = [];
 
     /** @var list<array{team: int, units: int, identifier: string, at: string}> */
     public array $reported = [];
@@ -49,9 +52,11 @@ final class FakeBillingGateway implements BillingGateway
         return $fake;
     }
 
-    public function checkoutUrl(Team $team, Plan $plan, string $successUrl, string $cancelUrl): string
+    public function checkoutUrl(Team $team, Plan $plan, string $interval, int $trialDays, string $successUrl, string $cancelUrl): string
     {
-        $this->checkouts[] = ['team' => $team->id, 'plan' => $plan->slug];
+        $this->checkouts[] = ['team' => $team->id, 'plan' => $plan->slug]
+            + ($interval === Plan::MONTH ? [] : ['interval' => $interval])
+            + ($trialDays === 0 ? [] : ['trialDays' => $trialDays]);
 
         return 'https://checkout.stripe.test/'.$plan->slug;
     }
@@ -61,9 +66,14 @@ final class FakeBillingGateway implements BillingGateway
         return 'https://billing.stripe.test/portal';
     }
 
-    public function swapPlan(Team $team, Plan $plan): void
+    public function swapPlan(Team $team, Plan $plan, string $interval): void
     {
-        $this->swaps[] = ['team' => $team->id, 'plan' => $plan->slug];
+        $this->swaps[] = ['team' => $team->id, 'plan' => $plan->slug] + ($interval === Plan::MONTH ? [] : ['interval' => $interval]);
+    }
+
+    public function ensureUsageItem(Team $team, string $subscriptionId): void
+    {
+        $this->usageItemsAdded[] = $subscriptionId;
     }
 
     public function hasPaymentMethod(Team $team): bool

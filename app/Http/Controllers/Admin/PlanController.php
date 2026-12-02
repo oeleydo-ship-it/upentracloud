@@ -25,6 +25,7 @@ class PlanController extends Controller
     private const OPTIONAL = [
         'max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'max_api_tokens',
         'api_requests_per_minute', 'api_access', 'ip_allowlist', 'hourly_backups',
+        'trial_days', 'price_yearly', 'yearly_stripe_price_id',
     ];
 
     public function index(PlatformSettings $settings): Response
@@ -39,7 +40,9 @@ class PlanController extends Controller
                 'maxApiTokens' => $p->max_api_tokens, 'apiRequestsPerMinute' => $p->api_requests_per_minute,
                 'apiAccess' => $p->api_access, 'ipAllowlist' => $p->ip_allowlist, 'hourlyBackups' => $p->hourly_backups,
                 'priceMonthly' => $p->price_monthly, 'stripePriceId' => $p->stripe_price_id,
-                'isActive' => $p->is_active, 'available' => $p->purchasable(),
+                'priceYearly' => $p->price_yearly, 'yearlyStripePriceId' => $p->yearly_stripe_price_id,
+                'trialDays' => $p->trial_days,
+                'isActive' => $p->is_active, 'available' => $p->purchasable(), 'availableYearly' => $p->purchasable(Plan::YEAR),
             ])->values()->all(),
             'settings' => [
                 'graceDays' => (int) $settings->get(PlatformSettingKey::BillingGraceDays),
@@ -65,13 +68,22 @@ class PlanController extends Controller
             'max_backup_retention_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:3650'],
             'api_requests_per_minute' => ['sometimes', 'integer', 'min:1', 'max:100000'],
             'api_access' => ['sometimes', 'boolean'], 'ip_allowlist' => ['sometimes', 'boolean'], 'hourly_backups' => ['sometimes', 'boolean'],
-        ], ['stripe_price_id.regex' => 'Use a Stripe price ID, like price_1Abc….']);
+            // Trials and yearly billing, added on 2026-12-02.
+            'trial_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
+            'price_yearly' => ['sometimes', 'nullable', 'decimal:0,2', 'min:0', 'max:1000000'],
+            'yearly_stripe_price_id' => ['sometimes', 'nullable', 'string', 'regex:/^price_[A-Za-z0-9_]{1,90}$/', 'different:stripe_price_id'],
+        ], [
+            'stripe_price_id.regex' => 'Use a Stripe price ID, like price_1Abc….',
+            'yearly_stripe_price_id.regex' => 'Use a Stripe price ID, like price_1Abc….',
+            'yearly_stripe_price_id.different' => 'The yearly price must be its own Stripe price, billed every year.',
+        ]);
 
         if ($plan->slug === Plan::FREE && ! $data['is_active']) {
             throw ValidationException::withMessages(['is_active' => 'Free is where teams without a subscription land; it stays active.']);
         }
 
         $previousPrice = $plan->stripe_price_id;
+        $previousYearlyPrice = $plan->yearly_stripe_price_id;
         $plan->fill([
             'name' => $data['name'],
             'max_servers' => $data['max_servers'] ?? null,
@@ -83,7 +95,8 @@ class PlanController extends Controller
             'is_active' => (bool) $data['is_active'],
             ...Arr::only($data, self::OPTIONAL),
         ])->save();
-        $plan->rememberOldPrice($previousPrice);
+        $plan->rememberOldPrice($previousPrice, Plan::MONTH);
+        $plan->rememberOldPrice($previousYearlyPrice, Plan::YEAR);
 
         $audit->recordPlatform('billing.plan_edited', $plan, $plan->getChanges());
 
