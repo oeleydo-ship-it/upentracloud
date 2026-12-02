@@ -7,12 +7,14 @@ namespace App\Domains\Monitoring\Http;
 use App\Domains\Monitoring\Buffers\MetricsBuffer;
 use App\Domains\Monitoring\Events\ServerCameOnline;
 use App\Domains\Monitoring\Jobs\CheckHeartbeats;
+use App\Domains\Monitoring\Jobs\ProbeServer;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Exceptions\StaleServerState;
 use App\Domains\Servers\Models\Server;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -176,6 +178,8 @@ final class AgentMetricsController
         }
 
         $server->forceFill(['unreachable_since' => null])->saveQuietly();
+        Cache::forget(ProbeServer::failuresKey($server->id));
+        Cache::forget(ProbeServer::nextAttemptKey($server->id));
         ServerCameOnline::dispatch($server->id);
     }
 

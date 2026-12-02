@@ -80,7 +80,9 @@ final class ServerPresenter
             ServerStatus::Connecting => 'Connecting over SSH…',
             ServerStatus::Provisioning => $this->isInstallingAgent($server) ? 'Installing metrics agent…' : 'Installing server stack…',
             ServerStatus::Failed => $server->failure_reason ?: 'Setup interrupted — check details',
-            ServerStatus::Offline => 'Powered off',
+            ServerStatus::Offline => $server->unreachable_since !== null
+                ? 'Not responding — reconnecting automatically'
+                : 'Powered off',
             default => null,
         };
     }

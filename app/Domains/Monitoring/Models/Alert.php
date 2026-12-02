@@ -52,6 +52,12 @@ class Alert extends Model
 
     public const TYPE_OFFLINE = 'offline';
 
+    /** The server is short of memory (read over SSH before an install, or while it stopped reporting). */
+    public const TYPE_MEMORY = 'memory';
+
+    /** The agent went quiet but the server isn't marked offline yet (busy, or mid-install). */
+    public const TYPE_UNRESPONSIVE = 'unresponsive';
+
     protected $guarded = ['id'];
 
     protected function casts(): array

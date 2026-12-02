@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domains\Monitoring\Events\ServerCameOnline;
 use App\Domains\Monitoring\Events\ServerWentOffline;
 use App\Domains\Monitoring\Jobs\CheckHeartbeats;
+use App\Domains\Monitoring\Jobs\ProbeServer;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerTask;
@@ -16,11 +17,13 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Sleep;
 
 beforeEach(function () {
     Event::fake([ServerWentOffline::class, ServerCameOnline::class]);
     Date::setTestNow('2026-11-23 12:00:00');
     CheckHeartbeats::recordIngest(); // the metrics endpoint is receiving samples
+    Sleep::fake(); // ProbeServer's pauses between SSH attempts
 });
 
 /** A ready server with an agent that last reported $secondsAgo and has been in its status for 10 minutes. */
@@ -42,15 +45,20 @@ function heartbeat(array $overrides = []): array
     ];
 }
 
-it('marks a server offline after three minutes without a heartbeat, not before', function () {
+it('marks a quiet server offline only after three checks without an SSH answer, not before', function () {
+    FakeSshService::install()->failConnections();
     [$quiet] = agentServer(181);
     [$recent] = agentServer(170);
+
+    (new CheckHeartbeats)->handle();
+    (new CheckHeartbeats)->handle();
+    expect($quiet->fresh()->status)->toBe(ServerStatus::Ready);
 
     (new CheckHeartbeats)->handle();
 
     expect($quiet->fresh()->status)->toBe(ServerStatus::Offline)
         ->and($quiet->fresh()->unreachable_since?->toDateTimeString())->toBe('2026-11-23 12:00:00')
-        ->and($quiet->events()->latest('id')->value('message'))->toBe('No heartbeat for 3 minutes')
+        ->and($quiet->events()->latest('id')->value('message'))->toBe('Not responding: no heartbeat and no SSH answer after 3 checks')
         ->and($recent->fresh()->status)->toBe(ServerStatus::Ready);
     Event::assertDispatchedTimes(ServerWentOffline::class, 1);
     Event::assertDispatched(ServerWentOffline::class, fn (ServerWentOffline $e) => $e->serverId === $quiet->id);
@@ -79,19 +87,25 @@ it('gives a server three minutes after a status change before judging it', funct
     expect($server->fresh()->status)->toBe(ServerStatus::Ready);
 });
 
-it('sends one notification per transition even when the check runs twice', function () {
+it('sends one notification per transition even when the check keeps running', function () {
+    FakeSshService::install()->failConnections();
     [$server] = agentServer(400);
 
-    (new CheckHeartbeats)->handle();
-    (new CheckHeartbeats)->handle();
+    foreach (range(1, 5) as $_) {
+        (new CheckHeartbeats)->handle();
+    }
 
     expect($server->fresh()->status)->toBe(ServerStatus::Offline);
     Event::assertDispatchedTimes(ServerWentOffline::class, 1);
 });
 
 it('brings an unreachable server back on its next metrics post, once', function () {
+    FakeSshService::install()->failConnections();
     [$server, $token] = agentServer(400);
-    (new CheckHeartbeats)->handle();
+    foreach (range(1, 3) as $_) {
+        (new CheckHeartbeats)->handle();
+    }
+    expect($server->fresh()->status)->toBe(ServerStatus::Offline);
 
     $this->withToken($token)->postJson('/api/agent/metrics', heartbeat())->assertAccepted();
     $this->withToken($token)->postJson('/api/agent/metrics', heartbeat())->assertAccepted();
@@ -176,12 +190,15 @@ it('holds back when most servers would go offline at once', function () {
 });
 
 it('still marks a few quiet servers offline among many healthy ones', function () {
+    FakeSshService::install()->failConnections();
     [$quiet] = agentServer(600);
     foreach (range(1, 4) as $i) {
         agentServer(10);
     }
 
-    (new CheckHeartbeats)->handle();
+    foreach (range(1, ProbeServer::FAILURES_BEFORE_OFFLINE) as $_) {
+        (new CheckHeartbeats)->handle();
+    }
 
     expect($quiet->fresh()->status)->toBe(ServerStatus::Offline);
 });

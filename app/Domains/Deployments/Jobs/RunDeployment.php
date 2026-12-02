@@ -18,10 +18,13 @@ use App\Domains\Deployments\Pipeline\StageRunner;
 use App\Domains\Deployments\Services\ReleaseHistory;
 use App\Domains\Domains\Jobs\IssueCertificate;
 use App\Domains\Marketplace\Services\ComposeRenderer;
+use App\Domains\Monitoring\Jobs\ProbeServer;
+use App\Domains\Monitoring\Services\ServerHealthAlerts;
 use App\Domains\Notifications\Enums\NotificationEvent;
 use App\Domains\Notifications\Services\Notifier;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Events\LiveUpdate;
+use App\Domains\Servers\Services\MemoryProbe;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
 use App\Domains\Teams\Models\Team;
@@ -119,6 +122,7 @@ final class RunDeployment implements ShouldQueue
         $context = DeploymentContext::for($deployment);
 
         try {
+            $this->checkMemory($context);
             $this->prepare($context, $ssh, $env);
 
             foreach ($pipeline->stages() as $stage) {
@@ -131,9 +135,17 @@ final class RunDeployment implements ShouldQueue
         } catch (DeploymentFailed $e) {
             $this->fail_($deployment, $e->getMessage());
 
+            if (str_contains($e->getMessage(), DeploymentContext::OUT_OF_MEMORY)) {
+                $this->memoryAfterFailure($context);
+            }
+
             return;
         } catch (SshException $e) {
-            $this->fail_($deployment, "Lost the connection to the server: {$e->getMessage()}");
+            // The server is not marked offline for this: ProbeServer decides that after several checks.
+            $this->fail_($deployment, "Lost the connection to the server: {$e->getMessage()} "
+                .'A server that runs out of memory during an install often stops answering for a while. '
+                ."Upentra keeps checking it and will tell you when it's reachable; then deploy again.");
+            ProbeServer::dispatch($context->server->id);
 
             return;
         } catch (StaleDeploymentState) {
@@ -157,6 +169,65 @@ final class RunDeployment implements ShouldQueue
         // The site is live now, so verified domains without a certificate can get one.
         foreach ($app->domains()->whereNotNull('verified_at')->where('certificate_status', 'none')->pluck('id') as $domainId) {
             IssueCertificate::dispatch((int) $domainId);
+        }
+    }
+
+    /**
+     * Read the server's free memory (RAM + swap) before installing anything. Short of room for
+     * a pull or build, a swap file is added when there is none (as provisioning does for small
+     * boxes); still short, the team is warned. Almost out, the deploy doesn't start at all, so
+     * an install never pushes the box into the OOM killer. Unreadable output never blocks.
+     *
+     * @throws DeploymentFailed when the server is almost out of memory
+     * @throws SshException
+     */
+    private function checkMemory(DeploymentContext $context): void
+    {
+        $probe = app(MemoryProbe::class);
+        $alerts = app(ServerHealthAlerts::class);
+        $server = $context->server;
+        $memory = $probe->read($server);
+
+        if ($memory === null) {
+            return;
+        }
+
+        if ($memory['free'] < MemoryProbe::BUILD_HEADROOM_MB && $memory['swapTotal'] === 0 && ! $context->isRollback() && $probe->addSwap($server)) {
+            $memory = $probe->read($server) ?? $memory;
+        }
+
+        if ($memory['free'] >= MemoryProbe::BUILD_HEADROOM_MB) {
+            $alerts->memoryRecovered($server);
+
+            return;
+        }
+
+        $app = $context->app->name;
+
+        if ($memory['free'] < MemoryProbe::CRITICAL_MB) {
+            $alerts->lowMemory($server, $memory, "{$app} wasn't installed because {$server->name} is almost out of memory.");
+
+            throw new DeploymentFailed(sprintf(
+                "%s has only %s of memory free (RAM and swap), so nothing was installed and the server wasn't overloaded. Stop apps you don't need or resize the server, then deploy again.",
+                $server->name,
+                MemoryProbe::mb($memory['free']),
+            ));
+        }
+
+        $alerts->lowMemory($server, $memory, "{$app} is installing on {$server->name} with little free memory, so it may be slow or fail.");
+    }
+
+    /** After a step was killed for memory, tell the team how short the server is. Best-effort. */
+    private function memoryAfterFailure(DeploymentContext $context): void
+    {
+        try {
+            $memory = app(MemoryProbe::class)->read($context->server);
+
+            if ($memory !== null) {
+                app(ServerHealthAlerts::class)->lowMemory($context->server, $memory, "Installing {$context->app->name} ran out of memory.");
+            }
+        } catch (Throwable $e) {
+            report($e);
         }
     }
 

@@ -4,26 +4,29 @@ declare(strict_types=1);
 
 namespace App\Domains\Monitoring\Jobs;
 
-use App\Domains\Monitoring\Events\ServerWentOffline;
 use App\Domains\Servers\Enums\ServerStatus;
-use App\Domains\Servers\Exceptions\StaleServerState;
 use App\Domains\Servers\Models\Server;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Every minute: a ready server whose agent has reported before but not for 3 minutes
- * becomes offline. `unreachable_since` tells this apart from a server powered off in the
- * panel, so only these are brought back by their next metrics post.
+ * Every minute: a ready server whose agent has reported before but not for 3 minutes is
+ * checked over SSH (ProbeServer), and only goes offline once several checks in a row get
+ * no answer, never while an app is installing on it. A server busy or short of memory
+ * often stops posting samples but still answers; it stays ready and the team is warned.
+ *
+ * Servers marked offline for missing heartbeats (`unreachable_since`) are re-checked here
+ * too, with backoff, so they come back by themselves when SSH answers again, not only when
+ * the agent posts. One powered off in the panel has no `unreachable_since` and is left alone.
  *
  * A server also gets 3 minutes in its current status first (updated_at), so one just
  * powered on or reinstalled isn't judged before its agent has had a chance to report.
  *
  * Silence everywhere usually means Upentra stopped receiving samples (a deploy, the web
- * tier down, maintenance mode), not that every server died. So the check does nothing
- * when no sample has arrived for 90 s, and holds back when most servers would go offline
- * at once, logging a warning for operators instead of emailing every team.
+ * tier down, maintenance mode), not that every server died. So quiet servers aren't
+ * checked when no sample has arrived for 90 s, and the check holds back when most servers
+ * go quiet at once, logging a warning for operators instead of emailing every team.
  */
 final class CheckHeartbeats
 {
@@ -43,6 +46,8 @@ final class CheckHeartbeats
 
     public function handle(): void
     {
+        $this->reconnect();
+
         $lastIngest = Cache::get(self::LAST_INGEST);
 
         if (! is_int($lastIngest) || $lastIngest < now()->subSeconds(self::INGEST_STALE_SECONDS)->getTimestamp()) {
@@ -63,17 +68,26 @@ final class CheckHeartbeats
             return;
         }
 
-        $quiet->lazyById()->each(function (Server $server): void {
-            try {
-                // Compare-and-set: a concurrent run (or a status change) makes this a no-op.
-                $server->transitionTo(ServerStatus::Offline, 'No heartbeat for 3 minutes');
-            } catch (StaleServerState) {
-                return;
+        $quiet->select('id')->lazyById()->each(function (Server $server): void {
+            if (ProbeServer::due($server->id)) {
+                ProbeServer::dispatch($server->id);
             }
-
-            $server->forceFill(['unreachable_since' => now()])->save();
-            ServerWentOffline::dispatch($server->id);
         });
+    }
+
+    /** Offline-for-heartbeats servers whose backoff is up get another SSH check. */
+    private function reconnect(): void
+    {
+        Server::withoutTeamScope()
+            ->where('status', ServerStatus::Offline)
+            ->whereNotNull('unreachable_since')
+            ->select('id')
+            ->lazyById()
+            ->each(function (Server $server): void {
+                if (ProbeServer::due($server->id)) {
+                    ProbeServer::dispatch($server->id);
+                }
+            });
     }
 
     /** @return Builder<Server> ready servers with an agent that has reported before */

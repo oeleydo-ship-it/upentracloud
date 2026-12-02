@@ -35,6 +35,9 @@ final class DeploymentContext
 
     private ?LiveOutputBuffer $output = null;
 
+    /** Added to a failure reason when the step was killed for memory. */
+    public const OUT_OF_MEMORY = 'The server ran out of memory during this step';
+
     private function __construct(
         public readonly Deployment $deployment,
         public readonly Application $app,
@@ -87,10 +90,17 @@ final class DeploymentContext
         }
 
         if (! $result->successful()) {
-            throw new DeploymentFailed($failure);
+            throw new DeploymentFailed(self::killedForMemory($result) ? "{$failure} ".self::OUT_OF_MEMORY.' (the process was killed).' : $failure);
         }
 
         return $result;
+    }
+
+    /** Exit 137 is SIGKILL, what the OOM killer sends; docker and the kernel also say so in the output. */
+    public static function killedForMemory(CommandResult $result): bool
+    {
+        return $result->exitCode === 137
+            || preg_match('/out of memory|oom[- ]?kill|exit code:? 137|\bKilled\b\s*$/mi', substr($result->output, -4000)) === 1;
     }
 
     /**
