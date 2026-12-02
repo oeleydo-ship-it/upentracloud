@@ -63,6 +63,34 @@ final class StripeGateway implements BillingGateway
         $subscription->swap([(string) $plan->priceId($interval), self::meteredPrice()]);
     }
 
+    /**
+     * Stripe Checkout in subscription mode takes one-time prices beside recurring ones, so a
+     * team without a subscription pays the lifetime price and starts usage billing at once.
+     */
+    public function lifetimeCheckoutUrl(Team $team, Plan $plan, bool $withUsageSubscription, string $successUrl, string $cancelUrl): string
+    {
+        $lifetime = ['price' => (string) $plan->lifetime_stripe_price_id, 'quantity' => 1];
+        $options = ['success_url' => $successUrl, 'cancel_url' => $cancelUrl, 'metadata' => ['upentra_lifetime_plan' => $plan->slug]];
+
+        $checkout = $withUsageSubscription
+            ? $team->newSubscription('default', [])->meteredPrice(self::meteredPrice())->checkout([...$options, 'line_items' => [$lifetime]])
+            : $team->checkout([$lifetime], [...$options, 'mode' => 'payment', 'invoice_creation' => ['enabled' => true]]);
+
+        return (string) $checkout->asStripeCheckoutSession()->url;
+    }
+
+    public function dropPlanItems(Team $team): void
+    {
+        $subscription = $team->subscription('default');
+
+        if ($subscription === null || ! $subscription->valid() || $subscription->items()->where('stripe_price', '!=', self::meteredPrice())->doesntExist()) {
+            return;
+        }
+
+        // Stripe credits the unused part of the plan's period on the next invoice.
+        $subscription->swap([self::meteredPrice()]);
+    }
+
     public function ensureUsageItem(Team $team, string $subscriptionId): void
     {
         $subscription = self::subscription($team, $subscriptionId);

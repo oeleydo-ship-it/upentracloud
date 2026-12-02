@@ -32,9 +32,16 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        {{-- Tab icon: the one uploaded in Admin > Settings, else the Upentra mark. --}}
+        @php($favicon = app(\App\Domains\Platform\Services\Favicon::class))
+        @if ($faviconUrl = $favicon->url())
+            <link rel="icon" href="{{ $faviconUrl }}" type="{{ $favicon->type() }}" data-favicon>
+            <link rel="apple-touch-icon" href="{{ $faviconUrl }}" data-favicon>
+        @else
+            <link rel="icon" href="/favicon.ico" sizes="32x32" data-favicon>
+            <link rel="icon" href="/favicon.svg" type="image/svg+xml" data-favicon>
+            <link rel="apple-touch-icon" href="/apple-touch-icon.png" data-favicon>
+        @endif
 
         @fonts
 

@@ -10,7 +10,8 @@ use App\Domains\Teams\Models\Team;
 /**
  * The plan a team is on: the one whose Stripe price (monthly or yearly, current or earlier)
  * is on its valid `default` subscription (Cashier's local copy, kept current by webhooks),
- * otherwise Free. Past-due subscriptions stay valid; dunning decides what happens to unpaid teams.
+ * or the lifetime plan it bought, whichever is higher; otherwise Free. Past-due subscriptions
+ * stay valid; dunning decides what happens to unpaid teams.
  */
 final class TeamPlan
 {
@@ -19,7 +20,7 @@ final class TeamPlan
         return self::match($team)[0] ?? Plan::free();
     }
 
-    /** The billing period the team pays for its plan: month, year, or null without a subscription. */
+    /** How the team pays for its plan: month, year, lifetime, or null when it's on Free without one. */
     public static function interval(Team $team): ?string
     {
         return self::match($team)[1] ?? null;
@@ -29,11 +30,15 @@ final class TeamPlan
     private static function match(Team $team): ?array
     {
         $subscription = $team->subscription('default');
+        $subscribed = $subscription !== null && $subscription->valid()
+            ? Plan::forPrices($subscription->items()->pluck('stripe_price')->map(fn ($p) => (string) $p)->all())
+            : null;
+        $lifetime = $team->lifetime_plan_id === null ? null : Plan::query()->find($team->lifetime_plan_id);
 
-        if ($subscription === null || ! $subscription->valid()) {
-            return null;
+        if ($lifetime !== null && ($subscribed === null || $lifetime->sort >= $subscribed[0]->sort)) {
+            return [$lifetime, Plan::LIFETIME];
         }
 
-        return Plan::forPrices($subscription->items()->pluck('stripe_price')->map(fn ($p) => (string) $p)->all());
+        return $subscribed;
     }
 }

@@ -5,7 +5,13 @@ import { Button } from '@/components/ui/button';
 
 type Connection = { username: string; connectedAt: string | null } | null;
 
-export default function GitHubSettings({ github }: { github: Connection }) {
+export default function GitHubSettings({
+    github,
+    available = true,
+}: {
+    github: Connection;
+    available?: boolean;
+}) {
     return (
         <>
             <Head title="GitHub" />
@@ -43,6 +49,11 @@ export default function GitHubSettings({ github }: { github: Connection }) {
                             Disconnect
                         </Button>
                     </div>
+                ) : !available ? (
+                    <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                        GitHub isn&apos;t set up on this platform yet. An
+                        administrator adds it in Admin → Settings → GitHub.
+                    </p>
                 ) : (
                     <Button asChild>
                         {/* A full page visit: GitHub's sign-in page can't load inside an Inertia request. */}

@@ -8,14 +8,14 @@ use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Audit\Services\SecurityEventRecorder;
 use App\Domains\SourceControl\Models\SourceControlAccount;
 use App\Domains\SourceControl\Services\GitHubAccounts;
+use App\Domains\SourceControl\Services\GitHubOAuth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
-use Laravel\Socialite\Facades\Socialite;
-use Laravel\Socialite\Two\AbstractProvider;
 use Laravel\Socialite\Two\User as GitHubUser;
 use Symfony\Component\HttpFoundation\RedirectResponse as SymfonyRedirect;
 use Throwable;
@@ -27,13 +27,19 @@ class GitHubOAuthController extends Controller
         private readonly GitHubAccounts $accounts,
         private readonly AuditLogger $audit,
         private readonly SecurityEventRecorder $security,
+        private readonly GitHubOAuth $oauth,
+        private readonly GitHubSignInController $signIn,
     ) {}
+
+    /** Session key: which flow the GitHub callback finishes ("connect" or "login"). */
+    public const INTENT = 'github.oauth_intent';
 
     public function show(Request $request): Response
     {
         $account = $this->accounts->for($this->user($request));
 
         return Inertia::render('settings/github', [
+            'available' => $this->oauth->repositoriesEnabled(),
             'github' => $account === null ? null : [
                 'username' => $account->username,
                 'connectedAt' => $account->created_at?->toIso8601String(),
@@ -41,21 +47,45 @@ class GitHubOAuthController extends Controller
         ]);
     }
 
-    public function redirect(): SymfonyRedirect
+    public function redirect(Request $request): SymfonyRedirect|RedirectResponse
     {
-        /** @var AbstractProvider $driver */
-        $driver = Socialite::driver('github');
+        if (! $this->oauth->repositoriesEnabled()) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => $this->oauth->isConfigured()
+                ? 'Connecting GitHub is turned off on this platform.'
+                : "GitHub isn't set up on this platform yet. A super admin adds it in Admin → Settings → GitHub."]);
 
-        return $driver->setScopes(['repo', 'admin:repo_hook'])->redirect();
+            return back(fallback: '/settings/github');
+        }
+
+        // Come back to where the button was (only same-site paths), e.g. the New app page.
+        $next = $request->query('next');
+        if (is_string($next) && str_starts_with($next, '/') && ! str_starts_with($next, '//') && ! str_contains($next, '\\')) {
+            $request->session()->put('url.intended', url($next));
+        }
+
+        $request->session()->put(self::INTENT, 'connect');
+
+        return $this->oauth->driver()->setScopes(GitHubOAuth::REPOSITORY_SCOPES)->redirect();
     }
 
+    /** The one callback for both flows: guests who started "Continue with GitHub" sign in, others connect. */
     public function callback(Request $request): RedirectResponse
     {
+        $intent = $request->session()->pull(self::INTENT);
+
+        if ($intent === 'login' && Auth::guest()) {
+            return $this->signIn->callback($request);
+        }
+
+        if (Auth::guest()) {
+            return redirect()->route('login');
+        }
+
         $user = $this->user($request);
 
         try {
             /** @var GitHubUser $gitHub */
-            $gitHub = Socialite::driver('github')->user();
+            $gitHub = $this->oauth->driver()->user();
         } catch (Throwable $e) {
             report($e);
             Inertia::flash('toast', ['type' => 'error', 'message' => "GitHub didn't confirm the connection. Try again."]);
@@ -72,6 +102,11 @@ class GitHubOAuthController extends Controller
                 'scopes' => implode(',', $gitHub->approvedScopes),
             ],
         );
+
+        // Lets this GitHub account sign in here too, unless another user already uses it.
+        if ($user->github_id === null && ! User::query()->where('github_id', (string) $gitHub->getId())->exists()) {
+            $user->forceFill(['github_id' => (string) $gitHub->getId()])->save();
+        }
 
         $this->audit->record('github.connected', null, ['username' => $gitHub->getNickname()]);
         $this->security->record('github.connected', $user, ['username' => $gitHub->getNickname()]);

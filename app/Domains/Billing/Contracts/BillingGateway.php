@@ -27,6 +27,16 @@ interface BillingGateway
     /** Moves an active subscription to another plan or billing period, keeping the usage item. */
     public function swapPlan(Team $team, Plan $plan, string $interval): void;
 
+    /**
+     * A hosted checkout page that sells the plan once, for its lifetime price. With
+     * `$withUsageSubscription` it also starts the managed-server usage subscription, for a team
+     * that has none. The session carries `upentra_lifetime_plan` metadata for the webhook.
+     */
+    public function lifetimeCheckoutUrl(Team $team, Plan $plan, bool $withUsageSubscription, string $successUrl, string $cancelUrl): string;
+
+    /** Leaves only the usage item on the team's subscription: its plan is now paid for good. */
+    public function dropPlanItems(Team $team): void;
+
     /** Adds the managed-server usage item to this subscription when it lacks it (yearly checkouts). */
     public function ensureUsageItem(Team $team, string $subscriptionId): void;
 

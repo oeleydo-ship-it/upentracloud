@@ -23,6 +23,41 @@ function connectGitHub(User $user): SourceControlAccount
     ]);
 }
 
+beforeEach(function () {
+    config(['services.github.client_id' => 'env-client-id', 'services.github.client_secret' => 'env-client-secret']);
+});
+
+it('explains that GitHub is not set up instead of sending users to a broken GitHub page', function () {
+    config(['services.github.client_id' => null, 'services.github.client_secret' => null]);
+    $user = User::factory()->withPersonalTeam()->create();
+
+    $this->actingAs($user)->from('/apps/create')->get('/auth/github')->assertRedirect('/apps/create');
+    $this->actingAs($user)->get('/apps/create')->assertInertia(fn ($page) => $page->where('githubAvailable', false));
+});
+
+it('returns to the New app page after connecting and links the GitHub account for sign-in', function () {
+    $user = User::factory()->withPersonalTeam()->create();
+
+    $redirect = $this->actingAs($user)->get('/auth/github?next=/apps/create');
+    expect($redirect->headers->get('Location'))->toContain('client_id=env-client-id')
+        ->toContain('redirect_uri='.urlencode(url('/auth/github/callback')));
+
+    $gitHubUser = (new GitHubUser)->setToken('gho_secret')->setApprovedScopes(['repo', 'admin:repo_hook'])
+        ->map(['id' => 42, 'nickname' => 'octo']);
+    Socialite::shouldReceive('driver->user')->andReturn($gitHubUser);
+
+    $this->actingAs($user)->get('/auth/github/callback?code=x&state=y')->assertRedirect('/apps/create');
+    expect($user->fresh()->github_id)->toBe('42');
+});
+
+it('ignores a return path that leaves the site', function () {
+    $user = User::factory()->withPersonalTeam()->create();
+
+    $this->actingAs($user)->get('/auth/github?next=//evil.example/x');
+
+    expect(session('url.intended'))->toBeNull();
+});
+
 it('sends the user to GitHub with repo and webhook scopes', function () {
     $user = User::factory()->withPersonalTeam()->create();
 

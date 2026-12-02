@@ -14,6 +14,7 @@ use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\SourceControl\Services\GitHubAccounts;
+use App\Domains\SourceControl\Services\GitHubOAuth;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Tenancy\CurrentTeam;
 use App\Http\Controllers\Controller;
@@ -64,6 +65,7 @@ class AppController extends Controller
                 ])->values()->all(),
             'types' => array_map(fn (AppType $t) => ['value' => $t->value, 'label' => $t->label()], AppType::cases()),
             'github' => $github === null ? null : ['username' => $github->username],
+            'githubAvailable' => app(GitHubOAuth::class)->repositoriesEnabled(),
             'quota' => $limits->quota($team, 'apps'),
         ]);
     }

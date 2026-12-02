@@ -25,7 +25,7 @@ class PlanController extends Controller
     private const OPTIONAL = [
         'max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'max_api_tokens',
         'api_requests_per_minute', 'api_access', 'ip_allowlist', 'hourly_backups',
-        'trial_days', 'price_yearly', 'yearly_stripe_price_id',
+        'trial_days', 'price_yearly', 'yearly_stripe_price_id', 'price_lifetime', 'lifetime_stripe_price_id',
     ];
 
     public function index(PlatformSettings $settings): Response
@@ -41,8 +41,10 @@ class PlanController extends Controller
                 'apiAccess' => $p->api_access, 'ipAllowlist' => $p->ip_allowlist, 'hourlyBackups' => $p->hourly_backups,
                 'priceMonthly' => $p->price_monthly, 'stripePriceId' => $p->stripe_price_id,
                 'priceYearly' => $p->price_yearly, 'yearlyStripePriceId' => $p->yearly_stripe_price_id,
+                'priceLifetime' => $p->price_lifetime, 'lifetimeStripePriceId' => $p->lifetime_stripe_price_id,
                 'trialDays' => $p->trial_days,
                 'isActive' => $p->is_active, 'available' => $p->purchasable(), 'availableYearly' => $p->purchasable(Plan::YEAR),
+                'availableLifetime' => $p->purchasable(Plan::LIFETIME),
             ])->values()->all(),
             'settings' => [
                 'graceDays' => (int) $settings->get(PlatformSettingKey::BillingGraceDays),
@@ -72,10 +74,15 @@ class PlanController extends Controller
             'trial_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
             'price_yearly' => ['sometimes', 'nullable', 'decimal:0,2', 'min:0', 'max:1000000'],
             'yearly_stripe_price_id' => ['sometimes', 'nullable', 'string', 'regex:/^price_[A-Za-z0-9_]{1,90}$/', 'different:stripe_price_id'],
+            // Lifetime plans, added on 2026-12-02: a one-time Stripe price.
+            'price_lifetime' => ['sometimes', 'nullable', 'decimal:0,2', 'min:0', 'max:10000000'],
+            'lifetime_stripe_price_id' => ['sometimes', 'nullable', 'string', 'regex:/^price_[A-Za-z0-9_]{1,90}$/', 'different:stripe_price_id', 'different:yearly_stripe_price_id'],
         ], [
             'stripe_price_id.regex' => 'Use a Stripe price ID, like price_1Abc….',
             'yearly_stripe_price_id.regex' => 'Use a Stripe price ID, like price_1Abc….',
             'yearly_stripe_price_id.different' => 'The yearly price must be its own Stripe price, billed every year.',
+            'lifetime_stripe_price_id.regex' => 'Use a Stripe price ID, like price_1Abc….',
+            'lifetime_stripe_price_id.different' => 'The lifetime price must be its own one-time Stripe price.',
         ]);
 
         if ($plan->slug === Plan::FREE && ! $data['is_active']) {

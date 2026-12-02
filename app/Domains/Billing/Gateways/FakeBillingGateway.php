@@ -22,6 +22,12 @@ final class FakeBillingGateway implements BillingGateway
     /** @var list<string> subscriptions the usage item was added to */
     public array $usageItemsAdded = [];
 
+    /** @var list<array{team: int, plan: string, withUsage: bool}> */
+    public array $lifetimeCheckouts = [];
+
+    /** @var list<int> teams whose plan items were dropped */
+    public array $droppedPlanItems = [];
+
     /** @var list<array{team: int, units: int, identifier: string, at: string}> */
     public array $reported = [];
 
@@ -69,6 +75,18 @@ final class FakeBillingGateway implements BillingGateway
     public function swapPlan(Team $team, Plan $plan, string $interval): void
     {
         $this->swaps[] = ['team' => $team->id, 'plan' => $plan->slug] + ($interval === Plan::MONTH ? [] : ['interval' => $interval]);
+    }
+
+    public function lifetimeCheckoutUrl(Team $team, Plan $plan, bool $withUsageSubscription, string $successUrl, string $cancelUrl): string
+    {
+        $this->lifetimeCheckouts[] = ['team' => $team->id, 'plan' => $plan->slug, 'withUsage' => $withUsageSubscription];
+
+        return 'https://checkout.stripe.test/lifetime/'.$plan->slug;
+    }
+
+    public function dropPlanItems(Team $team): void
+    {
+        $this->droppedPlanItems[] = $team->id;
     }
 
     public function ensureUsageItem(Team $team, string $subscriptionId): void

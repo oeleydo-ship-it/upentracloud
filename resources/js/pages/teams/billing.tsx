@@ -1,4 +1,4 @@
-import { Head, router } from "@inertiajs/react";
+import { Head, router } from '@inertiajs/react';
 import {
     AlertTriangle,
     Check,
@@ -8,14 +8,14 @@ import {
     Network,
     Receipt,
     Sparkles,
-} from "lucide-react";
-import { useState } from "react";
-import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import type { QuotaStatus } from "@/components/upentra/plan-limit-alert";
-import { TeamSettingsTabs } from "@/components/upentra/team-settings-tabs";
-import { UsageBar } from "@/components/upentra/usage-bar";
-import { cn } from "@/lib/utils";
+} from 'lucide-react';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import type { QuotaStatus } from '@/components/upentra/plan-limit-alert';
+import { TeamSettingsTabs } from '@/components/upentra/team-settings-tabs';
+import { UsageBar } from '@/components/upentra/usage-bar';
+import { cn } from '@/lib/utils';
 
 type Limits = {
     servers: number | null;
@@ -37,25 +37,25 @@ type Features = {
 };
 
 type QuotaKey =
-    | "servers"
-    | "apps"
-    | "deploys"
-    | "members"
-    | "databases"
-    | "domains"
-    | "backup_schedules"
-    | "api_tokens";
+    | 'servers'
+    | 'apps'
+    | 'deploys'
+    | 'members'
+    | 'databases'
+    | 'domains'
+    | 'backup_schedules'
+    | 'api_tokens';
 
 /** Usage bars on the billing page, in order. */
 const QUOTA_LABELS: [QuotaKey, string][] = [
-    ["servers", "Servers"],
-    ["apps", "Apps"],
-    ["deploys", "Deploys this month"],
-    ["members", "Members"],
-    ["databases", "Databases"],
-    ["domains", "Custom domains"],
-    ["backup_schedules", "Backup schedules"],
-    ["api_tokens", "API tokens"],
+    ['servers', 'Servers'],
+    ['apps', 'Apps'],
+    ['deploys', 'Deploys this month'],
+    ['members', 'Members'],
+    ['databases', 'Databases'],
+    ['domains', 'Custom domains'],
+    ['backup_schedules', 'Backup schedules'],
+    ['api_tokens', 'API tokens'],
 ];
 
 type PlanInfo = {
@@ -63,8 +63,10 @@ type PlanInfo = {
     name: string;
     priceMonthly: string | null;
     priceYearly: string | null;
+    priceLifetime: string | null;
     available: boolean;
     availableYearly: boolean;
+    availableLifetime: boolean;
     trialDays: number;
     /** Whether choosing this plan now starts a free trial. */
     trialOffered: boolean;
@@ -82,14 +84,34 @@ type Usage = {
     bandwidthBytes: number;
 };
 
-type Interval = "month" | "year";
+/** How a plan is paid for: every month, every year, or once for good. */
+type Interval = 'month' | 'year' | 'lifetime';
+
+const PERIOD_LABELS: Record<Interval, string> = {
+    month: 'Monthly',
+    year: 'Yearly',
+    lifetime: 'Lifetime',
+};
 
 function priceFor(p: PlanInfo, interval: Interval): string | null {
-    return interval === "year" ? p.priceYearly : p.priceMonthly;
+    return interval === 'year'
+        ? p.priceYearly
+        : interval === 'lifetime'
+          ? p.priceLifetime
+          : p.priceMonthly;
 }
 
 function availableFor(p: PlanInfo, interval: Interval): boolean {
-    return interval === "year" ? p.availableYearly : p.available;
+    return interval === 'year'
+        ? p.availableYearly
+        : interval === 'lifetime'
+          ? p.availableLifetime
+          : p.available;
+}
+
+/** "/ month", "/ year", or "once" after a price. */
+function priceSuffix(interval: Interval): string {
+    return interval === 'lifetime' ? 'once' : `/ ${interval}`;
 }
 
 /** "Save 17%" when a year costs less than twelve months. */
@@ -106,9 +128,9 @@ function yearlySaving(p: PlanInfo): string | null {
 
 function longDate(iso: string): string {
     return new Date(iso).toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
     });
 }
 
@@ -125,30 +147,30 @@ function gigabytes(bytes: number): string {
 function planLines(p: PlanInfo): { text: string; included: boolean }[] {
     return [
         {
-            text: limitText(p.limits.servers, "server", "servers"),
+            text: limitText(p.limits.servers, 'server', 'servers'),
             included: true,
         },
-        { text: limitText(p.limits.apps, "app", "apps"), included: true },
+        { text: limitText(p.limits.apps, 'app', 'apps'), included: true },
         {
             text:
                 p.limits.deploysPerMonth === null
-                    ? "Unlimited deploys"
+                    ? 'Unlimited deploys'
                     : `${p.limits.deploysPerMonth} deploys a month`,
             included: true,
         },
         {
-            text: limitText(p.limits.members, "member", "members"),
+            text: limitText(p.limits.members, 'member', 'members'),
             included: true,
         },
         {
-            text: limitText(p.limits.databases, "database", "databases"),
+            text: limitText(p.limits.databases, 'database', 'databases'),
             included: true,
         },
         {
             text: limitText(
                 p.limits.domains,
-                "custom domain",
-                "custom domains",
+                'custom domain',
+                'custom domains',
             ),
             included: true,
         },
@@ -156,24 +178,24 @@ function planLines(p: PlanInfo): { text: string; included: boolean }[] {
             text:
                 limitText(
                     p.limits.backupSchedules,
-                    "backup schedule",
-                    "backup schedules",
+                    'backup schedule',
+                    'backup schedules',
                 ) +
                 (p.limits.backupRetentionDays === null
-                    ? ""
+                    ? ''
                     : `, kept up to ${p.limits.backupRetentionDays} days`) +
-                (p.features.hourlyBackups ? ", hourly" : ""),
+                (p.features.hourlyBackups ? ', hourly' : ''),
             included: true,
         },
         {
             text: p.features.apiAccess
-                ? `API: ${limitText(p.limits.apiTokens, "token", "tokens").toLowerCase()}, ${p.limits.apiRequestsPerMinute} requests a minute`
-                : "No API access",
+                ? `API: ${limitText(p.limits.apiTokens, 'token', 'tokens').toLowerCase()}, ${p.limits.apiRequestsPerMinute} requests a minute`
+                : 'No API access',
             included: p.features.apiAccess,
         },
-        { text: "IP allowlist", included: p.features.ipAllowlist },
-        { text: "Marketplace apps", included: true },
-        { text: "Priority support", included: p.prioritySupport },
+        { text: 'IP allowlist', included: p.features.ipAllowlist },
+        { text: 'Marketplace apps', included: true },
+        { text: 'Priority support', included: p.prioritySupport },
     ];
 }
 
@@ -211,6 +233,7 @@ export default function TeamBilling({
     subscribed,
     interval,
     trialEndsAt,
+    lifetimePurchasedAt,
     pastDue,
     usage,
     quotas,
@@ -220,40 +243,60 @@ export default function TeamBilling({
     plan: PlanInfo;
     plans: PlanInfo[];
     subscribed: boolean;
-    /** The billing period of the subscription, null without one. */
+    /** How the plan is paid: month or year (subscription), lifetime (bought once), or null on Free. */
     interval: Interval | null;
     trialEndsAt: string | null;
+    lifetimePurchasedAt: string | null;
     pastDue: boolean;
     usage: Usage;
     quotas: Record<QuotaKey, QuotaStatus>;
     can: { manageBilling: boolean };
 }) {
     const base = `/teams/${team.ulid}/billing`;
-    const yearlyOffered = plans.some((p) => p.availableYearly);
-    const [period, setPeriod] = useState<Interval>(interval ?? "month");
+    const periods: Interval[] = [
+        'month',
+        ...(plans.some((p) => p.availableYearly) ? (['year'] as const) : []),
+        ...(plans.some((p) => p.availableLifetime)
+            ? (['lifetime'] as const)
+            : []),
+    ];
+    const [period, setPeriod] = useState<Interval>(
+        interval !== null && periods.includes(interval) ? interval : 'month',
+    );
     const choose = (slug: string) =>
         router.post(
-            subscribed ? `${base}/plan` : `${base}/checkout`,
+            period === 'lifetime'
+                ? `${base}/lifetime`
+                : subscribed
+                  ? `${base}/plan`
+                  : `${base}/checkout`,
             { plan: slug, interval: period },
             { preserveScroll: true },
         );
-    const currentPrice = priceFor(plan, interval ?? "month");
+    const currentPrice = priceFor(plan, interval ?? 'month');
+    // Plans are sorted lowest first; a lifetime plan includes every plan up to it.
+    const ownedForLife =
+        interval === 'lifetime'
+            ? plans.findIndex((p) => p.slug === plan.slug)
+            : -1;
     const openPortal = () => (window.location.href = `${base}/portal`);
 
     const status = pastDue
-        ? { text: "Payment failed", className: "bg-halt/10 text-halt" }
-        : trialEndsAt
-          ? { text: "Free trial", className: "bg-primary/10 text-primary" }
-          : subscribed
-            ? {
-                  text: "Active",
-                  className:
-                      "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-              }
-            : {
-                  text: "No card on file",
-                  className: "bg-muted text-muted-foreground",
-              };
+        ? { text: 'Payment failed', className: 'bg-halt/10 text-halt' }
+        : interval === 'lifetime'
+          ? { text: 'Lifetime', className: 'bg-primary/10 text-primary' }
+          : trialEndsAt
+            ? { text: 'Free trial', className: 'bg-primary/10 text-primary' }
+            : subscribed
+              ? {
+                    text: 'Active',
+                    className:
+                        'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+                }
+              : {
+                    text: 'No card on file',
+                    className: 'bg-muted text-muted-foreground',
+                };
 
     return (
         <>
@@ -314,7 +357,7 @@ export default function TeamBilling({
                             </span>
                             <span
                                 className={cn(
-                                    "rounded-full px-2 py-0.5 text-xs font-medium",
+                                    'rounded-full px-2 py-0.5 text-xs font-medium',
                                     status.className,
                                 )}
                             >
@@ -327,13 +370,24 @@ export default function TeamBilling({
                             </span>
                             <span className="text-sm text-muted-foreground">
                                 {currentPrice === null
-                                    ? "Price not set"
-                                    : `$${currentPrice} / ${interval ?? "month"}`}
+                                    ? 'Price not set'
+                                    : interval === 'lifetime'
+                                      ? `$${currentPrice} paid once`
+                                      : `$${currentPrice} / ${interval ?? 'month'}`}
                             </span>
                         </div>
+                        {lifetimePurchasedAt ? (
+                            <p className="text-sm">
+                                Yours for good since{' '}
+                                <span className="font-medium">
+                                    {longDate(lifetimePurchasedAt)}
+                                </span>
+                                . Managed servers are still billed by the hour.
+                            </p>
+                        ) : null}
                         {trialEndsAt ? (
                             <p className="text-sm">
-                                Trial ends on{" "}
+                                Trial ends on{' '}
                                 <span className="font-medium">
                                     {longDate(trialEndsAt)}
                                 </span>
@@ -399,18 +453,13 @@ export default function TeamBilling({
                             >
                                 Plans
                             </h2>
-                            {yearlyOffered ? (
+                            {periods.length > 1 ? (
                                 <div
                                     role="radiogroup"
                                     aria-label="Billing period"
                                     className="inline-flex rounded-lg border bg-muted p-0.5 text-sm"
                                 >
-                                    {(
-                                        [
-                                            ["month", "Monthly"],
-                                            ["year", "Yearly"],
-                                        ] as const
-                                    ).map(([value, label]) => (
+                                    {periods.map((value) => (
                                         <button
                                             key={value}
                                             type="button"
@@ -418,12 +467,12 @@ export default function TeamBilling({
                                             aria-checked={period === value}
                                             onClick={() => setPeriod(value)}
                                             className={cn(
-                                                "rounded-md px-3 py-1 font-medium text-muted-foreground transition-colors",
+                                                'rounded-md px-3 py-1 font-medium text-muted-foreground transition-colors',
                                                 period === value &&
-                                                    "bg-background text-foreground shadow-sm",
+                                                    'bg-background text-foreground shadow-sm',
                                             )}
                                         >
-                                            {label}
+                                            {PERIOD_LABELS[value]}
                                         </button>
                                     ))}
                                 </div>
@@ -434,7 +483,9 @@ export default function TeamBilling({
                                 Choosing a plan, Free included, adds your card.
                                 A card is needed before creating managed
                                 servers. During a free trial nothing is charged
-                                until the trial ends.
+                                until the trial ends. A lifetime plan is paid
+                                once; managed servers are still billed by the
+                                hour.
                             </p>
                         ) : null}
                     </div>
@@ -442,19 +493,23 @@ export default function TeamBilling({
                         {plans.map((p) => {
                             const current = p.slug === plan.slug;
                             const yours =
-                                current && subscribed && interval === period;
+                                current &&
+                                interval === period &&
+                                (subscribed || period === 'lifetime');
+                            const includedForLife =
+                                !yours && plans.indexOf(p) <= ownedForLife;
                             const price = priceFor(p, period);
                             const available = availableFor(p, period);
                             const saving =
-                                period === "year" ? yearlySaving(p) : null;
+                                period === 'year' ? yearlySaving(p) : null;
 
                             return (
                                 <li
                                     key={p.slug}
                                     className={cn(
-                                        "relative flex flex-col gap-5 rounded-xl border bg-card p-5",
+                                        'relative flex flex-col gap-5 rounded-xl border bg-card p-5',
                                         current &&
-                                            "border-primary ring-1 ring-primary",
+                                            'border-primary ring-1 ring-primary',
                                     )}
                                 >
                                     <div className="flex items-start justify-between gap-2">
@@ -478,7 +533,7 @@ export default function TeamBilling({
                                                     ${price}
                                                 </span>
                                                 <span className="text-sm text-muted-foreground">
-                                                    / {period}
+                                                    {priceSuffix(period)}
                                                 </span>
                                                 {saving ? (
                                                     <span className="ml-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
@@ -487,7 +542,9 @@ export default function TeamBilling({
                                                 ) : null}
                                             </span>
                                         )}
-                                        {p.trialOffered && !subscribed ? (
+                                        {p.trialOffered &&
+                                        !subscribed &&
+                                        period !== 'lifetime' ? (
                                             <span className="w-fit rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                                                 {p.trialDays}-day free trial
                                             </span>
@@ -498,9 +555,9 @@ export default function TeamBilling({
                                             <li
                                                 key={line.text}
                                                 className={cn(
-                                                    "flex gap-2",
+                                                    'flex gap-2',
                                                     !line.included &&
-                                                        "text-muted-foreground",
+                                                        'text-muted-foreground',
                                                 )}
                                             >
                                                 {line.included ? (
@@ -514,28 +571,38 @@ export default function TeamBilling({
                                     </ul>
                                     {yours ? (
                                         <Button variant="secondary" disabled>
-                                            Your plan
+                                            {period === 'lifetime'
+                                                ? 'Yours for life'
+                                                : 'Your plan'}
+                                        </Button>
+                                    ) : includedForLife ? (
+                                        <Button variant="secondary" disabled>
+                                            Included in your lifetime plan
                                         </Button>
                                     ) : can.manageBilling ? (
                                         <Button
                                             variant={
-                                                current ? "default" : "outline"
+                                                current ? 'default' : 'outline'
                                             }
                                             disabled={!available}
                                             onClick={() => choose(p.slug)}
                                         >
                                             {!available
-                                                ? period === "year" &&
+                                                ? period !== 'month' &&
                                                   p.available
-                                                    ? "Not available yearly yet"
-                                                    : "Not available yet"
-                                                : current && subscribed
-                                                  ? `Switch to ${period === "year" ? "yearly" : "monthly"}`
-                                                  : subscribed
-                                                    ? `Switch to ${p.name}`
-                                                    : p.trialOffered
-                                                      ? "Start free trial"
-                                                      : `Choose ${p.name}`}
+                                                    ? `Not available ${period === 'year' ? 'yearly' : 'for life'} yet`
+                                                    : 'Not available yet'
+                                                : period === 'lifetime'
+                                                  ? `Buy ${p.name} for life`
+                                                  : current &&
+                                                      subscribed &&
+                                                      interval !== 'lifetime'
+                                                    ? `Switch to ${period === 'year' ? 'yearly' : 'monthly'}`
+                                                    : subscribed
+                                                      ? `Switch to ${p.name}`
+                                                      : p.trialOffered
+                                                        ? 'Start free trial'
+                                                        : `Choose ${p.name}`}
                                         </Button>
                                     ) : null}
                                 </li>

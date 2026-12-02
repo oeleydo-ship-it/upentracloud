@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Teams\Models;
 
+use App\Domains\Billing\Models\Plan;
 use App\Domains\Shared\Concerns\HasPublicUlid;
 use App\Models\User;
 use Database\Factories\TeamFactory;
@@ -28,6 +29,8 @@ use Laravel\Cashier\Billable;
  * @property Carbon|null $suspended_at
  * @property string|null $dunning_step grace|suspended|deleted
  * @property string|null $dunning_reason payment|no_subscription
+ * @property int|null $lifetime_plan_id the plan bought once, kept for good
+ * @property Carbon|null $lifetime_purchased_at
  * @property-read User $owner
  */
 class Team extends Model
@@ -44,7 +47,14 @@ class Team extends Model
             'trial_ends_at' => 'datetime',
             'past_due_since' => 'datetime',
             'suspended_at' => 'datetime',
+            'lifetime_purchased_at' => 'datetime',
         ];
+    }
+
+    /** @return BelongsTo<Plan, $this> */
+    public function lifetimePlan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'lifetime_plan_id');
     }
 
     /** Stripe receipts and invoices go to the team owner. */

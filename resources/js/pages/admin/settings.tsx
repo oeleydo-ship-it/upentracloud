@@ -1,28 +1,40 @@
-import { Form, Head, Link, useForm } from '@inertiajs/react';
-import { Check, Copy, CreditCard, Eye, EyeOff } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Form, Head, Link, useForm } from "@inertiajs/react";
+import { Check, Copy, CreditCard, Eye, EyeOff } from "lucide-react";
+import { type FormEvent, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
     CloudflareSettingsPanel,
     type CloudflareSettings,
-} from '@/components/upentra/cloudflare-settings';
+} from "@/components/upentra/cloudflare-settings";
+import {
+    GitHubSettingsPanel,
+    type GitHubSettings,
+} from "@/components/upentra/github-settings";
+import { FaviconSettingsPanel } from "@/components/upentra/favicon-settings";
+import { LogoSettingsPanel } from "@/components/upentra/logo-settings";
 import {
     ProviderOAuthSettingsPanel,
     type ProviderOAuthSettings,
-} from '@/components/upentra/provider-oauth-settings';
-import { cn } from '@/lib/utils';
-import type { ServerModes } from '@/types';
+} from "@/components/upentra/provider-oauth-settings";
+import { cn } from "@/lib/utils";
+import type { ServerModes } from "@/types";
 
 type TabKey =
-    'general' | 'features' | 'managed' | 'billing' | 'cloudflare' | 'providers';
+    | "general"
+    | "features"
+    | "managed"
+    | "billing"
+    | "cloudflare"
+    | "github"
+    | "providers";
 
 function initialTab(available: TabKey[]): TabKey {
-    if (typeof window === 'undefined') {
+    if (typeof window === "undefined") {
         return available[0];
     }
-    const raw = new URLSearchParams(window.location.search).get('tab');
+    const raw = new URLSearchParams(window.location.search).get("tab");
 
     return available.includes(raw as TabKey) ? (raw as TabKey) : available[0];
 }
@@ -54,45 +66,45 @@ type BillingSettings = {
 };
 
 const switches: {
-    name: 'managed' | 'own_provider' | 'byo' | 'waf' | 'email_verification';
+    name: "managed" | "own_provider" | "byo" | "waf" | "email_verification";
     prop: keyof SettingsProps;
     label: string;
     description: string;
 }[] = [
     {
-        name: 'managed',
-        prop: 'managed',
-        label: 'Managed servers',
+        name: "managed",
+        prop: "managed",
+        label: "Managed servers",
         description:
-            'Customers create servers in the platform’s provider accounts and pay provider price plus markup.',
+            "Customers create servers in the platform’s provider accounts and pay provider price plus markup.",
     },
     {
-        name: 'own_provider',
-        prop: 'ownProvider',
-        label: 'Own provider account',
+        name: "own_provider",
+        prop: "ownProvider",
+        label: "Own provider account",
         description:
-            'Customers connect their own DigitalOcean (OAuth or token) or Hetzner token and pay the provider directly.',
+            "Customers connect their own DigitalOcean (OAuth or token) or Hetzner token and pay the provider directly.",
     },
     {
-        name: 'byo',
-        prop: 'byo',
-        label: 'Bring your own server',
+        name: "byo",
+        prop: "byo",
+        label: "Bring your own server",
         description:
-            'Customers connect any Ubuntu 24.04 server by IP with a one-time install command.',
+            "Customers connect any Ubuntu 24.04 server by IP with a one-time install command.",
     },
     {
-        name: 'waf',
-        prop: 'waf',
-        label: 'Web Application Firewall (WAF)',
+        name: "waf",
+        prop: "waf",
+        label: "Web Application Firewall (WAF)",
         description:
-            'Block common SQLi/XSS/traversal patterns and known scanner user-agents across web and API routes.',
+            "Block common SQLi/XSS/traversal patterns and known scanner user-agents across web and API routes.",
     },
     {
-        name: 'email_verification',
-        prop: 'email_verification',
-        label: 'Require email verification',
+        name: "email_verification",
+        prop: "email_verification",
+        label: "Require email verification",
         description:
-            'Require new accounts to verify their email address before accessing the dashboard. Off by default in local dev.',
+            "Require new accounts to verify their email address before accessing the dashboard. Off by default in local dev.",
     },
 ];
 
@@ -103,8 +115,14 @@ export default function AdminSettings({
     providerOAuth,
     general,
     cloudflare,
+    github,
 }: {
-    general?: { app_name: string };
+    github?: GitHubSettings;
+    general?: {
+        app_name: string;
+        favicon_url: string | null;
+        logo_url?: string | null;
+    };
     cloudflare?: CloudflareSettings;
     settings: SettingsProps;
     managedReadiness?: ManagedReadiness;
@@ -118,18 +136,19 @@ export default function AdminSettings({
     // One tab per section; a section the server didn't send has no tab.
     const tabs = (
         [
-            { key: 'general', label: 'General', shown: !!general },
-            { key: 'features', label: 'Features', shown: true },
+            { key: "general", label: "General", shown: !!general },
+            { key: "features", label: "Features", shown: true },
             {
-                key: 'managed',
-                label: 'Managed servers',
+                key: "managed",
+                label: "Managed servers",
                 shown: !!managedReadiness,
             },
-            { key: 'billing', label: 'Billing', shown: !!billing },
-            { key: 'cloudflare', label: 'Cloudflare', shown: !!cloudflare },
+            { key: "billing", label: "Billing", shown: !!billing },
+            { key: "cloudflare", label: "Cloudflare", shown: !!cloudflare },
+            { key: "github", label: "GitHub", shown: !!github },
             {
-                key: 'providers',
-                label: 'Provider sign-in',
+                key: "providers",
+                label: "Provider sign-in",
                 shown: !!providerOAuth,
             },
         ] as { key: TabKey; label: string; shown: boolean }[]
@@ -141,19 +160,19 @@ export default function AdminSettings({
     const changeTab = (next: TabKey) => {
         setTab(next);
         const url = new URL(window.location.href);
-        url.searchParams.set('tab', next);
-        window.history.replaceState(window.history.state, '', url);
+        url.searchParams.set("tab", next);
+        window.history.replaceState(window.history.state, "", url);
     };
 
     const billingForm = useForm({
         require_payment_for_managed:
             billing?.require_payment_for_managed ?? true,
-        stripe_key: billing?.stripe_key ?? '',
-        stripe_secret: '',
-        stripe_webhook_secret: '',
-        stripe_metered_price_id: billing?.stripe_metered_price_id ?? '',
+        stripe_key: billing?.stripe_key ?? "",
+        stripe_secret: "",
+        stripe_webhook_secret: "",
+        stripe_metered_price_id: billing?.stripe_metered_price_id ?? "",
         stripe_meter_event:
-            billing?.stripe_meter_event ?? 'upentra_managed_usage',
+            billing?.stripe_meter_event ?? "upentra_managed_usage",
         billing_threshold_cents: billing?.billing_threshold_cents ?? 10000,
         billing_grace_days: billing?.billing_grace_days ?? 7,
         billing_delete_after_days: billing?.billing_delete_after_days ?? 14,
@@ -161,13 +180,13 @@ export default function AdminSettings({
 
     const saveBilling = (event: FormEvent) => {
         event.preventDefault();
-        billingForm.put('/admin/settings/billing', {
+        billingForm.put("/admin/settings/billing", {
             preserveScroll: true,
             onSuccess: () => {
                 billingForm.setData((prev) => ({
                     ...prev,
-                    stripe_secret: '',
-                    stripe_webhook_secret: '',
+                    stripe_secret: "",
+                    stripe_webhook_secret: "",
                 }));
             },
         });
@@ -208,10 +227,10 @@ export default function AdminSettings({
                             aria-controls={`panel-${t.key}`}
                             onClick={() => changeTab(t.key)}
                             className={cn(
-                                '-mb-px border-b-2 px-3.5 py-2.5 text-sm whitespace-nowrap transition-colors',
+                                "-mb-px border-b-2 px-3.5 py-2.5 text-sm whitespace-nowrap transition-colors",
                                 tab === t.key
-                                    ? 'border-primary font-semibold text-primary'
-                                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                                    ? "border-primary font-semibold text-primary"
+                                    : "border-transparent text-muted-foreground hover:text-foreground",
                             )}
                         >
                             {t.label}
@@ -225,43 +244,53 @@ export default function AdminSettings({
                     aria-labelledby={`tab-${tab}`}
                     className="flex flex-col gap-6"
                 >
-                    {tab === 'general' && general ? (
-                        <Form
-                            action="/admin/settings/general"
-                            method="put"
-                            options={{ preserveScroll: true }}
-                            className="flex max-w-2xl flex-col gap-3 rounded-lg border bg-card p-5"
-                        >
-                            {({ processing, errors }) => (
-                                <>
-                                    <Label htmlFor="app_name">App name</Label>
-                                    <Input
-                                        id="app_name"
-                                        name="app_name"
-                                        required
-                                        maxLength={60}
-                                        defaultValue={general.app_name}
-                                    />
-                                    <p className="text-sm text-muted-foreground">
-                                        Shown in page titles and emails. Set
-                                        during setup; overrides APP_NAME.
-                                    </p>
-                                    {errors.app_name ? (
-                                        <p className="text-sm text-destructive">
-                                            {errors.app_name}
+                    {tab === "general" && general ? (
+                        <>
+                            <Form
+                                action="/admin/settings/general"
+                                method="put"
+                                options={{ preserveScroll: true }}
+                                className="flex max-w-2xl flex-col gap-3 rounded-lg border bg-card p-5"
+                            >
+                                {({ processing, errors }) => (
+                                    <>
+                                        <Label htmlFor="app_name">
+                                            App name
+                                        </Label>
+                                        <Input
+                                            id="app_name"
+                                            name="app_name"
+                                            required
+                                            maxLength={60}
+                                            defaultValue={general.app_name}
+                                        />
+                                        <p className="text-sm text-muted-foreground">
+                                            Shown in page titles and emails. Set
+                                            during setup; overrides APP_NAME.
                                         </p>
-                                    ) : null}
-                                    <div>
-                                        <Button disabled={processing}>
-                                            Save name
-                                        </Button>
-                                    </div>
-                                </>
-                            )}
-                        </Form>
+                                        {errors.app_name ? (
+                                            <p className="text-sm text-destructive">
+                                                {errors.app_name}
+                                            </p>
+                                        ) : null}
+                                        <div>
+                                            <Button disabled={processing}>
+                                                Save name
+                                            </Button>
+                                        </div>
+                                    </>
+                                )}
+                            </Form>
+                            <LogoSettingsPanel
+                                logoUrl={general.logo_url ?? null}
+                            />
+                            <FaviconSettingsPanel
+                                faviconUrl={general.favicon_url ?? null}
+                            />
+                        </>
                     ) : null}
 
-                    {tab === 'features' ? (
+                    {tab === "features" ? (
                         <>
                             <p className="max-w-2xl text-sm text-muted-foreground">
                                 Choose which ways customers can add servers and
@@ -274,12 +303,12 @@ export default function AdminSettings({
                                 method="put"
                                 options={{ preserveScroll: true }}
                                 transform={(data) => ({
-                                    managed: data.managed === '1',
-                                    own_provider: data.own_provider === '1',
-                                    byo: data.byo === '1',
-                                    waf: data.waf === '1',
+                                    managed: data.managed === "1",
+                                    own_provider: data.own_provider === "1",
+                                    byo: data.byo === "1",
+                                    waf: data.waf === "1",
                                     email_verification:
-                                        data.email_verification === '1',
+                                        data.email_verification === "1",
                                 })}
                                 className="flex max-w-2xl flex-col gap-6"
                             >
@@ -325,7 +354,7 @@ export default function AdminSettings({
                         </>
                     ) : null}
 
-                    {tab === 'managed' && managedReadiness ? (
+                    {tab === "managed" && managedReadiness ? (
                         <section
                             aria-labelledby="managed-readiness"
                             className="max-w-2xl rounded-lg border bg-card p-5"
@@ -338,10 +367,10 @@ export default function AdminSettings({
                             </h2>
                             <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
                                 <li>
-                                    Platform provider accounts:{' '}
+                                    Platform provider accounts:{" "}
                                     <span className="font-medium text-foreground">
                                         {managedReadiness.providerAccounts}
-                                    </span>{' '}
+                                    </span>{" "}
                                     (
                                     <Link
                                         href="/admin/providers"
@@ -352,18 +381,18 @@ export default function AdminSettings({
                                     )
                                 </li>
                                 <li>
-                                    Synced catalog sizes:{' '}
+                                    Synced catalog sizes:{" "}
                                     <span className="font-medium text-foreground">
                                         {managedReadiness.catalogSizes}
                                     </span>
                                 </li>
                                 <li>
-                                    Global markup rule:{' '}
+                                    Global markup rule:{" "}
                                     <span className="font-medium text-foreground">
                                         {managedReadiness.hasGlobalMarkup
-                                            ? 'Configured'
-                                            : 'Missing'}
-                                    </span>{' '}
+                                            ? "Configured"
+                                            : "Missing"}
+                                    </span>{" "}
                                     (
                                     <Link
                                         href="/admin/markup"
@@ -377,7 +406,7 @@ export default function AdminSettings({
                         </section>
                     ) : null}
 
-                    {tab === 'billing' && billing ? (
+                    {tab === "billing" && billing ? (
                         <section
                             aria-labelledby="payment-config"
                             className="max-w-2xl rounded-lg border bg-card p-5"
@@ -405,13 +434,13 @@ export default function AdminSettings({
                                 <span
                                     className={
                                         billing.has_stripe_secret
-                                            ? 'rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600'
-                                            : 'rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-600'
+                                            ? "rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600"
+                                            : "rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-600"
                                     }
                                 >
                                     {billing.has_stripe_secret
-                                        ? 'Configured'
-                                        : 'Not configured'}
+                                        ? "Configured"
+                                        : "Not configured"}
                                 </span>
                             </div>
 
@@ -428,7 +457,7 @@ export default function AdminSettings({
                                         }
                                         onChange={(e) =>
                                             billingForm.setData(
-                                                'require_payment_for_managed',
+                                                "require_payment_for_managed",
                                                 e.target.checked,
                                             )
                                         }
@@ -458,7 +487,7 @@ export default function AdminSettings({
                                             value={billingForm.data.stripe_key}
                                             onChange={(e) =>
                                                 billingForm.setData(
-                                                    'stripe_key',
+                                                    "stripe_key",
                                                     e.target.value,
                                                 )
                                             }
@@ -475,7 +504,7 @@ export default function AdminSettings({
                                                 <span className="text-[11px] text-muted-foreground">
                                                     Saved (
                                                     {billing.stripe_secret_preview ||
-                                                        '••••'}
+                                                        "••••"}
                                                     )
                                                 </span>
                                             )}
@@ -485,8 +514,8 @@ export default function AdminSettings({
                                                 id="stripe_secret"
                                                 type={
                                                     showSecret
-                                                        ? 'text'
-                                                        : 'password'
+                                                        ? "text"
+                                                        : "password"
                                                 }
                                                 value={
                                                     billingForm.data
@@ -494,14 +523,14 @@ export default function AdminSettings({
                                                 }
                                                 onChange={(e) =>
                                                     billingForm.setData(
-                                                        'stripe_secret',
+                                                        "stripe_secret",
                                                         e.target.value,
                                                     )
                                                 }
                                                 placeholder={
                                                     billing.has_stripe_secret
-                                                        ? 'Leave blank to keep existing'
-                                                        : 'sk_live_... or sk_test_...'
+                                                        ? "Leave blank to keep existing"
+                                                        : "sk_live_... or sk_test_..."
                                                 }
                                                 className="pr-9"
                                             />
@@ -531,7 +560,7 @@ export default function AdminSettings({
                                                 <span className="text-[11px] text-muted-foreground">
                                                     Saved (
                                                     {billing.webhook_secret_preview ||
-                                                        '••••'}
+                                                        "••••"}
                                                     )
                                                 </span>
                                             )}
@@ -541,8 +570,8 @@ export default function AdminSettings({
                                                 id="stripe_webhook_secret"
                                                 type={
                                                     showWebhookSecret
-                                                        ? 'text'
-                                                        : 'password'
+                                                        ? "text"
+                                                        : "password"
                                                 }
                                                 value={
                                                     billingForm.data
@@ -550,14 +579,14 @@ export default function AdminSettings({
                                                 }
                                                 onChange={(e) =>
                                                     billingForm.setData(
-                                                        'stripe_webhook_secret',
+                                                        "stripe_webhook_secret",
                                                         e.target.value,
                                                     )
                                                 }
                                                 placeholder={
                                                     billing.has_webhook_secret
-                                                        ? 'Leave blank to keep existing'
-                                                        : 'whsec_...'
+                                                        ? "Leave blank to keep existing"
+                                                        : "whsec_..."
                                                 }
                                                 className="pr-9"
                                             />
@@ -592,7 +621,7 @@ export default function AdminSettings({
                                             }
                                             onChange={(e) =>
                                                 billingForm.setData(
-                                                    'stripe_metered_price_id',
+                                                    "stripe_metered_price_id",
                                                     e.target.value,
                                                 )
                                             }
@@ -614,7 +643,7 @@ export default function AdminSettings({
                                             }
                                             onChange={(e) =>
                                                 billingForm.setData(
-                                                    'stripe_meter_event',
+                                                    "stripe_meter_event",
                                                     e.target.value,
                                                 )
                                             }
@@ -634,7 +663,7 @@ export default function AdminSettings({
                                             }
                                             onChange={(e) =>
                                                 billingForm.setData(
-                                                    'billing_threshold_cents',
+                                                    "billing_threshold_cents",
                                                     Number(e.target.value),
                                                 )
                                             }
@@ -654,7 +683,7 @@ export default function AdminSettings({
                                             }
                                             onChange={(e) =>
                                                 billingForm.setData(
-                                                    'billing_grace_days',
+                                                    "billing_grace_days",
                                                     Number(e.target.value),
                                                 )
                                             }
@@ -674,7 +703,7 @@ export default function AdminSettings({
                                             }
                                             onChange={(e) =>
                                                 billingForm.setData(
-                                                    'billing_delete_after_days',
+                                                    "billing_delete_after_days",
                                                     Number(e.target.value),
                                                 )
                                             }
@@ -685,7 +714,7 @@ export default function AdminSettings({
                                 <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs">
                                     <div className="min-w-0">
                                         <span className="font-medium text-foreground">
-                                            Stripe Webhook URL:{' '}
+                                            Stripe Webhook URL:{" "}
                                         </span>
                                         <code className="truncate font-mono text-muted-foreground">
                                             {billing.webhook_url}
@@ -713,19 +742,23 @@ export default function AdminSettings({
                                 <div>
                                     <Button disabled={billingForm.processing}>
                                         {billingForm.processing
-                                            ? 'Saving...'
-                                            : 'Save payment settings'}
+                                            ? "Saving..."
+                                            : "Save payment settings"}
                                     </Button>
                                 </div>
                             </form>
                         </section>
                     ) : null}
 
-                    {tab === 'cloudflare' && cloudflare ? (
+                    {tab === "cloudflare" && cloudflare ? (
                         <CloudflareSettingsPanel settings={cloudflare} />
                     ) : null}
 
-                    {tab === 'providers' && providerOAuth ? (
+                    {tab === "github" && github ? (
+                        <GitHubSettingsPanel settings={github} />
+                    ) : null}
+
+                    {tab === "providers" && providerOAuth ? (
                         <ProviderOAuthSettingsPanel settings={providerOAuth} />
                     ) : null}
                 </div>
@@ -735,5 +768,5 @@ export default function AdminSettings({
 }
 
 AdminSettings.layout = {
-    breadcrumbs: [{ title: 'Platform settings', href: '/admin/settings' }],
+    breadcrumbs: [{ title: "Platform settings", href: "/admin/settings" }],
 };

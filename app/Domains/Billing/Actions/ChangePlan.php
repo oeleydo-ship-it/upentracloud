@@ -27,6 +27,7 @@ final class ChangePlan
     public function handle(Team $team, Plan $plan, string $interval = Plan::MONTH): void
     {
         StartCheckout::ensureAvailable($plan, $interval);
+        StartCheckout::ensureNotOwnedForLife($team, $plan);
 
         if ($team->subscription('default')?->valid() !== true) {
             throw ValidationException::withMessages(['plan' => 'Add a card first: choose a plan to go to checkout.']);

@@ -11,14 +11,18 @@ use App\Domains\Domains\Services\CloudflareConfig;
 use App\Domains\Domains\Services\CloudflareConnection;
 use App\Domains\Domains\Services\OriginCertificate;
 use App\Domains\Platform\Enums\PlatformSettingKey;
+use App\Domains\Platform\Services\Favicon;
+use App\Domains\Platform\Services\Logo;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Models\ProviderAccount;
 use App\Domains\Providers\Models\ProviderSize;
 use App\Domains\Providers\OAuth\DigitalOceanOAuth;
+use App\Domains\SourceControl\Services\GitHubOAuth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -41,7 +45,12 @@ class PlatformSettingsController extends Controller
             ],
             'billing' => $this->billingProps($settings),
             'providerOAuth' => $this->providerOAuthProps($settings),
-            'general' => ['app_name' => (string) $settings->get(PlatformSettingKey::AppName)],
+            'github' => $this->gitHubProps($settings),
+            'general' => [
+                'app_name' => (string) $settings->get(PlatformSettingKey::AppName),
+                'favicon_url' => app(Favicon::class)->url(),
+                'logo_url' => app(Logo::class)->url(),
+            ],
             'cloudflare' => $this->cloudflareProps(),
         ]);
     }
@@ -196,6 +205,82 @@ class PlatformSettingsController extends Controller
         return back();
     }
 
+    /** Browser-tab icon for every page. PNG, SVG or ICO, up to 512 KB. */
+    public function updateFavicon(Request $request, Favicon $favicon): RedirectResponse
+    {
+        $request->validate([
+            'favicon' => ['required', 'file', 'max:512', 'mimes:png,svg,ico', 'extensions:png,svg,ico'],
+        ], [
+            'favicon.mimes' => 'Upload a PNG, SVG or ICO file.',
+            'favicon.extensions' => 'Upload a PNG, SVG or ICO file.',
+            'favicon.max' => 'The favicon must be 512 KB or smaller.',
+        ]);
+
+        /** @var UploadedFile $file */
+        $file = $request->file('favicon');
+
+        if (strtolower($file->getClientOriginalExtension()) === 'svg' && ! Favicon::svgIsSafe((string) $file->get())) {
+            throw ValidationException::withMessages(['favicon' => 'This SVG is not a plain image (it has scripts, links or HTML). Upload a plain SVG, a PNG or an ICO.']);
+        }
+
+        /** @var User $user */
+        $user = $request->user();
+        $favicon->store($file, $user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Favicon saved.']);
+
+        return back();
+    }
+
+    public function destroyFavicon(Request $request, Favicon $favicon): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $favicon->reset($user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Favicon reset to the Upentra default.']);
+
+        return back();
+    }
+
+    /** Logo in the sidebar and on the sign-in pages. PNG, SVG, JPG or WebP, up to 1 MB. */
+    public function updateLogo(Request $request, Logo $logo): RedirectResponse
+    {
+        $request->validate([
+            'logo' => ['required', 'file', 'max:1024', 'mimes:png,svg,jpg,jpeg,webp', 'extensions:png,svg,jpg,jpeg,webp'],
+        ], [
+            'logo.mimes' => 'Upload a PNG, SVG, JPG or WebP file.',
+            'logo.extensions' => 'Upload a PNG, SVG, JPG or WebP file.',
+            'logo.max' => 'The logo must be 1 MB or smaller.',
+        ]);
+
+        /** @var UploadedFile $file */
+        $file = $request->file('logo');
+
+        if (strtolower($file->getClientOriginalExtension()) === 'svg' && ! Favicon::svgIsSafe((string) $file->get())) {
+            throw ValidationException::withMessages(['logo' => 'This SVG is not a plain image (it has scripts, links or HTML). Upload a plain SVG, a PNG, JPG or WebP.']);
+        }
+
+        /** @var User $user */
+        $user = $request->user();
+        $logo->store($file, $user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Logo saved.']);
+
+        return back();
+    }
+
+    public function destroyLogo(Request $request, Logo $logo): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $logo->reset($user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Logo reset to the Upentra mark.']);
+
+        return back();
+    }
+
     public function updateBilling(Request $request, PlatformSettings $settings): RedirectResponse
     {
         $validated = $request->validate([
@@ -304,6 +389,66 @@ class PlatformSettingsController extends Controller
             'digitalocean_client_secret_preview' => is_string($secret) && strlen($secret) > 8 ? substr($secret, 0, 4).'••••'.substr($secret, -4) : '',
             'digitalocean_configured' => app(DigitalOceanOAuth::class)->isConfigured(),
             'digitalocean_callback_url' => DigitalOceanOAuth::redirectUri(),
+        ];
+    }
+
+    /**
+     * GitHub OAuth app for "Connect GitHub" (repositories) and "Continue with GitHub" (sign in).
+     * Saved values override GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET; the secret is encrypted.
+     */
+    public function updateGitHub(Request $request, PlatformSettings $settings): RedirectResponse
+    {
+        $validated = $request->validate([
+            'client_id' => ['nullable', 'string', 'max:255'],
+            'client_secret' => ['nullable', 'string', 'max:255'],
+            'clear_client_secret' => ['sometimes', 'boolean'],
+            'sign_in_enabled' => ['required', 'boolean'],
+            'repositories_enabled' => ['required', 'boolean'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        // Empty strings, not null: the value column is NOT NULL. Empty means "use .env".
+        $settings->set(PlatformSettingKey::GitHubOAuthClientId, $this->nullIfEmpty($validated['client_id'] ?? null) ?? '', $user);
+        $settings->set(PlatformSettingKey::GitHubSignInEnabled, (bool) $validated['sign_in_enabled'], $user);
+        $settings->set(PlatformSettingKey::GitHubRepositoriesEnabled, (bool) $validated['repositories_enabled'], $user);
+
+        if ((bool) ($validated['clear_client_secret'] ?? false)) {
+            $settings->set(PlatformSettingKey::GitHubOAuthClientSecret, '', $user);
+        } elseif ($this->nullIfEmpty($validated['client_secret'] ?? null) !== null) {
+            $settings->set(PlatformSettingKey::GitHubOAuthClientSecret, Crypt::encryptString(trim((string) $validated['client_secret'])), $user);
+        }
+
+        $github = app(GitHubOAuth::class);
+        $enabled = (bool) $validated['sign_in_enabled'] || (bool) $validated['repositories_enabled'];
+        Inertia::flash('toast', $enabled && ! $github->isConfigured()
+            ? ['type' => 'warning', 'message' => 'GitHub settings saved, but GitHub stays off until both the client ID and secret are set.']
+            : ['type' => 'success', 'message' => 'GitHub settings saved.']);
+
+        return back();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function gitHubProps(PlatformSettings $settings): array
+    {
+        $github = app(GitHubOAuth::class);
+        $savedSecret = BillingServiceProvider::decryptSetting($settings->get(PlatformSettingKey::GitHubOAuthClientSecret));
+        $secret = $github->clientSecret();
+
+        return [
+            'client_id' => (string) ($settings->get(PlatformSettingKey::GitHubOAuthClientId) ?? ''),
+            'has_client_secret' => is_string($savedSecret) && trim($savedSecret) !== '',
+            'client_secret_preview' => is_string($secret) && strlen($secret) > 8 ? substr($secret, 0, 4).'••••'.substr($secret, -4) : '',
+            // Set through GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET in .env instead of here.
+            'env_client_id' => ! $github->fromSettings() && $github->isConfigured() ? $github->clientId() : null,
+            'configured' => $github->isConfigured(),
+            'sign_in_enabled' => (bool) $settings->get(PlatformSettingKey::GitHubSignInEnabled),
+            'repositories_enabled' => (bool) $settings->get(PlatformSettingKey::GitHubRepositoriesEnabled),
+            'callback_url' => GitHubOAuth::callbackUrl(),
+            'homepage_url' => url('/'),
         ];
     }
 

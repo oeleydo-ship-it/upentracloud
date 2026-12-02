@@ -24,11 +24,17 @@ enum PlatformSettingKey: string
     case EmailVerificationEnabled = 'auth.email_verification.enabled';
     case DigitalOceanOAuthClientId = 'providers.digitalocean.oauth_client_id';
     case DigitalOceanOAuthClientSecret = 'providers.digitalocean.oauth_client_secret';
+    case GitHubOAuthClientId = 'auth.github.client_id';
+    case GitHubOAuthClientSecret = 'auth.github.client_secret';
+    case GitHubSignInEnabled = 'auth.github.sign_in_enabled';
+    case GitHubRepositoriesEnabled = 'auth.github.repositories_enabled';
     case CloudflareBaseDomain = 'domains.cloudflare.base_domain';
     case CloudflareApiToken = 'domains.cloudflare.api_token';
     case CloudflareZoneId = 'domains.cloudflare.zone_id';
     case CloudflareProxied = 'domains.cloudflare.proxied';
     case AppName = 'app.name';
+    case Favicon = 'branding.favicon';
+    case Logo = 'branding.logo';
     case InstallCompletedAt = 'install.completed_at';
 
     public function default(): mixed
@@ -39,7 +45,9 @@ enum PlatformSettingKey: string
             self::ByoServersEnabled,
             self::BillingRequirePaymentForManaged,
             self::WafEnabled,
-            self::CloudflareProxied => true,
+            self::CloudflareProxied,
+            self::GitHubRepositoriesEnabled => true,
+            self::GitHubSignInEnabled => false,
             self::EmailVerificationEnabled => ! app()->isLocal(),
             self::DefaultManagedProvider,
             self::DefaultManagedRegion,
@@ -50,9 +58,13 @@ enum PlatformSettingKey: string
             self::StripeMeterEvent,
             self::DigitalOceanOAuthClientId,
             self::DigitalOceanOAuthClientSecret,
+            self::GitHubOAuthClientId,
+            self::GitHubOAuthClientSecret,
             self::CloudflareBaseDomain,
             self::CloudflareApiToken,
             self::CloudflareZoneId,
+            self::Favicon,
+            self::Logo,
             self::InstallCompletedAt => null,
             self::AppName => (string) config('app.name'),
             self::BillingGraceDays => (int) config('billing.grace_days'),

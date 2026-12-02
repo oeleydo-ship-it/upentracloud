@@ -30,6 +30,7 @@ final class StartCheckout
     public function handle(Team $team, Plan $plan, string $interval = Plan::MONTH): string
     {
         self::ensureAvailable($plan, $interval);
+        self::ensureNotOwnedForLife($team, $plan);
 
         if ($team->subscription('default')?->valid() === true) {
             throw ValidationException::withMessages(['plan' => 'You already have a subscription. Change the plan instead.']);
@@ -40,6 +41,16 @@ final class StartCheckout
         $this->audit->record('billing.checkout_started', $team, ['plan' => $plan->slug, 'interval' => $interval, 'trial_days' => $trialDays], $team);
 
         return $url;
+    }
+
+    /** A team that owns a plan for life only subscribes to higher ones. */
+    public static function ensureNotOwnedForLife(Team $team, Plan $plan): void
+    {
+        $owned = $team->lifetime_plan_id === null ? null : Plan::query()->find($team->lifetime_plan_id);
+
+        if ($owned !== null && $owned->sort >= $plan->sort) {
+            throw ValidationException::withMessages(['plan' => "You own {$owned->name} for life. Choose a higher plan to pay more for it."]);
+        }
     }
 
     /** The plan's trial, for a team that has never had a subscription; otherwise 0. */

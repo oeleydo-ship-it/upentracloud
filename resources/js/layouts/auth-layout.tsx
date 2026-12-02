@@ -1,8 +1,8 @@
-import AuthLayoutTemplate from '@/layouts/auth/auth-simple-layout';
+import AuthLayoutTemplate from "@/layouts/auth/auth-brand-layout";
 
 export default function AuthLayout({
-    title = '',
-    description = '',
+    title = "",
+    description = "",
     children,
 }: {
     title?: string;

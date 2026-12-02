@@ -288,11 +288,13 @@ export default function CreateApp({
     servers,
     types,
     github,
+    githubAvailable = true,
     quota,
 }: {
     servers: ServerOption[];
     types: Option[];
     github: { username: string } | null;
+    githubAvailable?: boolean;
     quota?: QuotaStatus;
 }) {
     const [source, setSource] = useState<Source>(github ? 'github' : 'url');
@@ -532,17 +534,28 @@ export default function CreateApp({
                                             Connect GitHub to pick a repository
                                         </p>
                                         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                                            Upentra adds a read-only deploy key
-                                            and a push webhook to the repository
-                                            you choose.
+                                            {githubAvailable
+                                                ? 'Upentra adds a read-only deploy key and a push webhook to the repository you choose.'
+                                                : "GitHub isn't set up on this platform yet. Use a Git URL instead, or ask an administrator to add it in Admin → Settings → GitHub."}
                                         </p>
                                     </div>
-                                    <Button asChild>
-                                        <a href="/auth/github">
-                                            <Github aria-hidden />
-                                            Connect GitHub
-                                        </a>
-                                    </Button>
+                                    {githubAvailable ? (
+                                        <Button asChild>
+                                            <a href="/auth/github?next=/apps/create">
+                                                <Github aria-hidden />
+                                                Connect GitHub
+                                            </a>
+                                        </Button>
+                                    ) : (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={() => switchSource('url')}
+                                        >
+                                            <Link2 aria-hidden />
+                                            Use a Git URL
+                                        </Button>
+                                    )}
                                 </div>
                             ) : null}
 

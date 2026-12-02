@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Domains\Platform\Services\Logo;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Tenancy\CurrentTeam;
@@ -42,6 +43,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            'logoUrl' => fn () => app(Logo::class)->url(),
             'auth' => [
                 'user' => $request->user(),
             ],

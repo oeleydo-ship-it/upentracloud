@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Teams;
 
+use App\Domains\Billing\Actions\BuyLifetime;
 use App\Domains\Billing\Actions\ChangePlan;
 use App\Domains\Billing\Actions\StartCheckout;
 use App\Domains\Billing\Contracts\BillingGateway;
@@ -47,7 +48,9 @@ class BillingController extends Controller
             'plan' => self::plan($plan, $trialEligible),
             'plans' => Plan::query()->where('is_active', true)->orderBy('sort')->get()->map(fn (Plan $p) => self::plan($p, $trialEligible))->values()->all(),
             'subscribed' => $subscribed,
-            'interval' => $subscribed ? TeamPlan::interval($team) : null,
+            // month or year for a subscription, lifetime for a plan bought once.
+            'interval' => TeamPlan::interval($team),
+            'lifetimePurchasedAt' => $team->lifetime_purchased_at?->toIso8601String(),
             'trialEndsAt' => $subscribed && $subscription?->onTrial() ? $subscription->trial_ends_at?->toIso8601String() : null,
             'pastDue' => $team->past_due_since !== null,
             'usage' => $meter->currentMonth($team),
@@ -62,6 +65,13 @@ class BillingController extends Controller
         $plan = $this->plan_($request);
 
         return Inertia::location($checkout->handle($team, $plan, $this->interval($request)));
+    }
+
+    public function lifetime(Request $request, Team $team, BuyLifetime $buy): HttpResponse
+    {
+        Gate::authorize('manageBilling', $team);
+
+        return Inertia::location($buy->handle($team, $this->plan_($request)));
     }
 
     public function changePlan(Request $request, Team $team, ChangePlan $change): RedirectResponse
@@ -105,8 +115,10 @@ class BillingController extends Controller
             'name' => $plan->name,
             'priceMonthly' => $plan->price_monthly,
             'priceYearly' => $plan->price_yearly,
+            'priceLifetime' => $plan->price_lifetime,
             'available' => $plan->purchasable(),
             'availableYearly' => $plan->purchasable(Plan::YEAR),
+            'availableLifetime' => $plan->purchasable(Plan::LIFETIME),
             'trialDays' => $plan->trial_days,
             // The trial applies to a team's first subscription only.
             'trialOffered' => $trialEligible && $plan->trial_days > 0,

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Domains\Billing\Listeners;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Actions\GrantLifetime;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Events\InvoicePaid;
 use App\Domains\Billing\Events\PaymentFailed;
+use App\Domains\Billing\Models\Plan;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Teams\Models\Team;
@@ -23,10 +25,16 @@ final class StripeEventListener
 {
     public function __construct(private readonly BillingGateway $gateway) {}
 
-    /** Invoice events need no local subscription sync, so they're handled on arrival. */
+    /** Invoice and checkout events need no local subscription sync, so they're handled on arrival. */
     public function received(WebhookReceived $event): void
     {
         $type = $event->payload['type'] ?? null;
+
+        if (in_array($type, ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true)) {
+            self::lifetimePurchase($event->payload);
+
+            return;
+        }
 
         if (! in_array($type, ['invoice.payment_failed', 'invoice.paid'], true)) {
             return;
@@ -76,6 +84,29 @@ final class StripeEventListener
         // Only when it differs: setting it triggers another subscription.updated webhook.
         if ($current !== $threshold) {
             $this->gateway->setThreshold($team, $threshold, $subscriptionId);
+        }
+    }
+
+    /**
+     * A paid checkout that sold a lifetime plan (BuyLifetime puts the plan in its metadata).
+     * Delayed payment methods complete unpaid and report async_payment_succeeded later.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function lifetimePurchase(array $payload): void
+    {
+        $session = $payload['data']['object'] ?? [];
+        $slug = $session['metadata']['upentra_lifetime_plan'] ?? null;
+
+        if (! is_string($slug) || ($session['payment_status'] ?? null) !== 'paid') {
+            return;
+        }
+
+        $team = self::team($payload);
+        $plan = Plan::query()->where('slug', $slug)->first();
+
+        if ($team !== null && $plan !== null) {
+            app(GrantLifetime::class)->handle($team, $plan, (string) ($session['id'] ?? ''));
         }
     }
 

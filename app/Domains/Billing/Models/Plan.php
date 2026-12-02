@@ -34,6 +34,8 @@ use Illuminate\Support\Facades\DB;
  * @property string|null $stripe_price_id monthly
  * @property string|null $price_yearly
  * @property string|null $yearly_stripe_price_id
+ * @property string|null $price_lifetime
+ * @property string|null $lifetime_stripe_price_id one-time price: the team keeps the plan for good
  * @property int $trial_days days before the first charge of a team's first subscription; 0 = none
  * @property bool $is_active
  * @property int $sort
@@ -48,13 +50,20 @@ class Plan extends Model
 
     public const YEAR = 'year';
 
+    /** Recurring billing periods. */
     public const INTERVALS = [self::MONTH, self::YEAR];
+
+    /** Paid once, kept for good. */
+    public const LIFETIME = 'lifetime';
+
+    /** Every way to buy a plan. */
+    public const TERMS = [self::MONTH, self::YEAR, self::LIFETIME];
 
     protected $fillable = [
         'slug', 'name', 'max_servers', 'max_apps', 'max_deploys_per_month', 'max_members',
         'max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'hourly_backups',
         'api_access', 'max_api_tokens', 'api_requests_per_minute', 'ip_allowlist', 'priority_support', 'price_monthly', 'stripe_price_id',
-        'price_yearly', 'yearly_stripe_price_id', 'trial_days', 'is_active', 'sort',
+        'price_yearly', 'yearly_stripe_price_id', 'price_lifetime', 'lifetime_stripe_price_id', 'trial_days', 'is_active', 'sort',
     ];
 
     protected function casts(): array
@@ -76,13 +85,14 @@ class Plan extends Model
             'priority_support' => 'boolean',
             'price_monthly' => 'decimal:2',
             'price_yearly' => 'decimal:2',
+            'price_lifetime' => 'decimal:2',
             'trial_days' => 'integer',
             'is_active' => 'boolean',
             'sort' => 'integer',
         ];
     }
 
-    /** On sale for this billing period: active, with that period's Stripe price set. */
+    /** On sale for this term (month, year or lifetime): active, with that term's Stripe price set. */
     public function purchasable(string $interval = self::MONTH): bool
     {
         $price = $this->priceId($interval);
@@ -90,10 +100,14 @@ class Plan extends Model
         return $this->is_active && $price !== null && $price !== '';
     }
 
-    /** The current Stripe price for this billing period. */
+    /** The current Stripe price for this term. */
     public function priceId(string $interval): ?string
     {
-        return $interval === self::YEAR ? $this->yearly_stripe_price_id : $this->stripe_price_id;
+        return match ($interval) {
+            self::YEAR => $this->yearly_stripe_price_id,
+            self::LIFETIME => $this->lifetime_stripe_price_id,
+            default => $this->stripe_price_id,
+        };
     }
 
     /**

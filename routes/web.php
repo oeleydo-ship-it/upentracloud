@@ -11,9 +11,9 @@ use App\Http\Controllers\Apps\EnvironmentController;
 use App\Http\Controllers\BackupsController;
 use App\Http\Controllers\ByoController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\InboxController;
 use App\Http\Controllers\DatabasesController;
 use App\Http\Controllers\DomainsController;
+use App\Http\Controllers\InboxController;
 use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\Monitoring\AlertController;
 use App\Http\Controllers\Monitoring\LogsController;
@@ -31,6 +31,7 @@ use App\Http\Controllers\Servers\ServerToolsController;
 use App\Http\Controllers\Servers\TerminalSessionController;
 use App\Http\Controllers\Servers\WorkerController;
 use App\Http\Controllers\SourceControl\GitHubOAuthController;
+use App\Http\Controllers\SourceControl\GitHubSignInController;
 use App\Http\Controllers\SourceControl\GitHubRepositoryController;
 use App\Http\Controllers\SourceControl\GitHubWebhookController;
 use App\Http\Controllers\Teams\AcceptInvitationController;
@@ -66,6 +67,10 @@ Route::middleware('throttle:20,1')->group(function () {
 Route::post('webhooks/stripe', [CashierWebhookController::class, 'handleWebhook'])
     ->middleware(['throttle:120,1', RequireStripeWebhookSecret::class])->name('cashier.webhook');
 
+// GitHub: one callback for "Connect GitHub" (signed in) and "Continue with GitHub" (guests).
+Route::get('auth/github/callback', [GitHubOAuthController::class, 'callback'])->middleware('throttle:20,1')->name('github.callback');
+Route::get('auth/github/login', [GitHubSignInController::class, 'redirect'])->middleware(['guest', 'throttle:10,1'])->name('github.login');
+
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('billing', [BillingController::class, 'current'])->name('billing');
     Route::get('notifications', [InboxController::class, 'index'])->name('inbox.index');
@@ -77,7 +82,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('dashboard/move-resources', [DashboardController::class, 'moveResources'])->middleware('throttle:20,1')->name('dashboard.move-resources');
 
     Route::get('auth/github', [GitHubOAuthController::class, 'redirect'])->name('github.redirect');
-    Route::get('auth/github/callback', [GitHubOAuthController::class, 'callback'])->name('github.callback');
     Route::get('settings/github', [GitHubOAuthController::class, 'show'])->name('github.show');
     Route::delete('settings/github', [GitHubOAuthController::class, 'destroy'])->name('github.destroy');
     Route::get('github/repositories', [GitHubRepositoryController::class, 'index'])->middleware('throttle:30,1')->name('github.repositories');
@@ -236,6 +240,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('billing', [BillingController::class, 'show'])->name('billing.show');
         Route::post('billing/checkout', [BillingController::class, 'checkout'])->middleware('throttle:10,1')->name('billing.checkout');
         Route::post('billing/plan', [BillingController::class, 'changePlan'])->middleware('throttle:10,1')->name('billing.plan');
+        Route::post('billing/lifetime', [BillingController::class, 'lifetime'])->middleware('throttle:10,1')->name('billing.lifetime');
         Route::get('billing/portal', [BillingController::class, 'portal'])->middleware('throttle:10,1')->name('billing.portal');
         Route::put('notifications', [NotificationController::class, 'update'])->middleware('throttle:30,1')->name('notifications.update');
         Route::post('notifications/webhooks', [NotificationController::class, 'storeWebhook'])->middleware('throttle:20,1')->name('notifications.webhooks.store');
