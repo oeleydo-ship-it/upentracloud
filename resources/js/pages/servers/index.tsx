@@ -21,7 +21,7 @@ import {
     Zap,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -179,7 +179,7 @@ function HealthBar({
 }
 
 export default function ServersIndex({
-    servers,
+    servers: allServers,
     projects = [],
     can,
 }: {
@@ -189,6 +189,25 @@ export default function ServersIndex({
 }) {
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('all');
+
+    // A server being deleted stays in the list as "Deleting…" and drops out by itself
+    // once the queue has destroyed it.
+    const servers = allServers;
+
+    // Creating, provisioning and deleting run in the queue: refresh the rows every few
+    // seconds until they finish, so nobody has to reload the page to see the result.
+    const busy = allServers.some((s) => isBusyStatus(s.status));
+    useEffect(() => {
+        if (!busy) {
+            return;
+        }
+        const timer = window.setInterval(
+            // reload() keeps scroll position and component state.
+            () => router.reload({ only: ['servers'] }),
+            3000,
+        );
+        return () => window.clearInterval(timer);
+    }, [busy]);
     const [providerFilter, setProviderFilter] = useState<string>('all');
     const [regionFilter, setRegionFilter] = useState<string>('all');
     const [sortKey, setSortKey] = useState<SortKey>('name');
