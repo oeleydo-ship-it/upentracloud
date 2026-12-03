@@ -44,7 +44,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DestroyServerDialog } from '@/components/upentra/destroy-server-dialog';
-import { EmptyState } from '@/components/upentra/empty-state';
+import { ConnectFirstServer } from '@/components/upentra/connect-first-server';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { useFavorites } from '@/hooks/use-favorites';
 import type { ServerStatus, ServerSummary } from '@/types/servers';
@@ -689,19 +689,7 @@ export default function ServersIndex({
                 </div>
 
                 {servers.length === 0 ? (
-                    <EmptyState
-                        title="Connect your first server"
-                        description="Create a managed server, use your own provider account or connect a server you already have."
-                        action={
-                            can.create ? (
-                                <Button asChild>
-                                    <Link href="/servers/create">
-                                        Add server
-                                    </Link>
-                                </Button>
-                            ) : undefined
-                        }
-                    />
+                    <ConnectFirstServer canCreate={can.create} />
                 ) : (
                     <>
                         {/* FILTER BAR */}
