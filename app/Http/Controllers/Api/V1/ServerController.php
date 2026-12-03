@@ -37,7 +37,8 @@ class ServerController extends Controller
 
     public function reboot(Request $request, Server $server, ServerPower $power): JsonResponse
     {
-        Gate::authorize('manage', $server);
+        // Same permission as the dashboard's reboot button.
+        Gate::authorize('operate', $server);
 
         $power->reboot($server);
 

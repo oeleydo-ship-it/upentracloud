@@ -26,7 +26,8 @@ class ResourceController extends Controller
 
         return $this->paginated(
             $request,
-            DatabaseInstance::query()->with(['users', 'server'])->orderBy('name')->orderBy('id'),
+            // Databases left behind on a deleted server aren't listed (their server is gone).
+            DatabaseInstance::query()->whereIn('server_id', Server::query()->select('id'))->with(['users', 'server'])->orderBy('name')->orderBy('id'),
             fn (DatabaseInstance $db) => [
                 ...OperatePresenter::database($db),
                 'serverUlid' => $db->server->ulid,
