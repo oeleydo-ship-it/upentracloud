@@ -1954,8 +1954,31 @@ function SettingsPanel({
                         {app.template ? (
                             <div className="grid gap-2">
                                 <Label>Installed Template</Label>
-                                <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-xs font-medium">
-                                    {app.template.name} {app.template.version}
+                                <div className="flex items-center gap-2">
+                                    <div className="flex h-9 flex-1 items-center rounded-md border bg-muted/40 px-3 text-xs font-medium">
+                                        {app.template.name}{' '}
+                                        {app.template.version}
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                            router.post(
+                                                `/apps/${app.ulid}/template/reapply`,
+                                                {},
+                                                {
+                                                    preserveScroll: true,
+                                                    onBefore: () =>
+                                                        window.confirm(
+                                                            `Re-render ${app.name}'s compose from the current template and redeploy? Data volumes and your settings are kept.`,
+                                                        ),
+                                                },
+                                            )
+                                        }
+                                    >
+                                        Re-apply template
+                                    </Button>
                                 </div>
                             </div>
                         ) : null}

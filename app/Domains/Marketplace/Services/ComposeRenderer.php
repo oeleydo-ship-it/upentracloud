@@ -126,7 +126,7 @@ final class ComposeRenderer
     }
 
     /** 32 letters and digits: safe in every app's config, URLs and connection strings. */
-    private static function random(): string
+    public static function random(): string
     {
         do {
             $value = preg_replace('/[^A-Za-z0-9]/', '', Str::random(48));

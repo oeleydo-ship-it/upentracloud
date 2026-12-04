@@ -13,6 +13,8 @@ use App\Domains\Databases\Enums\DatabaseEngine;
 use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Deployments\Services\ReleaseHistory;
+use App\Domains\Marketplace\Actions\ReapplyTemplate;
+use App\Domains\Marketplace\Services\ComposeRenderer;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Shared\Support\Shell;
 use App\Domains\Ssh\Contracts\SshService;
@@ -247,7 +249,7 @@ class AppRuntimeController extends Controller
      * Checks for upstream Docker image digest updates, Marketplace template version bumps,
      * or new Git commits on the configured branch.
      */
-    public function checkUpdates(Application $app, SshService $ssh): JsonResponse
+    public function checkUpdates(Application $app, SshService $ssh, ComposeRenderer $renderer): JsonResponse
     {
         Gate::authorize('view', $app);
 
@@ -264,7 +266,9 @@ class AppRuntimeController extends Controller
             $templateUpdate = [
                 'currentVersion' => $currentVersion,
                 'latestVersion' => $latestVersion,
-                'hasUpdate' => version_compare($currentVersion, $latestVersion, '<'),
+                // A template file can change without a version bump (a fixed compose).
+                'hasUpdate' => version_compare($currentVersion, $latestVersion, '<')
+                    || $app->templateInstall->compose !== $renderer->compose($app->templateInstall->template),
             ];
         }
 
@@ -348,6 +352,8 @@ class AppRuntimeController extends Controller
         SshService $ssh,
         QueueDeployment $queueDeployment,
         AuditLogger $audit,
+        ComposeRenderer $renderer,
+        ReapplyTemplate $reapply,
     ): RedirectResponse {
         Gate::authorize('deploy', $app);
 
@@ -358,11 +364,10 @@ class AppRuntimeController extends Controller
         $app->loadMissing('templateInstall.template');
 
         if ($app->isTemplate() && $app->templateInstall !== null) {
-            $template = $app->templateInstall->template;
-            if (version_compare($app->templateInstall->template_version, $template->version, '<')) {
-                $app->templateInstall->forceFill(['template_version' => $template->version])->save();
-                $queueDeployment->handle($app, 'manual', $request->user());
-                $audit->record('app.template_updated', $app, ['version' => $template->version]);
+            $install = $app->templateInstall;
+            $template = $install->template;
+            if (version_compare($install->template_version, $template->version, '<') || $install->compose !== $renderer->compose($template)) {
+                $reapply->handle($app, $request->user());
                 Inertia::flash('toast', ['type' => 'success', 'message' => "Updating {$app->name} to {$template->name} {$template->version}."]);
 
                 return back();
@@ -393,6 +398,18 @@ class AppRuntimeController extends Controller
 
         $queueDeployment->handle($app, 'manual', $request->user());
         Inertia::flash('toast', ['type' => 'success', 'message' => "Queued update deployment for {$app->name}."]);
+
+        return back();
+    }
+
+    /** Re-renders a marketplace app's compose from its template and redeploys (ReapplyTemplate). */
+    public function reapplyTemplate(Request $request, Application $app, ReapplyTemplate $reapply): RedirectResponse
+    {
+        Gate::authorize('deploy', $app);
+
+        $app->loadMissing('templateInstall.template');
+        $reapply->handle($app, $request->user());
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Re-applying the template to {$app->name}. Data and settings are kept."]);
 
         return back();
     }

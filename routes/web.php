@@ -109,6 +109,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps/{app}/console', [AppRuntimeController::class, 'console'])->middleware(['throttle:30,1', 'web-terminal', 'step-up'])->name('apps.console');
     Route::get('apps/{app}/updates', [AppRuntimeController::class, 'checkUpdates'])->middleware('throttle:20,1')->name('apps.updates.check');
     Route::post('apps/{app}/updates/apply', [AppRuntimeController::class, 'applyUpdates'])->middleware('throttle:10,1')->name('apps.updates.apply');
+    Route::post('apps/{app}/template/reapply', [AppRuntimeController::class, 'reapplyTemplate'])->middleware('throttle:10,1')->name('apps.template.reapply');
     Route::post('apps/{app}/auto-database', [AppRuntimeController::class, 'autoDatabase'])->middleware('throttle:10,1')->name('apps.auto-database');
     Route::post('apps/{app}/laravel/service', [AppRuntimeController::class, 'toggleLaravelService'])->middleware('throttle:20,1')->name('apps.laravel.service');
     Route::post('apps/{app}/laravel/plugin', [AppRuntimeController::class, 'installLaravelPlugin'])->middleware('throttle:15,1')->name('apps.laravel.plugin');
