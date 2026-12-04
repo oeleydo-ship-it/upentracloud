@@ -94,4 +94,5 @@ it('protects every root-level route', function (string $name) {
     'servers.tools.files.write', 'servers.tools.files.upload', 'servers.tools.files.move',
     'servers.tools.files.delete', 'servers.tools.files.directory', 'servers.destroy', 'apps.destroy',
     'servers.databases.destroy', 'teams.destroy', 'teams.providers.destroy',
+    'servers.cron-jobs.store', 'servers.cron-jobs.update', 'servers.workers.store', 'servers.workers.update',
 ]);

@@ -52,6 +52,7 @@ export async function jsonRequest<T>(
     url: string,
     body?: unknown,
     retried = false,
+    extraHeaders: Record<string, string> = {},
 ): Promise<T> {
     const isForm = body instanceof FormData;
 
@@ -59,6 +60,7 @@ export async function jsonRequest<T>(
         method,
         headers: {
             Accept: 'application/json',
+            ...extraHeaders,
             ...(body !== undefined && !isForm
                 ? { 'Content-Type': 'application/json' }
                 : {}),
@@ -77,7 +79,7 @@ export async function jsonRequest<T>(
 
     if (!retried && needsStepUp(response.status, data)) {
         if (await confirmIdentity()) {
-            return jsonRequest<T>(method, url, body, true);
+            return jsonRequest<T>(method, url, body, true, extraHeaders);
         }
 
         throw new Error('Cancelled. Confirm it’s you to continue.');
@@ -96,4 +98,15 @@ export async function jsonRequest<T>(
     }
 
     return data as T;
+}
+
+/**
+ * Marks a request the page sends on its own (polling), so it doesn't count as the user
+ * being active for the super admin idle timeout.
+ */
+export const BACKGROUND_HEADERS = { 'X-Upentra-Background': '1' };
+
+/** GET JSON in the background: see BACKGROUND_HEADERS. */
+export function pollJson<T>(url: string): Promise<T> {
+    return jsonRequest<T>('GET', url, undefined, false, BACKGROUND_HEADERS);
 }

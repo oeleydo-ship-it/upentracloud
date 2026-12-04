@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
+    confirmedIdentity();
     $this->ssh = FakeSshService::install();
     $this->owner = User::factory()->withPersonalTeam()->create();
     $this->server = Server::factory()->ready()->create(['team_id' => $this->owner->current_team_id]);

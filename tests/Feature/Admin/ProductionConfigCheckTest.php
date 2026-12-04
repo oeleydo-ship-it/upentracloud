@@ -40,7 +40,6 @@ it('warns about each unsafe setting', function (array $config, string $key) {
 })->with([
     'cookies not secure' => [['session.secure' => false], 'SESSION_SECURE_COOKIE'],
     'sessions not encrypted' => [['session.encrypt' => false], 'SESSION_ENCRYPT'],
-    'no trusted proxies' => [['trustedproxy.proxies' => null], 'TRUSTED_PROXIES'],
     'plain http url' => [['app.url' => 'http://panel.example.com'], 'APP_URL'],
 ]);
 
@@ -60,4 +59,10 @@ it('shows on the admin health page', function () {
 
     $this->actingAs($admin)->get('/admin/health')->assertInertia(fn (AssertableInertia $page) => $page
         ->where('report.checks', fn ($checks) => collect($checks)->contains('name', 'Production config')));
+});
+
+it("doesn't require trusted proxies, which Nginx and PHP-FPM alone don't need", function () {
+    config(['trustedproxy.proxies' => null]);
+
+    expect(productionCheck())->toBe(['ok', 'Production settings look right']);
 });

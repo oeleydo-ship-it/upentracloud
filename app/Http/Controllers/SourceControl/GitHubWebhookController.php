@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * GitHub push webhooks. Public and CSRF-exempt, so the per-app HMAC signature is the
@@ -39,15 +40,21 @@ class GitHubWebhookController extends Controller
 
         // A captured, validly signed delivery could be replayed to trigger deploys, so each
         // delivery ID is accepted once per app for a day. GitHub's own "Redeliver" reuses the
-        // ID and gets the same answer.
+        // ID and gets the same answer, unless the delivery failed or was over the plan's
+        // deploys: then the ID is released so a Redeliver can try again.
         $delivery = trim((string) $request->header('X-GitHub-Delivery', ''));
 
         if ($delivery === '' || strlen($delivery) > 100) {
             return response()->json(['message' => 'Missing delivery ID.'], 400);
         }
 
-        if (! Cache::add("github-delivery:{$app->id}:{$delivery}", true, now()->addDay())) {
-            return response()->json(['status' => 'duplicate']);
+        $deliveryKey = "github-delivery:{$app->id}:{$delivery}";
+
+        if (! Cache::add($deliveryKey, true, now()->addDay())) {
+            return response()->json([
+                'status' => 'duplicate',
+                'message' => "Already received this delivery. GitHub's Redeliver reuses the delivery ID, so push again or deploy from the panel.",
+            ]);
         }
 
         $event = (string) $request->header('X-GitHub-Event', '');
@@ -72,7 +79,13 @@ class GitHubWebhookController extends Controller
             $deployment = $queueDeployment->handle($app, 'push', sha: $sha, message: is_string($message) ? $message : null);
         } catch (ValidationException $e) {
             // Over the plan's monthly deploys: GitHub gets an answer, not an error to retry.
+            Cache::forget($deliveryKey);
+
             return response()->json(['status' => 'skipped', 'skipped' => collect($e->errors())->flatten()->first()], 202);
+        } catch (Throwable $e) {
+            Cache::forget($deliveryKey);
+
+            throw $e;
         }
 
         return response()->json(['status' => 'queued', 'deployment' => $deployment->ulid], 202);

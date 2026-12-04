@@ -12,6 +12,7 @@ use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
+    confirmedIdentity();
     $this->ssh = FakeSshService::install();
     $this->owner = User::factory()->withPersonalTeam()->create();
     $this->server = Server::factory()->ready()->create(['team_id' => $this->owner->current_team_id]);

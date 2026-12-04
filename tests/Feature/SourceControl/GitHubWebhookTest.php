@@ -126,7 +126,10 @@ it('answers a repeated delivery without deploying', function () {
     $id = '72d3162e-cc78-11e3-81ab-4c9367dc0958';
 
     sendHook($app, pushPayload(), delivery: $id)->assertStatus(202);
-    sendHook($app, pushPayload(), delivery: $id)->assertOk()->assertExactJson(['status' => 'duplicate']);
+    sendHook($app, pushPayload(), delivery: $id)->assertOk()->assertExactJson([
+        'status' => 'duplicate',
+        'message' => "Already received this delivery. GitHub's Redeliver reuses the delivery ID, so push again or deploy from the panel.",
+    ]);
 
     expect(Deployment::withoutTeamScope()->count())->toBe(1);
 });
@@ -147,4 +150,27 @@ it('treats the same delivery id for two apps as separate', function () {
     sendHook($two, pushPayload(), delivery: 'same-id')->assertStatus(202);
 
     expect(Deployment::withoutTeamScope()->count())->toBe(2);
+});
+
+it('lets GitHub redeliver a push that failed or was over the plan limit', function () {
+    $app = Application::factory()->create(['branch' => 'main']);
+    $id = 'a1b2c3d4-0000-11e3-81ab-4c9367dc0958';
+
+    // The database or queue is down: GitHub sees a 500.
+    $fail = true;
+    Deployment::creating(function () use (&$fail) {
+        if ($fail) {
+            throw new RuntimeException('database down');
+        }
+    });
+    sendHook($app, pushPayload(), delivery: $id)->assertServerError();
+    $fail = false;
+
+    // The plan's monthly deploys are used up.
+    Deployment::factory()->count(50)->create(['application_id' => $app->id]);
+    sendHook($app, pushPayload(), delivery: $id)->assertStatus(202)->assertJson(['status' => 'skipped']);
+
+    // After an upgrade (or next month), Redeliver deploys it.
+    Deployment::withoutTeamScope()->delete();
+    sendHook($app, pushPayload(), delivery: $id)->assertStatus(202)->assertJson(['status' => 'queued']);
 });

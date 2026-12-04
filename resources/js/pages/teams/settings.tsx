@@ -514,7 +514,7 @@ export default function TeamSettings({
                         <SettingsRow
                             id="team-web-terminal"
                             title="Web terminal"
-                            description="Members with server access can open a root shell in the browser. Turn this off to allow SSH only."
+                            description="Members with server access can open a root shell in the browser. Turn this off to allow SSH only. Cron jobs and workers still run the commands members set for them."
                         >
                             <div className="overflow-hidden rounded-xl border bg-card">
                                 <div className="flex items-start gap-3 p-5">

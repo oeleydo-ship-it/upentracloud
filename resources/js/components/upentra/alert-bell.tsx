@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { timeAgo } from '@/components/upentra/alert-badges';
 import { NoticeSeverityBadge } from '@/components/upentra/notice-severity';
-import { jsonRequest } from '@/lib/json-request';
+import { jsonRequest, pollJson } from '@/lib/json-request';
 import { cn } from '@/lib/utils';
 import type { Notice } from '@/types/inbox';
 
@@ -23,7 +23,7 @@ export function AlertBell() {
     const [summary, setSummary] = useState<Summary | null>(null);
 
     const load = useCallback(() => {
-        jsonRequest<Summary>('GET', '/notifications/summary')
+        pollJson<Summary>('/notifications/summary')
             .then(setSummary)
             .catch(() => undefined);
     }, []);

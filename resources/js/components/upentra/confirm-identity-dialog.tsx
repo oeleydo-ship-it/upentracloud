@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import InputError from '@/components/input-error';
@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { jsonRequest } from '@/lib/json-request';
 import { confirmIdentity, registerStepUp } from '@/lib/step-up';
+import type { User } from '@/types';
 
 type PendingVisit = Parameters<typeof router.visit>[1] & { url: URL };
 
@@ -32,6 +33,8 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
     const [busy, setBusy] = useState(false);
     const resolver = useRef<((ok: boolean) => void) | null>(null);
     const lastVisit = useRef<PendingVisit | null>(null);
+    const { auth } = usePage<{ auth: { user: User } }>().props;
+    const hasTwoFactor = Boolean(auth.user.two_factor_confirmed_at);
 
     useEffect(() => {
         registerStepUp(
@@ -134,25 +137,27 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
                                 />
                             )}
                             <InputError message={error ?? undefined} />
-                            <button
-                                type="button"
-                                className="text-sm text-muted-foreground underline underline-offset-4"
-                                onClick={() => {
-                                    setUseCode(!useCode);
-                                    setValue('');
-                                    setError(null);
-                                }}
-                            >
-                                {useCode
-                                    ? 'Use your password instead'
-                                    : 'Use an authentication code instead'}
-                            </button>
+                            {hasTwoFactor ? (
+                                <button
+                                    type="button"
+                                    className="text-sm text-muted-foreground underline underline-offset-4"
+                                    onClick={() => {
+                                        setUseCode(!useCode);
+                                        setValue('');
+                                        setError(null);
+                                    }}
+                                >
+                                    {useCode
+                                        ? 'Use your password instead'
+                                        : 'Use an authentication code instead'}
+                                </button>
+                            ) : null}
                         </div>
 
                         <p className="text-xs text-muted-foreground">
-                            Signed in with GitHub and never set a password? Use
-                            “Forgot your password?” on the sign-in page to set
-                            one.
+                            Signed in with GitHub and never set a password? Sign
+                            out, then use “Forgot your password?” on the sign-in
+                            page to set one.
                         </p>
 
                         <DialogFooter>

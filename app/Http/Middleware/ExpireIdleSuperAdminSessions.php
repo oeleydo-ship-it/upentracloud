@@ -41,7 +41,11 @@ class ExpireIdleSuperAdminSessions
             return redirect('/login')->with('status', "You were signed out after {$minutes} minutes without activity.");
         }
 
-        $request->session()->put(self::KEY, now()->getTimestamp());
+        // Polling the page does on its own (the alert bell, the health page) isn't the user
+        // being active, or an open tab would never time out.
+        if ($request->header('X-Upentra-Background') !== '1' || ! is_int($lastSeen)) {
+            $request->session()->put(self::KEY, now()->getTimestamp());
+        }
 
         return $next($request);
     }

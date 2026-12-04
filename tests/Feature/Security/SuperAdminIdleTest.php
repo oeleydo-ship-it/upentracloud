@@ -47,3 +47,15 @@ it('answers JSON requests with 401', function () {
     $this->getJson('/dashboard')->assertUnauthorized();
     $this->assertGuest();
 });
+
+it("doesn't count background polling as activity", function () {
+    $admin = User::factory()->withPersonalTeam()->superAdmin()->create();
+
+    $this->actingAs($admin)->get('/dashboard')->assertOk();
+    $this->travel(20)->minutes();
+    $this->getJson('/notifications/summary', ['X-Upentra-Background' => '1'])->assertOk();
+    $this->travel(20)->minutes();
+
+    $this->get('/dashboard')->assertRedirect('/login');
+    $this->assertGuest();
+});

@@ -9,8 +9,8 @@ use App\Domains\Platform\Health\HealthCheck;
 
 /**
  * Settings that are fine in development but unsafe in production: debug pages (which show
- * environment values), cookies sent over plain HTTP, unencrypted session payloads, and no
- * trusted proxies (so client IPs, the WAF and allowlists see the proxy's address).
+ * environment values), cookies sent over plain HTTP and unencrypted session payloads.
+ * TRUSTED_PROXIES isn't checked: Nginx and PHP-FPM alone need none (docs/install/zero-downtime.md).
  * Horizon needs no check here: its gate only admits super admins (HorizonServiceProvider).
  */
 final class ProductionConfigCheck implements HealthCheck
@@ -53,9 +53,6 @@ final class ProductionConfigCheck implements HealthCheck
         }
         if (! config('session.encrypt')) {
             $problems[] = 'Session data isn\'t encrypted: set SESSION_ENCRYPT=true.';
-        }
-        if (blank(config('trustedproxy.proxies'))) {
-            $problems[] = 'No proxies are trusted, so client IPs may be the proxy\'s: set TRUSTED_PROXIES.';
         }
 
         return $problems;

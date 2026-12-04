@@ -8,6 +8,7 @@ import {
     Row,
 } from '@/components/upentra/admin-table';
 import { StatusDot } from '@/components/upentra/status-dot';
+import { BACKGROUND_HEADERS } from '@/lib/json-request';
 import type { Status } from '@/components/upentra/status-dot';
 
 type Report = {
@@ -58,7 +59,10 @@ export default function AdminHealth({
     useEffect(() => {
         const id = window.setInterval(() => {
             if (document.visibilityState === 'visible') {
-                router.reload({ only: ['report', 'checkedAt'] });
+                router.reload({
+                    only: ['report', 'checkedAt'],
+                    headers: BACKGROUND_HEADERS,
+                });
             }
         }, POLL_MS);
 

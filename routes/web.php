@@ -182,9 +182,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('servers/{server}/database-users/{databaseUser}/rotate', [DatabaseUserController::class, 'rotate'])->scopeBindings()->middleware('throttle:30,1')->name('servers.database-users.rotate');
     Route::delete('servers/{server}/database-users/{databaseUser}', [DatabaseUserController::class, 'destroy'])->scopeBindings()->name('servers.database-users.destroy');
     Route::post('servers/{server}/postgres', [DatabaseUserController::class, 'installPostgres'])->middleware('throttle:10,1')->name('servers.postgres.install');
-    Route::post('servers/{server}/cron-jobs', [CronJobController::class, 'store'])->middleware('throttle:30,1')->name('servers.cron-jobs.store');
+    Route::post('servers/{server}/cron-jobs', [CronJobController::class, 'store'])->middleware(['throttle:30,1', 'step-up'])->name('servers.cron-jobs.store');
     Route::post('servers/{server}/cron-jobs/sync', [CronJobController::class, 'sync'])->middleware('throttle:10,1')->name('servers.cron-jobs.sync');
-    Route::put('servers/{server}/cron-jobs/{cronJob}', [CronJobController::class, 'update'])->scopeBindings()->middleware('throttle:30,1')->name('servers.cron-jobs.update');
+    Route::put('servers/{server}/cron-jobs/{cronJob}', [CronJobController::class, 'update'])->scopeBindings()->middleware(['throttle:30,1', 'step-up'])->name('servers.cron-jobs.update');
     Route::delete('servers/{server}/cron-jobs/{cronJob}', [CronJobController::class, 'destroy'])->scopeBindings()->middleware('throttle:30,1')->name('servers.cron-jobs.destroy');
     Route::get('servers/{server}/metrics', MetricsController::class)->middleware('throttle:60,1')->name('servers.metrics');
     Route::get('servers/{server}/health', [ServerHealthController::class, 'show'])->middleware('throttle:60,1')->name('servers.health');
@@ -224,9 +224,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('servers/{server}/security-scan', [SecurityController::class, 'scan'])->middleware('throttle:6,1')->name('servers.security-scan');
     Route::get('servers/{server}/processes', [ProcessesController::class, 'show'])->middleware('throttle:30,1')->name('servers.processes');
     Route::get('servers/{server}/workers/status', [WorkerController::class, 'status'])->middleware('throttle:30,1')->name('servers.workers.status');
-    Route::post('servers/{server}/workers', [WorkerController::class, 'store'])->middleware('throttle:30,1')->name('servers.workers.store');
+    Route::post('servers/{server}/workers', [WorkerController::class, 'store'])->middleware(['throttle:30,1', 'step-up'])->name('servers.workers.store');
     Route::post('servers/{server}/workers/sync', [WorkerController::class, 'sync'])->middleware('throttle:10,1')->name('servers.workers.sync');
-    Route::put('servers/{server}/workers/{worker}', [WorkerController::class, 'update'])->scopeBindings()->middleware('throttle:30,1')->name('servers.workers.update');
+    Route::put('servers/{server}/workers/{worker}', [WorkerController::class, 'update'])->scopeBindings()->middleware(['throttle:30,1', 'step-up'])->name('servers.workers.update');
     Route::delete('servers/{server}/workers/{worker}', [WorkerController::class, 'destroy'])->scopeBindings()->middleware('throttle:30,1')->name('servers.workers.destroy');
     Route::post('servers/{server}/workers/{worker}/{action}', [WorkerController::class, 'control'])->scopeBindings()->whereIn('action', ['start', 'stop', 'restart'])->middleware('throttle:30,1')->name('servers.workers.control');
 

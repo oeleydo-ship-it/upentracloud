@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Middleware\ContentSecurityPolicy;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Vite;
+use Laravel\Horizon\Horizon;
 
 beforeEach(fn () => config(['csp.mode' => 'report-only', 'csp.connect_src' => []]));
 
@@ -136,4 +137,13 @@ it('logs a report without its query string', function () {
 it('refuses oversized reports', function () {
     $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], str_repeat('x', 9000))
         ->assertStatus(413);
+});
+
+it('gives Horizon the same nonce', function () {
+    $response = $this->get('/login');
+    preg_match("/'nonce-([^']+)'/", (string) $response->headers->get('Content-Security-Policy-Report-Only'), $m);
+
+    $attribute = (new ReflectionProperty(Horizon::class, 'nonceAttribute'))->getValue();
+
+    expect($attribute)->toBe(' nonce="'.$m[1].'"');
 });
