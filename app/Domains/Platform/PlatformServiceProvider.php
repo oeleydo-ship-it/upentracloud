@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Platform;
 
 use App\Domains\Platform\Console\MakeSuperAdminCommand;
+use App\Domains\Platform\Console\ReencryptSecretsCommand;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Install\InstallerEnvironment;
 use App\Domains\Platform\Install\InstallState;
@@ -36,7 +37,7 @@ final class PlatformServiceProvider extends DomainServiceProvider
         $this->applyAppName();
 
         if ($this->app->runningInConsole()) {
-            $this->commands([MakeSuperAdminCommand::class]);
+            $this->commands([MakeSuperAdminCommand::class, ReencryptSecretsCommand::class]);
         }
     }
 
