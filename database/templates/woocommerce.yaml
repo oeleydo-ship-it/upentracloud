@@ -1,0 +1,107 @@
+name: WooCommerce
+slug: woocommerce
+icon: woocommerce
+category: ecommerce
+description: Open-source online store built on WordPress, with products, cart, checkout and payments. Installed ready to sign in.
+version: '11.3.1'
+web_port: 80
+min_ram_mb: 1024
+ready_path: /wp-login.php
+ready_timeout: 420
+admin:
+    login_path: "/wp-admin/"
+    username: "admin"
+    password: "{{ADMIN_PASSWORD}}"
+    note: "WooCommerce's setup wizard opens on your first sign-in to set up the store."
+environment_variables:
+    - {
+          key: ADMIN_EMAIL,
+          label: Admin email,
+          default: null,
+          required: true,
+          generate: none,
+      }
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+# The setup service is a one-shot WP-CLI run on the same files: it installs WordPress with
+# the admin account, then installs and activates WooCommerce. It is safe to re-run on every
+# deploy (it skips what is already done).
+compose: |
+    services:
+      wordpress:
+        image: wordpress:7.1.5-php8.3-apache
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        environment:
+          WORDPRESS_DB_HOST: db
+          WORDPRESS_DB_USER: wordpress
+          WORDPRESS_DB_PASSWORD: "{{DB_PASSWORD}}"
+          WORDPRESS_DB_NAME: wordpress
+          WORDPRESS_CONFIG_EXTRA: |
+            if (($$_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') { $$_SERVER['HTTPS'] = 'on'; }
+        volumes:
+          - wordpress:/var/www/html
+      setup:
+        image: wordpress:cli-3.0.1-php8.3
+        restart: on-failure
+        user: "33:33"
+        depends_on:
+          db:
+            condition: service_healthy
+          wordpress:
+            condition: service_started
+        environment:
+          WORDPRESS_DB_HOST: db
+          WORDPRESS_DB_USER: wordpress
+          WORDPRESS_DB_PASSWORD: "{{DB_PASSWORD}}"
+          WORDPRESS_DB_NAME: wordpress
+          WP_CLI_CACHE_DIR: /tmp/wp-cli
+          SITE_URL: "{{UPENTRA_URL}}"
+          ADMIN_EMAIL: "{{ADMIN_EMAIL}}"
+          ADMIN_PASSWORD: "{{ADMIN_PASSWORD}}"
+        command:
+          - sh
+          - -ec
+          - |
+            until [ -f /var/www/html/wp-config.php ] && [ -f /var/www/html/wp-includes/version.php ]; do sleep 3; done
+            if ! wp core is-installed; then
+              wp core install --url="$$SITE_URL" --title="My Store" --admin_user=admin --admin_password="$$ADMIN_PASSWORD" --admin_email="$$ADMIN_EMAIL" --skip-email
+            fi
+            wp plugin is-installed woocommerce || wp plugin install woocommerce --version=11.3.1
+            wp plugin activate woocommerce
+            wp rewrite structure '/%postname%/'
+        volumes:
+          - wordpress:/var/www/html
+      db:
+        image: mariadb:11.4.4
+        restart: unless-stopped
+        environment:
+          MARIADB_DATABASE: wordpress
+          MARIADB_USER: wordpress
+          MARIADB_PASSWORD: "{{DB_PASSWORD}}"
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        healthcheck:
+          test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/mysql
+    volumes:
+      wordpress:
+      db:

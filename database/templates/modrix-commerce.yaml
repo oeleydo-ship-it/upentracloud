@@ -1,0 +1,107 @@
+name: Modrix Commerce
+slug: modrix-commerce
+icon: modrix-commerce
+category: ecommerce
+description: Modular, open-source eCommerce on Laravel, with storefront, catalog, orders, payments, themes and modules. Sign in with your email and ADMIN_PASSWORD from the Environment tab.
+version: '1.2.2'
+web_port: 8080
+min_ram_mb: 1024
+ready_path: /up
+ready_timeout: 420
+admin:
+    login_path: "/login"
+    username: "{{ADMIN_EMAIL}}"
+    password: "{{ADMIN_PASSWORD}}"
+    username_label: "Email"
+environment_variables:
+    - {
+          key: ADMIN_EMAIL,
+          label: Admin email,
+          default: null,
+          required: true,
+          generate: none,
+      }
+    - {
+          key: STORE_NAME,
+          label: Store name,
+          default: 'My Store',
+          required: true,
+          generate: none,
+      }
+    - {
+          key: STORE_CURRENCY,
+          label: Default currency (ISO code),
+          default: 'USD',
+          required: true,
+          generate: none,
+      }
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: APP_KEY,
+          label: Application key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+compose: |
+    services:
+      app:
+        image: ghcr.io/modrix-site/modrix-commerce:1.2.2
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:8080"
+        environment:
+          APP_NAME: "{{STORE_NAME}}"
+          APP_URL: "{{UPENTRA_URL}}"
+          APP_KEY: "{{APP_KEY}}"
+          DB_CONNECTION: mysql
+          DB_HOST: db
+          DB_PORT: "3306"
+          DB_DATABASE: modrix
+          DB_USERNAME: modrix
+          DB_PASSWORD: "{{DB_PASSWORD}}"
+          SESSION_DRIVER: database
+          CACHE_STORE: database
+          QUEUE_CONNECTION: database
+          MAIL_MAILER: log
+          ADMIN_EMAIL: "{{ADMIN_EMAIL}}"
+          ADMIN_PASSWORD: "{{ADMIN_PASSWORD}}"
+          ADMIN_NAME: Store Owner
+          STORE_NAME: "{{STORE_NAME}}"
+          STORE_CURRENCY: "{{STORE_CURRENCY}}"
+        volumes:
+          - storage:/var/www/html/storage
+      db:
+        image: mysql:8.4.3
+        restart: unless-stopped
+        command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+        environment:
+          MYSQL_DATABASE: modrix
+          MYSQL_USER: modrix
+          MYSQL_PASSWORD: "{{DB_PASSWORD}}"
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+        healthcheck:
+          test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u modrix -p\"$$MYSQL_PASSWORD\" --silent"]
+          interval: 10s
+          retries: 18
+        volumes:
+          - db:/var/lib/mysql
+    volumes:
+      storage:
+      db:

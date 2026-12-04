@@ -298,10 +298,65 @@ export const BRAND_ICONS: Record<string, (className?: string) => ReactNode> = {
             />
         </BrandSvg>
     ),
+    'modrix-commerce': (className) => (
+        <BrandSvg bg="#4F46E5" className={className}>
+            <path
+                d="M9 23V9h3.2l3.8 6.2L19.8 9H23v14h-3.2v-8.6L16 20.4l-3.8-6V23H9z"
+                stroke="none"
+            />
+        </BrandSvg>
+    ),
     odoo: (className) => (
         <BrandSvg bg="#714B67" className={className}>
             <circle cx="11.5" cy="16" r="4" fill="none" strokeWidth="2.4" />
             <circle cx="20.5" cy="16" r="4" fill="none" strokeWidth="2.4" />
+        </BrandSvg>
+    ),
+    woocommerce: (className) => (
+        <BrandSvg bg="#7F54B3" className={className}>
+            <rect x="6" y="9" width="20" height="12" rx="3" stroke="none" />
+            <path d="M13 21l3 3v-3" stroke="none" />
+            <path
+                d="M9.5 12.5l1.2 5 1.8-3.6 1.8 3.6 1.2-5m2.5 2.5a1.6 1.6 0 103.2 0 1.6 1.6 0 10-3.2 0"
+                fill="none"
+                stroke="#7F54B3"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </BrandSvg>
+    ),
+    bagisto: (className) => (
+        <BrandSvg bg="#0041FF" className={className}>
+            <path
+                d="M10 13h12l-1 11H11l-1-11zm3 0v-1.5a3 3 0 016 0V13"
+                fill="none"
+                strokeWidth="2"
+                strokeLinejoin="round"
+            />
+        </BrandSvg>
+    ),
+    saleor: (className) => (
+        <BrandSvg bg="#111827" className={className}>
+            <path
+                d="M11 10h13l-3 12H8l3-12z"
+                fill="none"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+            />
+        </BrandSvg>
+    ),
+    nopcommerce: (className) => (
+        <BrandSvg bg="#1F6FB2" className={className}>
+            <path
+                d="M8 10h2.5l2 9h9l2-6.5H12"
+                fill="none"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+            <circle cx="14" cy="23" r="1.6" stroke="none" />
+            <circle cx="20.5" cy="23" r="1.6" stroke="none" />
         </BrandSvg>
     ),
 };

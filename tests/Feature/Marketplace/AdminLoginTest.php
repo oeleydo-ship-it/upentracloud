@@ -169,7 +169,7 @@ it('gives every marketplace template an admin login or a first-visit note', func
         }
     }
 
-    expect(Template::query()->where('admin_login->setup', 'credentials')->count())->toBe(21);
+    expect(Template::query()->where('admin_login->setup', 'credentials')->count())->toBe(26);
 });
 
 it('creates the admin with a generated password where the app supports it', function () {

@@ -1,0 +1,111 @@
+name: nopCommerce
+slug: nopcommerce
+icon: nopcommerce
+category: ecommerce
+description: Open-source ASP.NET Core eCommerce store with catalog, checkout, discounts and multi-store support. Installed ready to sign in.
+version: '5.00.1'
+web_port: 80
+min_ram_mb: 1536
+ready_path: /
+ready_timeout: 600
+admin:
+    login_path: "/login"
+    username: "{{ADMIN_EMAIL}}"
+    password: "{{ADMIN_PASSWORD}}"
+    username_label: "Email"
+    note: "The first start runs nopCommerce's installer, which takes a few minutes. The admin area is at /admin after you sign in."
+environment_variables:
+    - {
+          key: ADMIN_EMAIL,
+          label: Admin email,
+          default: null,
+          required: true,
+          generate: none,
+      }
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+# nopCommerce has no unattended install, so the one-shot setup service fills in its installer
+# form (as the store's own address, so the store URL is right), then asks it to restart, which
+# exits the process for Docker to start again with the new settings. Once installed, /install
+# redirects away and setup exits straight away, so it is safe on every deploy. The installer
+# writes its settings to App_Data, which is a volume.
+compose: |
+    services:
+      nopcommerce:
+        image: nopcommerceteam/nopcommerce:5.00.1
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:80"
+        environment:
+          HostingConfig__UseProxy: "true"
+        volumes:
+          - app_data:/app/App_Data
+          - images:/app/wwwroot/images
+      setup:
+        image: curlimages/curl:8.23.0
+        restart: on-failure
+        depends_on:
+          - nopcommerce
+        environment:
+          STORE_DOMAIN: "{{UPENTRA_DOMAIN}}"
+          ADMIN_EMAIL: "{{ADMIN_EMAIL}}"
+          ADMIN_PASSWORD: "{{ADMIN_PASSWORD}}"
+          DB_PASSWORD: "{{DB_PASSWORD}}"
+        command:
+          - sh
+          - -ec
+          - |
+            site=http://nopcommerce
+            code=000
+            until [ "$$code" != 000 ]; do sleep 3; code=$$(curl -s -o /dev/null -w '%{http_code}' "$$site/install" || true); done
+            if [ "$$code" != 200 ]; then echo "nopCommerce is already installed."; exit 0; fi
+            echo "Running the nopCommerce installer..."
+            token=$$(curl -s -c /tmp/jar -H "Host: $$STORE_DOMAIN" -H "X-Forwarded-Proto: https" "$$site/install" | grep -o 'name="__RequestVerificationToken" type="hidden" value="[^"]*"' | head -n 1 | sed 's/.*value="//; s/"$$//')
+            curl -s -f -o /dev/null --max-time 1500 -b /tmp/jar -c /tmp/jar -H "Host: $$STORE_DOMAIN" -H "X-Forwarded-Proto: https" \
+              --data-urlencode "__RequestVerificationToken=$$token" \
+              --data-urlencode "AdminEmail=$$ADMIN_EMAIL" \
+              --data-urlencode "AdminPassword=$$ADMIN_PASSWORD" \
+              --data-urlencode "ConfirmPassword=$$ADMIN_PASSWORD" \
+              --data-urlencode "Password=$$DB_PASSWORD" \
+              -d "Country=US-en-US&InstallSampleData=false&SubscribeNewsletters=false&DataProvider=2&CreateDatabaseIfNotExists=false&ConnectionStringRaw=false&ServerName=db&DatabaseName=nopcommerce&IntegratedSecurity=false&Username=nopcommerce&UseCustomCollation=false&language=en" \
+              "$$site/install"
+            curl -s -o /dev/null --max-time 60 "$$site/install/restartapplication" || true
+            for i in $$(seq 1 100); do
+              sleep 3
+              if [ "$$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $$STORE_DOMAIN" -H "X-Forwarded-Proto: https" "$$site/" || true)" = 200 ]; then echo "nopCommerce is installed."; exit 0; fi
+            done
+            echo "nopCommerce did not finish installing."
+            exit 1
+      db:
+        image: mariadb:11.4.4
+        restart: unless-stopped
+        environment:
+          MARIADB_DATABASE: nopcommerce
+          MARIADB_USER: nopcommerce
+          MARIADB_PASSWORD: "{{DB_PASSWORD}}"
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        healthcheck:
+          test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/mysql
+    volumes:
+      app_data:
+      images:
+      db:
