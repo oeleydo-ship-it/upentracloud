@@ -53,6 +53,8 @@ import { DeploymentStatusDot } from '@/components/upentra/deployment-status';
 import { DomainsPanel } from '@/components/upentra/domains-panel';
 import { EnvEditor } from '@/components/upentra/env-editor';
 import { LaravelStackCard } from '@/components/upentra/laravel-stack-card';
+import { PlanLimitAlert } from '@/components/upentra/plan-limit-alert';
+import type { QuotaStatus } from '@/components/upentra/plan-limit-alert';
 import { StatusDot } from '@/components/upentra/status-dot';
 import { TaskLog } from '@/components/upentra/task-log';
 import { useClipboard } from '@/hooks/use-clipboard';
@@ -171,6 +173,7 @@ export default function ShowApp({
     types,
     can,
     cron = null,
+    deployQuota = null,
 }: {
     app: AppDetail;
     latestDeployment: LatestDeployment | null;
@@ -179,6 +182,7 @@ export default function ShowApp({
     environment: EnvVariable[];
     types: Option[];
     cron?: AppCron | null;
+    deployQuota?: QuotaStatus | null;
     can: {
         update: boolean;
         deploy: boolean;
@@ -818,6 +822,14 @@ export default function ShowApp({
                         ) : null}
                     </div>
                 </header>
+
+                {/* A deploy refused for the plan comes back under `plan` (the Domains tab shows its own). */}
+                {tab !== 'domains' ? (
+                    <PlanLimitAlert
+                        message={errors.plan}
+                        quota={deployQuota?.reached ? deployQuota : null}
+                    />
+                ) : null}
 
                 {errors.runtime || errors.settings ? (
                     <InputError message={errors.runtime ?? errors.settings} />

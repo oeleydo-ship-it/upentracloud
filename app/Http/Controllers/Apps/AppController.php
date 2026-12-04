@@ -89,7 +89,7 @@ class AppController extends Controller
         return to_route('apps.show', $app);
     }
 
-    public function show(Request $request, Application $app): Response
+    public function show(Request $request, Application $app, PlanLimitGuard $limits): Response
     {
         Gate::authorize('view', $app);
         $app->loadMissing(['server', 'templateInstall.template']);
@@ -98,6 +98,7 @@ class AppController extends Controller
         $user = $request->user();
 
         $viewSecrets = $user->can('viewSecrets', $app);
+        $canDeploy = $user->can('deploy', $app);
 
         return Inertia::render('apps/show', [
             'app' => $this->presenter->detail($app, $viewSecrets),
@@ -107,9 +108,11 @@ class AppController extends Controller
             'environment' => $this->presenter->environment($app, $viewSecrets),
             'cron' => $this->cron($app, $user),
             'types' => array_map(fn (AppType $t) => ['value' => $t->value, 'label' => $t->label()], AppType::cases()),
+            // The monthly deploy quota, so the page can say why Deploy now is refused.
+            'deployQuota' => $canDeploy ? $limits->quota(Team::query()->findOrFail($app->team_id), 'deploys') : null,
             'can' => [
                 'update' => $user->can('update', $app),
-                'deploy' => $user->can('deploy', $app),
+                'deploy' => $canDeploy,
                 'manageDomains' => $user->can('manageDomains', $app),
                 'delete' => $user->can('delete', $app),
             ],
