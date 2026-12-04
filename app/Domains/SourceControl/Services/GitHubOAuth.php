@@ -7,6 +7,8 @@ namespace App\Domains\SourceControl\Services;
 use App\Domains\Billing\BillingServiceProvider;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
 
@@ -84,6 +86,35 @@ final class GitHubOAuth
         $driver = Socialite::driver('github');
 
         return $driver;
+    }
+
+    /**
+     * Revokes the user's whole grant for this OAuth app at GitHub, so the token stops
+     * working and the next connect asks for consent again. Returns false when GitHub
+     * didn't confirm it (the user can still revoke it in their GitHub settings).
+     */
+    public function revokeGrant(string $token): bool
+    {
+        $clientId = $this->clientId();
+        $secret = $this->clientSecret();
+
+        if ($clientId === null || $secret === null) {
+            return false;
+        }
+
+        try {
+            $response = Http::withBasicAuth($clientId, $secret)
+                ->withHeaders(['X-GitHub-Api-Version' => '2022-11-28'])
+                ->accept('application/vnd.github+json')
+                ->timeout(10)
+                ->connectTimeout(5)
+                ->delete('https://api.github.com/applications/'.rawurlencode($clientId).'/grant', ['access_token' => $token]);
+        } catch (ConnectionException) {
+            return false;
+        }
+
+        // GitHub answers 204. A 404 can mean "already revoked" or "wrong client", so it isn't treated as success.
+        return $response->successful();
     }
 
     private static function filled(mixed $value): ?string

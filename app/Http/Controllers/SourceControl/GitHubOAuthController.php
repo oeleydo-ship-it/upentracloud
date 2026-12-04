@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\SourceControl;
 
+use App\Domains\Applications\Models\Application;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Audit\Services\SecurityEventRecorder;
 use App\Domains\SourceControl\Models\SourceControlAccount;
@@ -44,6 +45,8 @@ class GitHubOAuthController extends Controller
                 'username' => $account->username,
                 'connectedAt' => $account->created_at?->toIso8601String(),
             ],
+            // Apps in the current team that deploy from GitHub, for the disconnect warning.
+            'githubApps' => Application::query()->where('repository_provider', 'github')->count(),
         ]);
     }
 
@@ -65,7 +68,16 @@ class GitHubOAuthController extends Controller
 
         $request->session()->put(self::INTENT, 'connect');
 
-        return $this->oauth->driver()->setScopes(GitHubOAuth::REPOSITORY_SCOPES)->redirect();
+        $driver = $this->oauth->driver()->setScopes(GitHubOAuth::REPOSITORY_SCOPES);
+
+        // Reconnecting keeps the account. A first connect, a connect after "Disconnect", or
+        // "Use a different account" shows GitHub's account chooser instead of silently
+        // reusing whoever is signed in to github.com.
+        if ($request->boolean('switch') || $this->accounts->for($this->user($request)) === null) {
+            $driver->with(['prompt' => 'select_account']);
+        }
+
+        return $driver->redirect();
     }
 
     /** The one callback for both flows: guests who started "Continue with GitHub" sign in, others connect. */
@@ -120,15 +132,26 @@ class GitHubOAuthController extends Controller
         $user = $this->user($request);
         $account = $this->accounts->for($user);
 
+        $revoked = true;
+
         if ($account !== null) {
+            // Revoke at GitHub first (best effort), then forget the token here either way.
+            $token = $this->accounts->token($account);
+            $revoked = $token !== null && $this->oauth->revokeGrant($token);
+
             $account->delete();
-            $this->audit->record('github.disconnected', null, ['username' => $account->username]);
-            $this->security->record('github.disconnected', $user, ['username' => $account->username]);
+            $this->audit->record('github.disconnected', null, ['username' => $account->username, 'revoked_at_github' => $revoked]);
+            $this->security->record('github.disconnected', $user, ['username' => $account->username, 'revoked_at_github' => $revoked]);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'GitHub disconnected. Existing apps keep deploying with their own deploy keys.']);
+        $message = 'GitHub disconnected. Existing apps keep deploying on push with their own deploy keys and webhooks.';
+        if (! $revoked) {
+            $message .= " GitHub didn't confirm revoking Upentra's access: remove it at github.com/settings/applications.";
+        }
 
-        return back();
+        Inertia::flash('toast', ['type' => $revoked ? 'success' : 'warning', 'message' => $message]);
+
+        return back(fallback: '/settings/github');
     }
 
     private function user(Request $request): User

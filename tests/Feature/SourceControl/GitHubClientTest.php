@@ -79,7 +79,7 @@ it('asks the customer to reconnect when the token is rejected', function () {
     Http::fake(['api.github.com/*' => Http::response(['message' => 'Bad credentials'], 401)]);
 
     (new GitHubClient('t'))->branches('acme/shop');
-})->throws(SourceControlException::class, 'Reconnect GitHub: the connection expired.');
+})->throws(SourceControlException::class, 'Reconnect GitHub to continue.');
 
 it('explains a missing repository', function () {
     Http::fake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);

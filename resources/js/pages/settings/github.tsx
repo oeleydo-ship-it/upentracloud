@@ -1,16 +1,22 @@
-import { Head, router } from '@inertiajs/react';
-import { Github } from 'lucide-react';
-import Heading from '@/components/heading';
-import { Button } from '@/components/ui/button';
+import { Head } from "@inertiajs/react";
+import { Github, RefreshCw } from "lucide-react";
+import Heading from "@/components/heading";
+import { Button } from "@/components/ui/button";
+import {
+    GitHubConnectionMenu,
+    gitHubConnectUrl,
+} from "@/components/upentra/github-connection";
 
 type Connection = { username: string; connectedAt: string | null } | null;
 
 export default function GitHubSettings({
     github,
     available = true,
+    githubApps = 0,
 }: {
     github: Connection;
     available?: boolean;
+    githubApps?: number;
 }) {
     return (
         <>
@@ -30,11 +36,11 @@ export default function GitHubSettings({
                             <Github className="size-5" aria-hidden />
                             <div>
                                 <p className="font-medium">
-                                    Connected as {github.username}
+                                    Connected as @{github.username}
                                 </p>
                                 {github.connectedAt ? (
                                     <p className="text-sm text-muted-foreground">
-                                        Since{' '}
+                                        Since{" "}
                                         {new Date(
                                             github.connectedAt,
                                         ).toLocaleDateString()}
@@ -42,12 +48,19 @@ export default function GitHubSettings({
                                 ) : null}
                             </div>
                         </div>
-                        <Button
-                            variant="outline"
-                            onClick={() => router.delete('/settings/github')}
-                        >
-                            Disconnect
-                        </Button>
+                        <div className="flex items-center gap-1">
+                            <Button variant="outline" size="sm" asChild>
+                                <a href={gitHubConnectUrl("/settings/github")}>
+                                    <RefreshCw aria-hidden />
+                                    Reconnect
+                                </a>
+                            </Button>
+                            <GitHubConnectionMenu
+                                username={github.username}
+                                next="/settings/github"
+                                appCount={githubApps}
+                            />
+                        </div>
                     </div>
                 ) : !available ? (
                     <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
@@ -57,7 +70,7 @@ export default function GitHubSettings({
                 ) : (
                     <Button asChild>
                         {/* A full page visit: GitHub's sign-in page can't load inside an Inertia request. */}
-                        <a href="/auth/github">
+                        <a href={gitHubConnectUrl("/settings/github")}>
                             <Github aria-hidden />
                             Connect GitHub
                         </a>

@@ -9,6 +9,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Thin GitHub REST client acting as one user (OAuth token). Every failure becomes a
@@ -112,7 +113,9 @@ final class GitHubClient
 
         try {
             $response = $call($http);
-        } catch (ConnectionException) {
+        } catch (ConnectionException $e) {
+            Log::warning('GitHub API unreachable.', ['subject' => $subject, 'error' => $e->getMessage()]);
+
             throw new SourceControlException("Couldn't reach GitHub. Try again in a minute.");
         }
 
@@ -120,8 +123,14 @@ final class GitHubClient
             return $response;
         }
 
+        if ($response->status() === 401) {
+            throw SourceControlException::reconnect('GitHub no longer accepts this connection (it was revoked or expired). Reconnect GitHub to continue.');
+        }
+
+        // Keep the real cause for operators; the customer sees the short message below.
+        Log::warning('GitHub API call failed.', ['status' => $response->status(), 'subject' => $subject]);
+
         throw new SourceControlException(match (true) {
-            $response->status() === 401 => 'Reconnect GitHub: the connection expired.',
             $response->notFound(), $response->forbidden() => "GitHub can't find {$subject}, or your connection can't manage it.",
             $response->status() === 422 => 'GitHub refused the change: '.((string) ($response->json('errors.0.message') ?? $response->json('message') ?? 'invalid request')).'.',
             $response->status() === 429 => 'GitHub is rate limiting requests. Try again in a few minutes.',

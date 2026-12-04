@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from "@inertiajs/react";
 import {
     AlertCircle,
     Atom,
@@ -13,33 +13,38 @@ import {
     Link2,
     Lock,
     MapPin,
+    RefreshCw,
     Rocket,
     Search,
     Server as ServerIcon,
     Sparkles,
     Triangle,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
-import type { FormEvent, ReactNode } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import InputError from '@/components/input-error';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Spinner } from '@/components/ui/spinner';
-import { EmptyState } from '@/components/upentra/empty-state';
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import type { FormEvent, ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import InputError from "@/components/input-error";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { EmptyState } from "@/components/upentra/empty-state";
+import {
+    GitHubConnectionMenu,
+    gitHubConnectUrl,
+} from "@/components/upentra/github-connection";
 import {
     PlanLimitAlert,
     type QuotaStatus,
-} from '@/components/upentra/plan-limit-alert';
-import { ProviderMark } from '@/components/upentra/provider-mark';
-import { cn } from '@/lib/utils';
-import type { Option } from '@/types/apps';
+} from "@/components/upentra/plan-limit-alert";
+import { ProviderMark } from "@/components/upentra/provider-mark";
+import { cn } from "@/lib/utils";
+import type { Option } from "@/types/apps";
 
 type Repository = { fullName: string; private: boolean; defaultBranch: string };
-type Source = 'github' | 'url';
+type Source = "github" | "url";
 type ServerOption = {
     ulid: string;
     name: string;
@@ -51,7 +56,7 @@ type ServerOption = {
 };
 
 const selectClass =
-    'h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30';
+    "h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30";
 
 /** Plain glyphs in each framework's colour: no copied logo artwork. */
 const TYPE_META: Record<
@@ -60,53 +65,81 @@ const TYPE_META: Record<
 > = {
     auto: {
         icon: Sparkles,
-        tile: 'bg-primary/10 text-primary',
-        hint: 'Read the repository on the first deploy',
+        tile: "bg-primary/10 text-primary",
+        hint: "Read the repository on the first deploy",
     },
     laravel: {
         icon: Triangle,
-        tile: 'bg-[#ff2d20]/10 text-[#ff2d20]',
-        hint: 'PHP-FPM, Composer, migrations',
+        tile: "bg-[#ff2d20]/10 text-[#ff2d20]",
+        hint: "PHP-FPM, Composer, migrations",
     },
     nextjs: {
         icon: Triangle,
-        tile: 'bg-foreground text-background',
-        hint: 'Node server behind the proxy',
+        tile: "bg-foreground text-background",
+        hint: "Node server behind the proxy",
     },
     react: {
         icon: Atom,
-        tile: 'bg-[#149eca]/10 text-[#149eca]',
-        hint: 'Built once, served as files',
+        tile: "bg-[#149eca]/10 text-[#149eca]",
+        hint: "Built once, served as files",
     },
     node: {
         icon: Hexagon,
-        tile: 'bg-[#5fa04e]/10 text-[#5fa04e]',
-        hint: 'Long-running process on a port',
+        tile: "bg-[#5fa04e]/10 text-[#5fa04e]",
+        hint: "Long-running process on a port",
     },
     docker: {
         icon: Container,
-        tile: 'bg-[#1d63ed]/10 text-[#1d63ed]',
-        hint: 'Builds and runs your Dockerfile',
+        tile: "bg-[#1d63ed]/10 text-[#1d63ed]",
+        hint: "Builds and runs your Dockerfile",
     },
     static: {
         icon: FileCode,
-        tile: 'bg-muted text-muted-foreground',
-        hint: 'HTML, CSS and JS served by nginx',
+        tile: "bg-muted text-muted-foreground",
+        hint: "HTML, CSS and JS served by nginx",
     },
 };
 
 const NAME_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 const URL_PATTERN = /^(https?:\/\/[^\s/]+\/\S+|git@[^\s:]+:\S+|ssh:\/\/\S+)$/;
 
+/** A failed GitHub lookup. reconnect: only connecting GitHub again fixes it. */
+class GitHubLoadError extends Error {
+    constructor(
+        message: string,
+        public readonly reconnect: boolean,
+    ) {
+        super(message);
+    }
+}
+
 async function getJson<T>(url: string): Promise<T> {
-    const response = await fetch(url, {
-        headers: { Accept: 'application/json' },
-        credentials: 'same-origin',
-    });
-    const body = await response.json();
+    let response: Response;
+
+    try {
+        response = await fetch(url, {
+            headers: { Accept: "application/json" },
+            credentials: "same-origin",
+        });
+    } catch {
+        throw new GitHubLoadError(
+            "Couldn't reach Upentra. Check your connection and try again.",
+            false,
+        );
+    }
+
+    // A proxy or crash can answer with HTML, so don't assume JSON.
+    const body = (await response.json().catch(() => null)) as {
+        message?: string;
+        reconnect?: boolean;
+    } | null;
 
     if (!response.ok) {
-        throw new Error(body.message ?? "Couldn't reach GitHub.");
+        throw new GitHubLoadError(
+            body?.message ??
+                `Loading from GitHub failed (HTTP ${response.status}). Try again, or reconnect GitHub.`,
+            body?.reconnect ?? false,
+        );
     }
 
     return body as T;
@@ -121,16 +154,16 @@ function repoHost(url: string): string | null {
 
 function repoPath(url: string): string {
     return url
-        .replace(/^https?:\/\/[^/]+\//, '')
-        .replace(/^git@[^:]+:/, '')
-        .replace(/\.git$/, '');
+        .replace(/^https?:\/\/[^/]+\//, "")
+        .replace(/^git@[^:]+:/, "")
+        .replace(/\.git$/, "");
 }
 
 function slugify(value: string): string {
     return value
         .toLowerCase()
-        .replace(/[^a-z0-9-]+/g, '-')
-        .replace(/^-+|-+$/g, '')
+        .replace(/[^a-z0-9-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
         .slice(0, 50);
 }
 
@@ -152,10 +185,10 @@ function Section({
             <header className="flex items-start gap-3 border-b px-5 py-4">
                 <span
                     className={cn(
-                        'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                        "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
                         done
-                            ? 'bg-primary text-primary-foreground'
-                            : 'border bg-background text-muted-foreground',
+                            ? "bg-primary text-primary-foreground"
+                            : "border bg-background text-muted-foreground",
                     )}
                 >
                     {done ? <Check className="size-3.5" /> : step}
@@ -193,10 +226,10 @@ function ChoiceCard({
             aria-label={label}
             onClick={onSelect}
             className={cn(
-                'relative flex w-full rounded-lg border bg-background p-3 text-left transition outline-none',
-                'hover:border-primary/50 hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                "relative flex w-full rounded-lg border bg-background p-3 text-left transition outline-none",
+                "hover:border-primary/50 hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 selected &&
-                    'border-primary bg-primary/5 ring-1 ring-primary hover:bg-primary/5 dark:bg-primary/10',
+                    "border-primary bg-primary/5 ring-1 ring-primary hover:bg-primary/5 dark:bg-primary/10",
                 className,
             )}
         >
@@ -212,7 +245,7 @@ function ChoiceCard({
 }
 
 function Stepper({ current }: { current: number }) {
-    const steps = ['Source', 'Configure', 'Deploy'];
+    const steps = ["Source", "Configure", "Deploy"];
 
     return (
         <ol className="flex items-center gap-2 text-sm">
@@ -227,26 +260,27 @@ function Stepper({ current }: { current: number }) {
                             <span
                                 aria-hidden
                                 className={cn(
-                                    'h-px w-6 sm:w-10',
-                                    done || active ? 'bg-primary' : 'bg-border',
+                                    "h-px w-6 sm:w-10",
+                                    done || active ? "bg-primary" : "bg-border",
                                 )}
                             />
                         ) : null}
                         <span
                             className={cn(
-                                'flex items-center gap-1.5',
+                                "flex items-center gap-1.5",
                                 active
-                                    ? 'font-medium text-foreground'
-                                    : 'text-muted-foreground',
+                                    ? "font-medium text-foreground"
+                                    : "text-muted-foreground",
                             )}
                         >
                             <span
                                 className={cn(
-                                    'flex size-5 items-center justify-center rounded-full text-[11px] font-semibold',
-                                    done && 'bg-primary text-primary-foreground',
+                                    "flex size-5 items-center justify-center rounded-full text-[11px] font-semibold",
+                                    done &&
+                                        "bg-primary text-primary-foreground",
                                     active &&
-                                        'bg-primary/15 text-primary ring-1 ring-primary',
-                                    !done && !active && 'border',
+                                        "bg-primary/15 text-primary ring-1 ring-primary",
+                                    !done && !active && "border",
                                 )}
                             >
                                 {done ? <Check className="size-3" /> : n}
@@ -274,8 +308,8 @@ function SummaryRow({
             <dt className="shrink-0 text-muted-foreground">{label}</dt>
             <dd
                 className={cn(
-                    'min-w-0 truncate text-right',
-                    mono && 'font-mono text-xs',
+                    "min-w-0 truncate text-right",
+                    mono && "font-mono text-xs",
                 )}
             >
                 {value}
@@ -297,19 +331,20 @@ export default function CreateApp({
     githubAvailable?: boolean;
     quota?: QuotaStatus;
 }) {
-    const [source, setSource] = useState<Source>(github ? 'github' : 'url');
+    const [source, setSource] = useState<Source>(github ? "github" : "url");
     const [repositories, setRepositories] = useState<Repository[] | null>(null);
     const [branches, setBranches] = useState<string[]>([]);
     const [branchesLoading, setBranchesLoading] = useState(false);
     const [githubError, setGithubError] = useState<string | null>(null);
-    const [query, setQuery] = useState('');
+    const [githubReconnect, setGithubReconnect] = useState(false);
+    const [query, setQuery] = useState("");
     const form = useForm({
-        name: '',
-        server: servers[0]?.ulid ?? '',
-        type: 'auto',
-        repository_url: '',
-        repository_full_name: '',
-        branch: 'main',
+        name: "",
+        server: servers[0]?.ulid ?? "",
+        type: "auto",
+        repository_url: "",
+        repository_full_name: "",
+        branch: "main",
     });
     const { data, setData, errors, processing } = form;
     const billingErrors = errors as Record<string, string | undefined>;
@@ -329,17 +364,46 @@ export default function CreateApp({
     }, [data]);
 
     useEffect(() => {
-        if (source !== 'github' || !github || repositories !== null) {
+        if (source !== "github" || !github || repositories !== null) {
             return;
         }
 
-        getJson<{ repositories: Repository[] }>('/github/repositories')
+        getJson<{ repositories: Repository[] }>("/github/repositories")
             .then((body) => setRepositories(body.repositories))
             .catch((error: Error) => {
                 setGithubError(error.message);
+                setGithubReconnect(
+                    error instanceof GitHubLoadError && error.reconnect,
+                );
                 setRepositories([]);
             });
     }, [source, github, repositories]);
+
+    // After a disconnect or switch the page reloads its props: start the picker over.
+    const githubUsername = github?.username ?? null;
+    const shownUsername = useRef(githubUsername);
+    useEffect(() => {
+        if (shownUsername.current === githubUsername) {
+            return;
+        }
+
+        shownUsername.current = githubUsername;
+        setRepositories(null);
+        setGithubError(null);
+        setGithubReconnect(false);
+        setData((d) => ({
+            ...d,
+            repository_full_name: "",
+            repository_url: "",
+        }));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [githubUsername]);
+
+    const retryRepositories = () => {
+        setGithubError(null);
+        setGithubReconnect(false);
+        setRepositories(null);
+    };
 
     const pickRepository = (fullName: string) => {
         const repo = repositories?.find((r) => r.fullName === fullName);
@@ -347,9 +411,9 @@ export default function CreateApp({
         setData((d) => ({
             ...d,
             repository_full_name: fullName,
-            repository_url: repo ? `git@github.com:${repo.fullName}.git` : '',
-            branch: repo?.defaultBranch ?? 'main',
-            name: d.name || slugify(repo?.fullName.split('/')[1] ?? ''),
+            repository_url: repo ? `git@github.com:${repo.fullName}.git` : "",
+            branch: repo?.defaultBranch ?? "main",
+            name: d.name || slugify(repo?.fullName.split("/")[1] ?? ""),
         }));
 
         if (repo) {
@@ -373,16 +437,16 @@ export default function CreateApp({
 
     const url = data.repository_url.trim();
     const urlLooksValid = URL_PATTERN.test(url);
-    const nameLooksValid = data.name === '' || NAME_PATTERN.test(data.name);
+    const nameLooksValid = data.name === "" || NAME_PATTERN.test(data.name);
     const selectedServer = servers.find((s) => s.ulid === data.server);
     const selectedType = types.find((t) => t.value === data.type);
 
     const sourceDone =
-        source === 'github'
-            ? data.repository_full_name !== '' && data.branch !== ''
-            : urlLooksValid && data.branch.trim() !== '';
+        source === "github"
+            ? data.repository_full_name !== "" && data.branch !== ""
+            : urlLooksValid && data.branch.trim() !== "";
     const configureDone =
-        data.name !== '' && nameLooksValid && data.server !== '';
+        data.name !== "" && nameLooksValid && data.server !== "";
     const currentStep = !sourceDone ? 1 : !configureDone ? 2 : 3;
 
     const switchSource = (next: Source) => {
@@ -393,23 +457,23 @@ export default function CreateApp({
         setSource(next);
         setData((d) => ({
             ...d,
-            repository_url: '',
-            repository_full_name: '',
-            branch: 'main',
+            repository_url: "",
+            repository_full_name: "",
+            branch: "main",
         }));
         setBranches([]);
     };
 
     const suggestNameFromUrl = () => {
-        if (data.name !== '' || !urlLooksValid) {
+        if (data.name !== "" || !urlLooksValid) {
             return;
         }
 
-        const last = repoPath(url).split('/').pop() ?? '';
+        const last = repoPath(url).split("/").pop() ?? "";
         const slug = slugify(last);
 
-        if (slug !== '') {
-            setData('name', slug);
+        if (slug !== "") {
+            setData("name", slug);
         }
     };
 
@@ -418,9 +482,9 @@ export default function CreateApp({
         form.transform((d) => ({
             ...d,
             repository_full_name:
-                source === 'github' ? d.repository_full_name : null,
+                source === "github" ? d.repository_full_name : null,
         }));
-        form.post('/apps');
+        form.post("/apps");
     };
 
     if (servers.length === 0) {
@@ -482,8 +546,8 @@ export default function CreateApp({
                                 className="grid gap-3 sm:grid-cols-2"
                             >
                                 <ChoiceCard
-                                    selected={source === 'github'}
-                                    onSelect={() => switchSource('github')}
+                                    selected={source === "github"}
+                                    onSelect={() => switchSource("github")}
                                     label="GitHub"
                                 >
                                     <span className="flex items-center gap-3">
@@ -497,14 +561,14 @@ export default function CreateApp({
                                             <span className="block text-xs text-muted-foreground">
                                                 {github
                                                     ? `Connected as @${github.username}`
-                                                    : 'Pick a repo, auto deploy key and webhook'}
+                                                    : "Pick a repo, auto deploy key and webhook"}
                                             </span>
                                         </span>
                                     </span>
                                 </ChoiceCard>
                                 <ChoiceCard
-                                    selected={source === 'url'}
-                                    onSelect={() => switchSource('url')}
+                                    selected={source === "url"}
+                                    onSelect={() => switchSource("url")}
                                     label="Git URL"
                                 >
                                     <span className="flex items-center gap-3">
@@ -524,7 +588,7 @@ export default function CreateApp({
                                 </ChoiceCard>
                             </div>
 
-                            {source === 'github' && !github ? (
+                            {source === "github" && !github ? (
                                 <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-8 text-center">
                                     <span className="flex size-11 items-center justify-center rounded-full bg-muted">
                                         <Github className="size-5" />
@@ -535,7 +599,7 @@ export default function CreateApp({
                                         </p>
                                         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                                             {githubAvailable
-                                                ? 'Upentra adds a read-only deploy key and a push webhook to the repository you choose.'
+                                                ? "Upentra adds a read-only deploy key and a push webhook to the repository you choose."
                                                 : "GitHub isn't set up on this platform yet. Use a Git URL instead, or ask an administrator to add it in Admin → Settings → GitHub."}
                                         </p>
                                     </div>
@@ -550,7 +614,7 @@ export default function CreateApp({
                                         <Button
                                             type="button"
                                             variant="outline"
-                                            onClick={() => switchSource('url')}
+                                            onClick={() => switchSource("url")}
                                         >
                                             <Link2 aria-hidden />
                                             Use a Git URL
@@ -559,12 +623,18 @@ export default function CreateApp({
                                 </div>
                             ) : null}
 
-                            {source === 'github' && github ? (
+                            {source === "github" && github ? (
                                 <div className="flex flex-col gap-4">
                                     <div className="grid gap-2">
-                                        <Label htmlFor="repository-search">
-                                            Repository
-                                        </Label>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <Label htmlFor="repository-search">
+                                                Repository
+                                            </Label>
+                                            <GitHubConnectionMenu
+                                                username={github.username}
+                                                next="/apps/create"
+                                            />
+                                        </div>
                                         <div className="overflow-hidden rounded-lg border">
                                             <div className="relative border-b">
                                                 <Search
@@ -575,9 +645,7 @@ export default function CreateApp({
                                                     id="repository-search"
                                                     value={query}
                                                     onChange={(e) =>
-                                                        setQuery(
-                                                            e.target.value,
-                                                        )
+                                                        setQuery(e.target.value)
                                                     }
                                                     placeholder={`Search ${github.username}'s repositories…`}
                                                     autoComplete="off"
@@ -620,7 +688,7 @@ export default function CreateApp({
                                                             ? "Couldn't load your repositories."
                                                             : query
                                                               ? `No repository matches “${query}”.`
-                                                              : 'No repositories found on this GitHub account.'}
+                                                              : "No repositories found on this GitHub account."}
                                                     </p>
                                                 ) : (
                                                     filteredRepos.map((r) => {
@@ -642,9 +710,9 @@ export default function CreateApp({
                                                                     )
                                                                 }
                                                                 className={cn(
-                                                                    'flex w-full items-center gap-3 border-b px-4 py-2.5 text-left text-sm last:border-b-0 hover:bg-accent/60',
+                                                                    "flex w-full items-center gap-3 border-b px-4 py-2.5 text-left text-sm last:border-b-0 hover:bg-accent/60",
                                                                     selected &&
-                                                                        'bg-primary/5 dark:bg-primary/10',
+                                                                        "bg-primary/5 dark:bg-primary/10",
                                                                 )}
                                                             >
                                                                 <Github
@@ -652,9 +720,7 @@ export default function CreateApp({
                                                                     className="size-4 shrink-0 text-muted-foreground"
                                                                 />
                                                                 <span className="min-w-0 flex-1 truncate font-medium">
-                                                                    {
-                                                                        r.fullName
-                                                                    }
+                                                                    {r.fullName}
                                                                 </span>
                                                                 {r.private ? (
                                                                     <Badge
@@ -680,9 +746,56 @@ export default function CreateApp({
                                                 )}
                                             </div>
                                         </div>
-                                        <InputError
-                                            message={githubError ?? sourceError}
-                                        />
+                                        {githubError ? (
+                                            <div
+                                                role="alert"
+                                                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2"
+                                            >
+                                                <p className="flex items-start gap-2 text-sm text-destructive">
+                                                    <AlertCircle
+                                                        aria-hidden
+                                                        className="mt-0.5 size-4 shrink-0"
+                                                    />
+                                                    {githubError}
+                                                </p>
+                                                <div className="flex gap-2">
+                                                    {githubReconnect ? null : (
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={
+                                                                retryRepositories
+                                                            }
+                                                        >
+                                                            Try again
+                                                        </Button>
+                                                    )}
+                                                    <Button
+                                                        asChild
+                                                        size="sm"
+                                                        variant={
+                                                            githubReconnect
+                                                                ? "default"
+                                                                : "outline"
+                                                        }
+                                                    >
+                                                        <a
+                                                            href={gitHubConnectUrl(
+                                                                "/apps/create",
+                                                            )}
+                                                        >
+                                                            <RefreshCw
+                                                                aria-hidden
+                                                            />
+                                                            Reconnect GitHub
+                                                        </a>
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <InputError message={sourceError} />
+                                        )}
                                     </div>
 
                                     {data.repository_full_name ? (
@@ -696,14 +809,14 @@ export default function CreateApp({
                                                     value={data.branch}
                                                     onChange={(e) =>
                                                         setData(
-                                                            'branch',
+                                                            "branch",
                                                             e.target.value,
                                                         )
                                                     }
                                                     disabled={branchesLoading}
                                                     className={cn(
                                                         selectClass,
-                                                        'font-mono',
+                                                        "font-mono",
                                                     )}
                                                 >
                                                     {(branches.length > 0
@@ -734,7 +847,7 @@ export default function CreateApp({
                                 </div>
                             ) : null}
 
-                            {source === 'url' ? (
+                            {source === "url" ? (
                                 <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
                                     <div className="grid content-start gap-2">
                                         <Label htmlFor="repository_url">
@@ -746,7 +859,7 @@ export default function CreateApp({
                                                 value={data.repository_url}
                                                 onChange={(e) =>
                                                     setData(
-                                                        'repository_url',
+                                                        "repository_url",
                                                         e.target.value,
                                                     )
                                                 }
@@ -760,7 +873,7 @@ export default function CreateApp({
                                                     undefined
                                                 }
                                             />
-                                            {url !== '' ? (
+                                            {url !== "" ? (
                                                 urlLooksValid ? (
                                                     <CircleCheck
                                                         aria-hidden
@@ -774,11 +887,12 @@ export default function CreateApp({
                                                 )
                                             ) : null}
                                         </div>
-                                        {url !== '' && !urlLooksValid ? (
+                                        {url !== "" && !urlLooksValid ? (
                                             <p className="text-xs text-amber-600 dark:text-amber-400">
-                                                That doesn't look like a Git
-                                                URL yet. Use https://host/owner/repo.git
-                                                or git@host:owner/repo.git.
+                                                That doesn't look like a Git URL
+                                                yet. Use
+                                                https://host/owner/repo.git or
+                                                git@host:owner/repo.git.
                                             </p>
                                         ) : (
                                             <p className="text-xs text-muted-foreground">
@@ -804,7 +918,7 @@ export default function CreateApp({
                                                 value={data.branch}
                                                 onChange={(e) =>
                                                     setData(
-                                                        'branch',
+                                                        "branch",
                                                         e.target.value,
                                                     )
                                                 }
@@ -836,7 +950,7 @@ export default function CreateApp({
                                     value={data.name}
                                     onChange={(e) =>
                                         setData(
-                                            'name',
+                                            "name",
                                             e.target.value.toLowerCase(),
                                         )
                                     }
@@ -876,7 +990,7 @@ export default function CreateApp({
                                     {servers.map((s) => {
                                         const specs = [s.size, s.region]
                                             .filter(Boolean)
-                                            .join(' · ');
+                                            .join(" · ");
 
                                         return (
                                             <ChoiceCard
@@ -885,7 +999,7 @@ export default function CreateApp({
                                                     data.server === s.ulid
                                                 }
                                                 onSelect={() =>
-                                                    setData('server', s.ulid)
+                                                    setData("server", s.ulid)
                                                 }
                                                 label={s.name}
                                             >
@@ -910,7 +1024,7 @@ export default function CreateApp({
                                                                 <MapPin className="size-3 shrink-0" />
                                                             ) : null}
                                                             {specs ||
-                                                                'Your own server'}
+                                                                "Your own server"}
                                                         </span>
                                                         <span className="mt-0.5 flex gap-2 text-xs text-muted-foreground">
                                                             {s.ipv4 ? (
@@ -921,11 +1035,11 @@ export default function CreateApp({
                                                             {s.apps !==
                                                             undefined ? (
                                                                 <span>
-                                                                    {s.apps}{' '}
+                                                                    {s.apps}{" "}
                                                                     {s.apps ===
                                                                     1
-                                                                        ? 'app'
-                                                                        : 'apps'}
+                                                                        ? "app"
+                                                                        : "apps"}
                                                                 </span>
                                                             ) : null}
                                                         </span>
@@ -957,14 +1071,14 @@ export default function CreateApp({
                                                 key={t.value}
                                                 selected={data.type === t.value}
                                                 onSelect={() =>
-                                                    setData('type', t.value)
+                                                    setData("type", t.value)
                                                 }
                                                 label={t.label}
                                             >
                                                 <span className="flex min-w-0 items-center gap-3 pr-5">
                                                     <span
                                                         className={cn(
-                                                            'flex size-9 shrink-0 items-center justify-center rounded-lg',
+                                                            "flex size-9 shrink-0 items-center justify-center rounded-lg",
                                                             meta.tile,
                                                         )}
                                                     >
@@ -1026,15 +1140,15 @@ export default function CreateApp({
                                 <SummaryRow
                                     label="Host"
                                     value={
-                                        source === 'github'
-                                            ? 'GitHub'
-                                            : (repoHost(url) ?? '—')
+                                        source === "github"
+                                            ? "GitHub"
+                                            : (repoHost(url) ?? "—")
                                     }
                                 />
                                 <SummaryRow
                                     label="Branch"
                                     mono
-                                    value={data.branch || '—'}
+                                    value={data.branch || "—"}
                                 />
                                 <SummaryRow
                                     label="Name"
@@ -1049,11 +1163,11 @@ export default function CreateApp({
                                 />
                                 <SummaryRow
                                     label="Server"
-                                    value={selectedServer?.name ?? '—'}
+                                    value={selectedServer?.name ?? "—"}
                                 />
                                 <SummaryRow
                                     label="Framework"
-                                    value={selectedType?.label ?? '—'}
+                                    value={selectedType?.label ?? "—"}
                                 />
                             </dl>
                             <div className="flex flex-col gap-3 border-t p-5">
@@ -1069,11 +1183,11 @@ export default function CreateApp({
                                     ) : (
                                         <Rocket aria-hidden />
                                     )}
-                                    {processing ? 'Creating…' : 'Create app'}
+                                    {processing ? "Creating…" : "Create app"}
                                 </Button>
                                 <p className="text-center text-xs text-muted-foreground">
-                                    Nothing deploys yet. You can add
-                                    environment variables and domains first.
+                                    Nothing deploys yet. You can add environment
+                                    variables and domains first.
                                 </p>
                             </div>
                         </section>
@@ -1081,8 +1195,8 @@ export default function CreateApp({
                         <div className="flex gap-3 rounded-xl border border-dashed p-4 text-xs text-muted-foreground">
                             <Globe className="size-4 shrink-0" />
                             <p>
-                                Add a custom domain, or use a free address,
-                                from the app's Domains tab once it exists.
+                                Add a custom domain, or use a free address, from
+                                the app's Domains tab once it exists.
                             </p>
                         </div>
                     </aside>
@@ -1094,7 +1208,7 @@ export default function CreateApp({
 
 CreateApp.layout = {
     breadcrumbs: [
-        { title: 'Apps', href: '/apps' },
-        { title: 'New app', href: '/apps/create' },
+        { title: "Apps", href: "/apps" },
+        { title: "New app", href: "/apps/create" },
     ],
 };

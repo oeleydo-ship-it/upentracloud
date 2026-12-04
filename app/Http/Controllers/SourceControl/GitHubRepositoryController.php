@@ -36,14 +36,15 @@ class GitHubRepositoryController extends Controller
         $user = $request->user();
         $account = $this->accounts->for($user);
 
+        // 409 + reconnect: only connecting GitHub (again) fixes it; 502: GitHub itself failed, retrying may help.
         if ($account === null) {
-            return response()->json(['message' => 'Connect GitHub first.'], 409);
+            return response()->json(['message' => 'Connect GitHub first.', 'reconnect' => true], 409);
         }
 
         try {
             return response()->json($call($this->accounts->client($account)));
         } catch (SourceControlException $e) {
-            return response()->json(['message' => $e->getMessage()], 502);
+            return response()->json(['message' => $e->getMessage(), 'reconnect' => $e->reconnect], $e->reconnect ? 409 : 502);
         }
     }
 }

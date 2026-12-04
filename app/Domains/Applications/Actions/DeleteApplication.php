@@ -64,7 +64,12 @@ final class DeleteApplication
             return;
         }
 
-        $client = $this->github->client($account);
+        // An unreadable token (APP_KEY changed) must not block deleting the app.
+        $client = rescue(fn () => $this->github->client($account), report: false);
+
+        if ($client === null) {
+            return;
+        }
 
         foreach ([[$app->github_deploy_key_id, 'removeDeployKey'], [$app->github_hook_id, 'deleteWebhook']] as [$id, $method]) {
             if ($id !== null) {
