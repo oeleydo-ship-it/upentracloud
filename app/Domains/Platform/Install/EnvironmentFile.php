@@ -48,6 +48,9 @@ final class EnvironmentFile
             '',
             '# Shared hosting: no Redis or long-running processes. See docs/install/cpanel.md.',
             'SESSION_DRIVER' => 'file',
+            'SESSION_ENCRYPT' => 'true',
+            // Over plain HTTP a secure-only cookie would never come back, so sign-in would fail.
+            'SESSION_SECURE_COOKIE' => str_starts_with($appUrl, 'https://') ? 'true' : 'false',
             'CACHE_STORE' => 'file',
             'QUEUE_CONNECTION' => 'database',
             'BROADCAST_CONNECTION' => 'log',

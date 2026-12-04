@@ -15,6 +15,7 @@ use App\Domains\Teams\Enums\TeamRole;
 use App\Models\User;
 
 beforeEach(function () {
+    confirmedIdentity(); // these tests are about other things than the step-up check
     $this->ssh = FakeSshService::install();
     $this->owner = User::factory()->withPersonalTeam()->create();
     $this->server = Server::factory()->ready()->create(['team_id' => $this->owner->current_team_id]);

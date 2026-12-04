@@ -121,6 +121,16 @@ Then:
   box). Otherwise every visitor looks like the proxy, which breaks the team IP allowlist, login
   throttles, the firewall and audit IPs. Use `*` only if the panel can't be reached except through
   the proxy; on a directly reachable host it lets anyone fake their address.
+- **Production session settings.** Set `SESSION_ENCRYPT=true` and `SESSION_SECURE_COOKIE=true` (the
+  panel must be served over HTTPS). Super admins are signed out after 30 minutes without activity;
+  change that with `SUPER_ADMIN_IDLE_MINUTES`. The deploy script warns when these settings,
+  `APP_DEBUG` or `TRUSTED_PROXIES` look unsafe, and **Admin → Health** shows the same check.
+- **Content-Security-Policy.** The panel sends a nonce-based policy. It starts in report-only mode
+  (`CSP_MODE=report-only`): browsers report violations without blocking anything, and they're logged
+  as `CSP violation` in `storage/logs`. After a week with no unexpected violations, set
+  `CSP_MODE=enforce` and reload PHP-FPM. If the browser reaches Reverb at an address other than
+  `VITE_REVERB_HOST`, add it to `CSP_CONNECT_SRC` (comma-separated). `CSP_MODE=off` removes the
+  header, for troubleshooting only.
 - Open the site: the first visit goes to **`/install`**, where you name the app and create the super
   admin. After that `/install` is gone for good.
 

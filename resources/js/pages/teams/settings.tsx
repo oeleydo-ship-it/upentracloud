@@ -7,6 +7,7 @@ import {
     Database,
     Fingerprint,
     KeyRound,
+    SquareTerminal,
     type LucideIcon,
     MailPlus,
     Pencil,
@@ -81,6 +82,7 @@ type Props = {
         name: string;
         personal: boolean;
         requireTwoFactor?: boolean;
+        webTerminalEnabled?: boolean;
         createdAt?: string | null;
     };
     youHaveSecondFactor?: boolean;
@@ -238,6 +240,21 @@ export default function TeamSettings({
             {
                 preserveScroll: true,
                 onFinish: () => setSavingTwoFactor(false),
+            },
+        );
+    };
+
+    const [savingTerminal, setSavingTerminal] = useState(false);
+    const webTerminalEnabled = team.webTerminalEnabled ?? true;
+
+    const setWebTerminal = (enabled: boolean) => {
+        setSavingTerminal(true);
+        router.put(
+            `${base}/web-terminal`,
+            { enabled },
+            {
+                preserveScroll: true,
+                onFinish: () => setSavingTerminal(false),
             },
         );
     };
@@ -488,6 +505,53 @@ export default function TeamSettings({
                                                 : team.requireTwoFactor
                                                   ? 'Make optional'
                                                   : 'Require two-factor'}
+                                        </Button>
+                                    </div>
+                                ) : null}
+                            </div>
+                        </SettingsRow>
+
+                        <SettingsRow
+                            id="team-web-terminal"
+                            title="Web terminal"
+                            description="Members with server access can open a root shell in the browser. Turn this off to allow SSH only."
+                        >
+                            <div className="overflow-hidden rounded-xl border bg-card">
+                                <div className="flex items-start gap-3 p-5">
+                                    <SquareTerminal className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                                    <div className="min-w-0 flex-1 text-sm">
+                                        <p className="font-medium">
+                                            {webTerminalEnabled ? 'On' : 'Off'}
+                                        </p>
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                            {webTerminalEnabled
+                                                ? 'Terminals and one-off console commands work in the browser, after members confirm it’s them.'
+                                                : 'Terminals and console commands are blocked in the browser. Members use SSH instead.'}
+                                        </p>
+                                    </div>
+                                </div>
+                                {can.updateTeam ? (
+                                    <div className="flex items-center justify-end gap-3 border-t bg-muted/40 px-5 py-3">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant={
+                                                webTerminalEnabled
+                                                    ? 'outline'
+                                                    : 'default'
+                                            }
+                                            disabled={savingTerminal}
+                                            onClick={() =>
+                                                setWebTerminal(
+                                                    !webTerminalEnabled,
+                                                )
+                                            }
+                                        >
+                                            {savingTerminal
+                                                ? 'Saving…'
+                                                : webTerminalEnabled
+                                                  ? 'Turn off'
+                                                  : 'Turn on'}
                                         </Button>
                                     </div>
                                 ) : null}

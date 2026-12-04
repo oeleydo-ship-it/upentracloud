@@ -23,6 +23,7 @@ use Laravel\Cashier\Billable;
  * @property string $name
  * @property bool $personal_team
  * @property bool $require_two_factor members must use 2FA or a passkey
+ * @property bool $web_terminal_enabled members may open terminals and consoles in the browser
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property string|null $stripe_id
@@ -46,6 +47,7 @@ class Team extends Model
         return [
             'personal_team' => 'boolean',
             'require_two_factor' => 'boolean',
+            'web_terminal_enabled' => 'boolean',
             'trial_ends_at' => 'datetime',
             'past_due_since' => 'datetime',
             'suspended_at' => 'datetime',

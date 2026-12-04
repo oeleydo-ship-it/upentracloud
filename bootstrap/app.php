@@ -1,12 +1,16 @@
 <?php
 
+use App\Http\Middleware\ContentSecurityPolicy;
 use App\Http\Middleware\EnforceTeamIpAllowlist;
 use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureEmailIsVerifiedWhenEnabled;
 use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Middleware\EnsureWebTerminalEnabled;
+use App\Http\Middleware\ExpireIdleSuperAdminSessions;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RequireStepUp;
 use App\Http\Middleware\RequireTeamTwoFactor;
 use App\Http\Middleware\ResolveCurrentTeam;
 use App\Http\Middleware\SecurityHeaders;
@@ -49,6 +53,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'super-admin' => EnsureSuperAdmin::class,
+            // Password or 2FA code in the last 15 minutes, for root-level tools and deletes.
+            'step-up' => RequireStepUp::class,
+            'web-terminal' => EnsureWebTerminalEnabled::class,
             'verified' => EnsureEmailIsVerifiedWhenEnabled::class,
             // API token abilities (read, write, deploy); the team role is still checked by policies.
             'ability' => CheckForAnyAbility::class,
@@ -56,7 +63,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         // Called with curl from customers' servers; protected by the single-use token instead.
-        $middleware->validateCsrfTokens(except: ['byo/*', 'webhooks/*']);
+        $middleware->validateCsrfTokens(except: ['byo/*', 'webhooks/*', 'csp-report']);
 
         $middleware->api(append: [
             SecurityHeaders::class,
@@ -81,16 +88,19 @@ return Application::configure(basePath: dirname(__DIR__))
             ValidateCsrfToken::class,
             SubstituteBindings::class,
             SecurityHeaders::class,
+            ContentSecurityPolicy::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
         ]);
 
         $middleware->web(append: [
             SecurityHeaders::class,
+            ContentSecurityPolicy::class,
             WebApplicationFirewall::class,
             ThrottleAuthForms::class,
             // Ends other signed-in sessions (and remember-me cookies) once the password changes.
             AuthenticateSession::class,
+            ExpireIdleSuperAdminSessions::class,
             EnsureAccountActive::class,
             ResolveCurrentTeam::class,
             EnforceTeamIpAllowlist::class,

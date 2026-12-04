@@ -6,6 +6,7 @@ use App\Domains\Billing\Models\Plan;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Domains\Teams\Models\Team;
+use App\Http\Middleware\RequireStepUp;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -49,6 +50,15 @@ function apiToken(User $user, array $abilities = ['read'], ?Team $team = null): 
     $token->accessToken->forceFill(['team_id' => ($team ?? $user->currentTeam)->id])->save();
 
     return $token->plainTextToken;
+}
+
+/**
+ * Marks the session as having confirmed the user's identity just now, for tests of routes
+ * behind the `step-up` middleware that are about something else.
+ */
+function confirmedIdentity(): void
+{
+    test()->withSession([RequireStepUp::SESSION_KEY => now()->getTimestamp()]);
 }
 
 /** A new user with $role on the server's team, switched to that team. */

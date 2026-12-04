@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function () {
+    confirmedIdentity(); // these tests are about other things than the step-up check
     Http::preventStrayRequests();
     Queue::fake([SyncProviderCatalog::class]);
 });

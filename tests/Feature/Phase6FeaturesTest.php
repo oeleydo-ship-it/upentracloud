@@ -27,6 +27,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
+beforeEach(fn () => confirmedIdentity()); // these tests are about other things than the step-up check
+
 test('server snapshots can be created via DigitalOcean API and deleted', function () {
     Http::fake([
         'api.digitalocean.com/v2/droplets/998877/actions' => Http::response([

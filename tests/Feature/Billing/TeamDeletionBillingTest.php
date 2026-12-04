@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
+    confirmedIdentity(); // these tests are about other things than the step-up check
     $this->owner = User::factory()->withPersonalTeam()->create();
     $this->team = Team::factory()->create(['owner_id' => $this->owner->id, 'name' => 'Acme']);
     $this->team->members()->syncWithoutDetaching([$this->owner->id => ['role' => 'owner']]);

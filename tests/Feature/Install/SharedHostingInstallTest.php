@@ -74,6 +74,21 @@ it('writes a parseable .env and never overwrites one', function (): void {
     expect(Dotenv::parse((string) file_get_contents($this->tmp.'/.env'))['APP_KEY'])->toBe('base64:abc=');
 });
 
+it('writes secure session settings, keeping cookies usable on a plain-http first install', function (string $url, string $secure): void {
+    (new EnvironmentFile($this->tmp.'/.env'))->write(
+        ['driver' => 'mysql', 'host' => 'localhost', 'port' => 3306, 'database' => 'db', 'username' => 'u', 'password' => 'p'],
+        'base64:abc=',
+        $url,
+    );
+
+    $env = Dotenv::parse((string) file_get_contents($this->tmp.'/.env'));
+    expect($env['SESSION_ENCRYPT'])->toBe('true')
+        ->and($env['SESSION_SECURE_COOKIE'])->toBe($secure);
+})->with([
+    'https' => ['https://panel.example.com', 'true'],
+    'http' => ['http://203.0.113.5', 'false'],
+]);
+
 it('refuses values with line breaks', function (): void {
     expect(fn () => EnvironmentFile::quote("x\nAPP_DEBUG=true"))->toThrow(RuntimeException::class);
 });

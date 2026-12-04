@@ -10,6 +10,7 @@ use App\Http\Controllers\Apps\DomainController;
 use App\Http\Controllers\Apps\EnvironmentController;
 use App\Http\Controllers\BackupsController;
 use App\Http\Controllers\ByoController;
+use App\Http\Controllers\CspReportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DatabasesController;
 use App\Http\Controllers\DomainsController;
@@ -67,6 +68,9 @@ Route::middleware('throttle:20,1')->group(function () {
 Route::post('webhooks/stripe', [CashierWebhookController::class, 'handleWebhook'])
     ->middleware(['throttle:120,1', RequireStripeWebhookSecret::class])->name('cashier.webhook');
 
+// Content-Security-Policy violation reports from browsers (public, logged without query strings).
+Route::post('csp-report', CspReportController::class)->middleware('throttle:30,1')->name('csp.report');
+
 // GitHub: one callback for "Connect GitHub" (signed in) and "Continue with GitHub" (guests).
 Route::get('auth/github/callback', [GitHubOAuthController::class, 'callback'])->middleware('throttle:20,1')->name('github.callback');
 Route::get('auth/github/login', [GitHubSignInController::class, 'redirect'])->middleware(['guest', 'throttle:10,1'])->name('github.login');
@@ -98,11 +102,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps', [AppController::class, 'store'])->middleware('throttle:20,1')->name('apps.store');
     Route::get('apps/{app}', [AppController::class, 'show'])->name('apps.show');
     Route::patch('apps/{app}', [AppController::class, 'update'])->name('apps.update');
-    Route::delete('apps/{app}', [AppController::class, 'destroy'])->name('apps.destroy');
+    Route::delete('apps/{app}', [AppController::class, 'destroy'])->middleware('step-up')->name('apps.destroy');
     Route::get('apps/{app}/containers', [AppRuntimeController::class, 'containers'])->middleware('throttle:60,1')->name('apps.containers');
     Route::post('apps/{app}/power', [AppRuntimeController::class, 'power'])->middleware('throttle:20,1')->name('apps.power');
     Route::get('apps/{app}/logs', [AppRuntimeController::class, 'logs'])->middleware('throttle:30,1')->name('apps.logs');
-    Route::post('apps/{app}/console', [AppRuntimeController::class, 'console'])->middleware('throttle:30,1')->name('apps.console');
+    Route::post('apps/{app}/console', [AppRuntimeController::class, 'console'])->middleware(['throttle:30,1', 'web-terminal', 'step-up'])->name('apps.console');
     Route::get('apps/{app}/updates', [AppRuntimeController::class, 'checkUpdates'])->middleware('throttle:20,1')->name('apps.updates.check');
     Route::post('apps/{app}/updates/apply', [AppRuntimeController::class, 'applyUpdates'])->middleware('throttle:10,1')->name('apps.updates.apply');
     Route::post('apps/{app}/auto-database', [AppRuntimeController::class, 'autoDatabase'])->middleware('throttle:10,1')->name('apps.auto-database');
@@ -160,19 +164,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('servers/{server}/recreate', [ServerActionController::class, 'recreate'])->middleware('throttle:10,1')->name('servers.recreate');
     Route::post('servers/{server}/services/{service}/restart', [ServerActionController::class, 'restartService'])->middleware('throttle:20,1')->name('servers.services.restart');
     Route::get('servers/{server}/logs', [ServerActionController::class, 'logs'])->middleware('throttle:30,1')->name('servers.logs');
-    Route::post('servers/{server}/console', [ServerActionController::class, 'console'])->middleware('throttle:30,1')->name('servers.console');
+    Route::post('servers/{server}/console', [ServerActionController::class, 'console'])->middleware(['throttle:30,1', 'web-terminal', 'step-up'])->name('servers.console');
     Route::post('servers/{server}/snapshots', [ServerActionController::class, 'storeSnapshot'])->middleware('throttle:10,1')->name('servers.snapshots.store');
     Route::delete('servers/{server}/snapshots/{snapshot}', [ServerActionController::class, 'destroySnapshot'])->scopeBindings()->name('servers.snapshots.destroy');
     Route::post('servers/{server}/agent', [ServerActionController::class, 'updateAgent'])->middleware('throttle:10,1')->name('servers.agent.update');
     Route::patch('servers/{server}/tags', [ServerActionController::class, 'updateTags'])->middleware('throttle:30,1')->name('servers.tags.update');
     Route::post('servers/{server}/move-project', [ServerActionController::class, 'moveProject'])->middleware('throttle:20,1')->name('servers.move-project');
-    Route::delete('servers/{server}', [ServerActionController::class, 'destroy'])->name('servers.destroy');
+    Route::delete('servers/{server}', [ServerActionController::class, 'destroy'])->middleware('step-up')->name('servers.destroy');
     Route::post('servers/{server}/databases', [DatabaseController::class, 'store'])->middleware('throttle:30,1')->name('servers.databases.store');
     Route::post('servers/{server}/databases/{database}/test', [DatabaseController::class, 'testConnection'])->scopeBindings()->middleware('throttle:30,1')->name('servers.databases.test');
     Route::post('servers/{server}/databases/{database}/connect-app', [DatabaseController::class, 'connectApp'])->scopeBindings()->middleware('throttle:20,1')->name('servers.databases.connect-app');
     Route::post('servers/{server}/databases/{database}/disconnect-app', [DatabaseController::class, 'disconnectApp'])->scopeBindings()->middleware('throttle:20,1')->name('servers.databases.disconnect-app');
     Route::post('servers/{server}/databases/{database}/backup', [DatabaseController::class, 'backup'])->scopeBindings()->middleware('throttle:10,1')->name('servers.databases.backup');
-    Route::delete('servers/{server}/databases/{database}', [DatabaseController::class, 'destroy'])->scopeBindings()->withTrashed()->name('servers.databases.destroy');
+    Route::delete('servers/{server}/databases/{database}', [DatabaseController::class, 'destroy'])->scopeBindings()->withTrashed()->middleware('step-up')->name('servers.databases.destroy');
     Route::post('servers/{server}/database-users', [DatabaseUserController::class, 'store'])->middleware('throttle:30,1')->name('servers.database-users.store');
     Route::put('servers/{server}/database-users/{databaseUser}', [DatabaseUserController::class, 'update'])->scopeBindings()->name('servers.database-users.update');
     Route::post('servers/{server}/database-users/{databaseUser}/rotate', [DatabaseUserController::class, 'rotate'])->scopeBindings()->middleware('throttle:30,1')->name('servers.database-users.rotate');
@@ -184,20 +188,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('servers/{server}/cron-jobs/{cronJob}', [CronJobController::class, 'destroy'])->scopeBindings()->middleware('throttle:30,1')->name('servers.cron-jobs.destroy');
     Route::get('servers/{server}/metrics', MetricsController::class)->middleware('throttle:60,1')->name('servers.metrics');
     Route::get('servers/{server}/health', [ServerHealthController::class, 'show'])->middleware('throttle:60,1')->name('servers.health');
-    Route::post('servers/{server}/terminal-sessions', [TerminalSessionController::class, 'store'])->middleware('throttle:10,1')->name('terminal-sessions.store');
-    Route::post('terminal-sessions/{session}/input', [TerminalSessionController::class, 'input'])->middleware('throttle:3000,1')->name('terminal-sessions.input');
+    Route::post('servers/{server}/terminal-sessions', [TerminalSessionController::class, 'store'])->middleware(['throttle:10,1', 'web-terminal', 'step-up'])->name('terminal-sessions.store');
+    Route::post('terminal-sessions/{session}/input', [TerminalSessionController::class, 'input'])->middleware(['throttle:3000,1', 'web-terminal'])->name('terminal-sessions.input');
     Route::delete('terminal-sessions/{session}', [TerminalSessionController::class, 'destroy'])->name('terminal-sessions.destroy');
     Route::prefix('servers/{server}/tools')->name('servers.tools.')->controller(ServerToolsController::class)->group(function () {
         Route::get('/', 'show')->name('show');
         Route::get('files', 'files')->middleware('throttle:120,1')->name('files');
         Route::get('files/read', 'readFile')->middleware('throttle:60,1')->name('files.read');
         Route::get('files/download', 'downloadFile')->middleware('throttle:20,1')->name('files.download');
-        Route::put('files', 'writeFile')->middleware('throttle:30,1')->name('files.write');
-        Route::post('files/upload', 'uploadFile')->middleware('throttle:20,1')->name('files.upload');
-        Route::post('files/directory', 'makeDirectory')->middleware('throttle:30,1')->name('files.directory');
-        Route::post('files/move', 'moveFile')->middleware('throttle:30,1')->name('files.move');
-        Route::delete('files', 'deleteFile')->middleware('throttle:30,1')->name('files.delete');
-        Route::post('terminal', 'terminal')->middleware('throttle:60,1')->name('terminal');
+        Route::put('files', 'writeFile')->middleware(['throttle:30,1', 'step-up'])->name('files.write');
+        Route::post('files/upload', 'uploadFile')->middleware(['throttle:20,1', 'step-up'])->name('files.upload');
+        Route::post('files/directory', 'makeDirectory')->middleware(['throttle:30,1', 'step-up'])->name('files.directory');
+        Route::post('files/move', 'moveFile')->middleware(['throttle:30,1', 'step-up'])->name('files.move');
+        Route::delete('files', 'deleteFile')->middleware(['throttle:30,1', 'step-up'])->name('files.delete');
+        Route::post('terminal', 'terminal')->middleware(['throttle:60,1', 'web-terminal', 'step-up'])->name('terminal');
         Route::get('php', 'php')->middleware('throttle:30,1')->name('php');
         Route::put('php/settings', 'phpSettings')->middleware('throttle:10,1')->name('php.settings');
         Route::post('php/extensions', 'phpExtension')->middleware('throttle:10,1')->name('php.extensions');
@@ -234,6 +238,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('settings', [TeamController::class, 'show'])->name('show');
         Route::patch('/', [TeamController::class, 'update'])->name('update');
         Route::put('two-factor', [TeamController::class, 'updateTwoFactor'])->name('two-factor.update');
+        Route::put('web-terminal', [TeamController::class, 'updateWebTerminal'])->name('web-terminal.update');
         Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
         Route::get('audit-logs/export', [AuditLogController::class, 'export'])->middleware('throttle:10,1')->name('audit-logs.export');
         Route::get('ip-restrictions', [IpRestrictionController::class, 'index'])->name('ip-restrictions.index');
@@ -249,7 +254,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('notifications/webhooks', [NotificationController::class, 'storeWebhook'])->middleware('throttle:20,1')->name('notifications.webhooks.store');
         Route::delete('notifications/webhooks/{channel}', [NotificationController::class, 'destroyWebhook'])->name('notifications.webhooks.destroy');
         Route::post('notifications/mutes', [NotificationController::class, 'mute'])->middleware('throttle:30,1')->name('notifications.mutes');
-        Route::delete('/', [TeamController::class, 'destroy'])->name('destroy');
+        Route::delete('/', [TeamController::class, 'destroy'])->middleware('step-up')->name('destroy');
         Route::post('invitations', [TeamInvitationController::class, 'store'])
             ->middleware('throttle:20,1')
             ->name('invitations.store');
@@ -261,7 +266,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('providers', [ProviderAccountController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('providers.store');
-        Route::delete('providers/{account}', [ProviderAccountController::class, 'destroy'])->name('providers.destroy');
+        Route::delete('providers/{account}', [ProviderAccountController::class, 'destroy'])->middleware('step-up')->name('providers.destroy');
         Route::put('members/{member}', [TeamMemberController::class, 'update'])->name('members.update');
         Route::delete('members/{member}', [TeamMemberController::class, 'destroy'])->name('members.destroy');
     });

@@ -8,6 +8,8 @@ use App\Domains\Teams\Models\TeamInvitation;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia;
 
+beforeEach(fn () => confirmedIdentity()); // these tests are about other things than the step-up check
+
 /** @return array{0: Team, 1: User} */
 function acmeTeam(): array
 {

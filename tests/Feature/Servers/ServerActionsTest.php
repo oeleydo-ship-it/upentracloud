@@ -46,7 +46,10 @@ function readyByoServer(): array
     return [$owner, $server];
 }
 
-beforeEach(fn () => $this->ssh = FakeSshService::install());
+beforeEach(function () {
+    confirmedIdentity(); // these tests are about other things than the step-up check
+    $this->ssh = FakeSshService::install();
+});
 
 it('reboots a provider server through the provider', function () {
     [$owner, $server] = readyProviderServer();

@@ -12,6 +12,8 @@ use App\Domains\Billing\Services\TeamPlan;
 use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Models\TerminalSession;
+use App\Domains\Servers\Terminal\TerminalMailbox;
 use App\Domains\Teams\Actions\CreateTeam;
 use App\Domains\Teams\Actions\DeleteTeam;
 use App\Domains\Teams\Enums\TeamRole;
@@ -95,6 +97,7 @@ class TeamController extends Controller
                 'name' => $team->name,
                 'personal' => $team->personal_team,
                 'requireTwoFactor' => $team->require_two_factor,
+                'webTerminalEnabled' => $team->web_terminal_enabled,
                 'createdAt' => $team->created_at?->toIso8601String(),
             ],
             'stats' => [
@@ -160,6 +163,31 @@ class TeamController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $required
             ? 'Members now need two-factor authentication or a passkey to use this team.'
             : 'Two-factor authentication is now optional for members.']);
+
+        return back();
+    }
+
+    /**
+     * Turn the browser terminal and one-shot consoles on or off for this team. Turning it off
+     * also asks every open terminal to close; their keystrokes are refused from then on.
+     */
+    public function updateWebTerminal(Request $request, Team $team, AuditLogger $audit, TerminalMailbox $mailbox): RedirectResponse
+    {
+        Gate::authorize('manageMembers', $team);
+
+        $enabled = (bool) $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+
+        $team->forceFill(['web_terminal_enabled' => $enabled])->save();
+        $audit->record($enabled ? 'team.web_terminal_enabled' : 'team.web_terminal_disabled', $team);
+
+        if (! $enabled) {
+            TerminalSession::withoutTeamScope()->where('team_id', $team->id)->whereIn('status', TerminalSession::ACTIVE)
+                ->pluck('ulid')->each(fn (string $ulid) => $mailbox->push($ulid, ['t' => 'x']));
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $enabled
+            ? 'Members with server access can open terminals in the browser again.'
+            : 'The web terminal is off. Open terminals are closing.']);
 
         return back();
     }

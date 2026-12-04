@@ -2,6 +2,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { CronPanel } from '@/components/upentra/cron-panel';
 import type { CronApp } from '@/components/upentra/cron-panel';
 import type { CronJobRow } from '@/types/operate';
+import { postJson } from '@/lib/json-request';
 import { useLiveEcho } from '@/lib/realtime';
 import {
     AppWindow,
@@ -456,28 +457,13 @@ export default function ShowApp({
         }
         setConsoleRunning(true);
         try {
-            const xsrf = document.cookie
-                .split('; ')
-                .find((row) => row.startsWith('XSRF-TOKEN='))
-                ?.split('=')[1];
-            const res = await fetch(`/apps/${app.ulid}/console`, {
-                method: 'POST',
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    ...(xsrf
-                        ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) }
-                        : {}),
-                },
-                body: JSON.stringify({ command }),
-            });
-            const json = (await res.json()) as {
+            const { ok, data: json } = await postJson<{
                 output?: string;
                 exitCode?: number;
                 error?: string;
-            };
+            }>(`/apps/${app.ulid}/console`, { command });
             const header = `$ ${command}\n`;
-            if (!res.ok) {
+            if (!ok) {
                 setConsoleOut(
                     (prev) =>
                         `${prev}${prev ? '\n' : ''}${header}Error: ${json.error ?? 'Command failed.'}\n`,

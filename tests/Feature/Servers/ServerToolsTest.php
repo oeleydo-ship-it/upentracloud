@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
+    confirmedIdentity(); // these tests are about other things than the step-up check
     $this->ssh = FakeSshService::install();
     $this->owner = User::factory()->withPersonalTeam()->create();
     $this->server = Server::factory()->ready()->create(['team_id' => $this->owner->current_team_id, 'name' => 'web-1']);

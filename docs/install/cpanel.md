@@ -60,6 +60,9 @@ Open your domain. Every page sends you to **`/install`**:
    `localhost`), port, name, user and password. It tests the connection and writes `.env` with a new
    `APP_KEY`, `APP_ENV=production`, `APP_DEBUG=false`, and shared-hosting drivers
    (`SESSION_DRIVER=file`, `CACHE_STORE=file`, `QUEUE_CONNECTION=database`, `BROADCAST_CONNECTION=log`).
+   Sessions are encrypted (`SESSION_ENCRYPT=true`), and their cookie is HTTPS-only
+   (`SESSION_SECURE_COOKIE=true`) when you open the wizard over `https://`. If you installed over
+   plain HTTP, set `SESSION_SECURE_COOKIE=true` in `.env` once SSL is on.
    It never overwrites an existing `.env`.
 2. **Create tables** — runs the migrations from the browser.
 3. **Super admin** — your app name, name, email (this is your username for signing in) and password.

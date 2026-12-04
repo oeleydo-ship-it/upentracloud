@@ -1,4 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { postJson } from '@/lib/json-request';
 import { useLiveEcho } from '@/lib/realtime';
 import {
     Activity as ActivityIcon,
@@ -465,28 +466,13 @@ export default function ShowServer({
         }
         setConsoleRunning(true);
         try {
-            const xsrf = document.cookie
-                .split('; ')
-                .find((row) => row.startsWith('XSRF-TOKEN='))
-                ?.split('=')[1];
-            const res = await fetch(`/servers/${server.ulid}/console`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    ...(xsrf
-                        ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) }
-                        : {}),
-                },
-                body: JSON.stringify({ command }),
-            });
-            const json = (await res.json()) as {
+            const { ok, data: json } = await postJson<{
                 output?: string;
                 exitCode?: number;
                 error?: string;
-            };
+            }>(`/servers/${server.ulid}/console`, { command });
             const header = `$ ${command}\n`;
-            if (!res.ok) {
+            if (!ok) {
                 setConsoleOut(
                     (prev) =>
                         `${prev}${prev ? '\n' : ''}${header}Error: ${json.error ?? 'Command failed.'}\n`,

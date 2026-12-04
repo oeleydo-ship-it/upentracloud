@@ -6,7 +6,7 @@
         <meta name="application-name" content="{{ config('app.name') }}">
 
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
-        <script>
+        <script nonce="{{ Vite::cspNonce() }}">
             (function() {
                 const appearance = '{{ $appearance ?? "system" }}';
 
@@ -21,7 +21,7 @@
         </script>
 
         {{-- Inline style to set the HTML background color based on our theme in app.css --}}
-        <style>
+        <style nonce="{{ Vite::cspNonce() }}">
             html {
                 background-color: #eef1f3;
                 font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
