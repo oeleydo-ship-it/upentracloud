@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Disconnects a domain: removes it from nginx and deletes its certificate (and, for the
+ * Disconnects a domain: removes it from nginx, then deletes its certificate (and, for the
  * free address when an app is deleted, its A record). Server clean-up is best-effort.
  */
 final class RemoveDomain
@@ -59,7 +59,10 @@ final class RemoveDomain
                 $this->site->refresh($app);
             }
 
-            if ($domain->certificate_status !== 'none') {
+            // A deleted app's certificates go with its site (RemoveAppFromServer), never before:
+            // a site left pointing at a deleted certificate makes `nginx -t` fail for every app
+            // on the server. The script also keeps a certificate an enabled site still uses.
+            if ($domain->certificate_status !== 'none' && ! $appDeleted) {
                 $this->ssh->runScript($app->server, $this->scripts->render('domains.remove-certificate', ['hostname' => $domain->hostname]), timeout: 120);
             }
         } catch (Throwable $e) {

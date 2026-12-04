@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Servers;
 
+use App\Domains\Servers\Console\RepairNginx;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Policies\ServerPolicy;
 use App\Domains\Servers\Terminal\TerminalMailbox;
@@ -21,5 +22,14 @@ final class ServersServiceProvider extends DomainServiceProvider
 
         // One mailbox per process: in tests the browser side and the worker share it in memory.
         $this->app->singleton(TerminalMailbox::class, fn ($app) => new TerminalMailbox(inMemory: $app->runningUnitTests()));
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([RepairNginx::class]);
+        }
     }
 }

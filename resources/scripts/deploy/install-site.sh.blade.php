@@ -47,6 +47,7 @@ if [ -f "$site" ]; then cp "$site" "$backup"; fi
 printf '%s' @sh(base64_encode($config ?? '')) | base64 -d > "$site.next"
 mv -f "$site.next" "$site"
 ln -sfn "$site" "$enabled"
+@include('scripts::deploy.heal-nginx-certificates', ['slug' => $slug])
 if ! nginx -t 2>&1; then
     if [ -s "$backup" ]; then cp "$backup" "$site"; else rm -f "$site" "$enabled"; fi
     rm -f "$backup"
