@@ -57,6 +57,8 @@ Order of work: **P0 security first, then the P1 security items and the first fea
 
 ### P1 — next two to three weeks
 
+**Status: #5–#10 done on 2026-12-04** (57099dd, b9119a6, 991898f, fb114ba; review fixes ee09c6f). CSP ships report-only: set `CSP_MODE=enforce` after a clean week of `/csp-report` logs.
+
 | # | Finding | Evidence | Fix | Size |
 |---|---|---|---|---|
 | 5 | **No Content-Security-Policy on the panel.** XSS anywhere in the UI could read API responses and act as the user. | `SecurityHeaders.php` sets no CSP | Nonce-based CSP (`script-src 'self' 'nonce-…'`, Vite `@vite` with nonce, `connect-src` for Reverb `wss:`). Ship it as `Report-Only` for a week, then enforce. | M |
