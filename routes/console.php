@@ -10,8 +10,8 @@ use App\Domains\Monitoring\Jobs\CheckHeartbeats;
 use App\Domains\Monitoring\Jobs\EvaluateAlertRules;
 use App\Domains\Monitoring\Jobs\FlushMetrics;
 use App\Domains\Monitoring\Jobs\PruneMetrics;
-use App\Domains\Notifications\Jobs\PruneInbox;
 use App\Domains\Monitoring\Jobs\RollupMetrics;
+use App\Domains\Notifications\Jobs\PruneInbox;
 use App\Domains\Platform\Health\Checks\SchedulerCheck;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Jobs\RefreshProviderTokens;
@@ -113,4 +113,10 @@ Schedule::call(fn () => app()->call([new RunScheduledBackups, 'handle']))
 Schedule::call(fn () => SchedulerCheck::beat())
     ->everyMinute()
     ->name('Scheduler heartbeat')
+    ->onOneServer();
+
+// Does nothing until MARKETPLACE_SMOKE_SERVER names a server.
+Schedule::command('upentra:smoke-templates')
+    ->dailyAt('02:30')
+    ->name('Smoke test marketplace templates')
     ->onOneServer();

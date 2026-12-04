@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Marketplace;
 
 use App\Domains\Marketplace\Actions\SyncTemplates;
+use App\Domains\Marketplace\Console\SmokeTestTemplatesCommand;
 use App\Domains\Marketplace\Console\SyncTemplatesCommand;
 use App\Domains\Shared\DomainServiceProvider;
 use Illuminate\Database\Events\MigrationsEnded;
@@ -24,7 +25,7 @@ final class MarketplaceServiceProvider extends DomainServiceProvider
             return;
         }
 
-        $this->commands([SyncTemplatesCommand::class]);
+        $this->commands([SyncTemplatesCommand::class, SmokeTestTemplatesCommand::class]);
 
         // Every way Upentra is deployed (deploy/deploy.sh, Ploi/Forge, the cPanel zip, the /install
         // wizard) runs `migrate --force`, so new marketplace templates are added right after it, even
@@ -60,8 +61,8 @@ final class MarketplaceServiceProvider extends DomainServiceProvider
             Log::warning("Marketplace template {$file} was skipped: {$error}");
         }
 
-        if ($result['added'] !== []) {
-            Log::info('Marketplace templates added after migrating.', ['added' => $result['added']]);
+        if ($result['added'] !== [] || $result['updated'] !== [] || $result['held'] !== []) {
+            Log::info('Marketplace templates synced after migrating.', ['added' => $result['added'], 'updated' => $result['updated'], 'held' => $result['held']]);
         }
     }
 }
