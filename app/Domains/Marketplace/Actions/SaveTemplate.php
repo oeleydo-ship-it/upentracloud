@@ -38,7 +38,14 @@ final class SaveTemplate
 
         $template ??= new Template;
         $creating = ! $template->exists;
-        $template->fill($data)->save();
+        $template->fill($data);
+
+        if (! $creating) {
+            // Sync now holds this template's file changes for an admin to apply.
+            $template->forceFill(['edited_at' => now()]);
+        }
+
+        $template->save();
 
         $this->audit->record($creating ? 'template.created' : 'template.updated', $template, [
             'slug' => $template->slug,

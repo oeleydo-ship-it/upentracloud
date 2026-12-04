@@ -31,6 +31,10 @@ use Illuminate\Support\Carbon;
  * @property string $ready_path
  * @property int $ready_timeout
  * @property bool $is_active
+ * @property string|null $source_file the database/templates file it was synced from
+ * @property string|null $source_hash sha256 of that file when last synced
+ * @property Carbon|null $edited_at when an admin last saved it; sync then holds file changes
+ * @property bool $update_available its file changed after an admin edited it
  * @property Carbon|null $created_at
  */
 class Template extends Model
@@ -56,6 +60,8 @@ class Template extends Model
             'min_ram_mb' => 'integer',
             'ready_timeout' => 'integer',
             'is_active' => 'boolean',
+            'edited_at' => 'datetime',
+            'update_available' => 'boolean',
         ];
     }
 

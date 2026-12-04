@@ -12,7 +12,7 @@ final class SyncTemplatesCommand extends Command
 {
     protected $signature = 'upentra:sync-templates';
 
-    protected $description = 'Add the marketplace templates from database/templates that are not in the database yet';
+    protected $description = 'Add new marketplace templates from database/templates and update the ones no admin has edited';
 
     public function handle(SyncTemplates $sync): int
     {
@@ -28,13 +28,23 @@ final class SyncTemplatesCommand extends Command
             $this->line("  <info>added</info> {$slug}");
         }
 
+        foreach ($result['updated'] as $slug) {
+            $this->line("  <info>updated</info> {$slug}");
+        }
+
+        foreach ($result['held'] as $slug) {
+            $this->line("  <comment>held</comment> {$slug}: edited by an admin; apply the file update in Admin → Templates");
+        }
+
         foreach ($result['errors'] as $file => $error) {
             $this->line("  <error>skipped</error> {$file}: {$error}");
         }
 
         $this->info(sprintf(
-            'Marketplace: %d added, %d already there, %d skipped with errors.',
+            'Marketplace: %d added, %d updated, %d held for review, %d unchanged, %d skipped with errors.',
             count($result['added']),
+            count($result['updated']),
+            count($result['held']),
             count($result['skipped']),
             count($result['errors']),
         ));

@@ -33,7 +33,7 @@ it('leaves the marketplace alone on migrate when the sync is turned off', functi
 it('adds the templates with the artisan command and is safe to run again', function () {
     $this->artisan('upentra:sync-templates')->assertSuccessful();
     $this->artisan('upentra:sync-templates')
-        ->expectsOutputToContain('0 added, '.templateYamlCount().' already there, 0 skipped')
+        ->expectsOutputToContain('0 added, 0 updated, 0 held for review, '.templateYamlCount().' unchanged, 0 skipped')
         ->assertSuccessful();
 
     expect(Template::query()->count())->toBe(templateYamlCount());

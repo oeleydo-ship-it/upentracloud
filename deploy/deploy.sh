@@ -208,7 +208,7 @@ if [[ "${SKIP_MIGRATE:-0}" != "1" ]]; then
     artisan "$RELEASE" migrate --force
 fi
 # Migrating already adds new marketplace templates; this also covers SKIP_MIGRATE=1 and
-# prints what was added. It never changes templates an admin edited or retired.
+# prints what changed. Unedited templates follow their files; ones an admin edited are held for review.
 log "Syncing marketplace templates"
 artisan "$RELEASE" upentra:sync-templates || log "Some marketplace templates were skipped (see above); deploy continues"
 log "Caching config, routes, views and events"
