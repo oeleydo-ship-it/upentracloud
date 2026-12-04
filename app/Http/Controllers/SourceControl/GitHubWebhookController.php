@@ -10,6 +10,7 @@ use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -34,6 +35,19 @@ class GitHubWebhookController extends Controller
             $security->record('webhook.rejected', null, ['app' => $app->ulid, 'event' => (string) $request->header('X-GitHub-Event', '')]);
 
             return response()->json(['message' => 'Invalid signature.'], 401);
+        }
+
+        // A captured, validly signed delivery could be replayed to trigger deploys, so each
+        // delivery ID is accepted once per app for a day. GitHub's own "Redeliver" reuses the
+        // ID and gets the same answer.
+        $delivery = trim((string) $request->header('X-GitHub-Delivery', ''));
+
+        if ($delivery === '' || strlen($delivery) > 100) {
+            return response()->json(['message' => 'Missing delivery ID.'], 400);
+        }
+
+        if (! Cache::add("github-delivery:{$app->id}:{$delivery}", true, now()->addDay())) {
+            return response()->json(['status' => 'duplicate']);
         }
 
         $event = (string) $request->header('X-GitHub-Event', '');

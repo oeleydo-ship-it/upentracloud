@@ -7,6 +7,7 @@ use App\Domains\Audit\Models\SecurityEvent;
 use App\Domains\Deployments\Jobs\RunDeployment;
 use App\Domains\Deployments\Models\Deployment;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
 function pushPayload(array $overrides = []): array
@@ -20,7 +21,8 @@ function pushPayload(array $overrides = []): array
     ];
 }
 
-function sendHook(Application $app, array $payload, string $event = 'push', ?string $secret = null, ?string $signature = null): TestResponse
+/** A fresh delivery ID per call unless one is given; '' sends no delivery header. */
+function sendHook(Application $app, array $payload, string $event = 'push', ?string $secret = null, ?string $signature = null, ?string $delivery = null): TestResponse
 {
     $body = json_encode($payload);
     $signature ??= 'sha256='.hash_hmac('sha256', $body, $secret ?? $app->webhook_secret);
@@ -29,6 +31,7 @@ function sendHook(Application $app, array $payload, string $event = 'push', ?str
         'CONTENT_TYPE' => 'application/json',
         'HTTP_X_GITHUB_EVENT' => $event,
         'HTTP_X_HUB_SIGNATURE_256' => $signature,
+        ...($delivery === '' ? [] : ['HTTP_X_GITHUB_DELIVERY' => $delivery ?? (string) Str::uuid()]),
     ], $body);
 }
 
@@ -116,4 +119,32 @@ it('rate limits each app on its own, not everyone behind GitHub', function () {
 
     sendHook($busy, pushPayload())->assertStatus(429);
     sendHook($quiet, pushPayload())->assertStatus(202);
+});
+
+it('answers a repeated delivery without deploying', function () {
+    $app = Application::factory()->create(['branch' => 'main']);
+    $id = '72d3162e-cc78-11e3-81ab-4c9367dc0958';
+
+    sendHook($app, pushPayload(), delivery: $id)->assertStatus(202);
+    sendHook($app, pushPayload(), delivery: $id)->assertOk()->assertExactJson(['status' => 'duplicate']);
+
+    expect(Deployment::withoutTeamScope()->count())->toBe(1);
+});
+
+it('rejects a signed push without a delivery id', function () {
+    $app = Application::factory()->create(['branch' => 'main']);
+
+    sendHook($app, pushPayload(), delivery: '')->assertStatus(400)->assertExactJson(['message' => 'Missing delivery ID.']);
+
+    expect(Deployment::withoutTeamScope()->exists())->toBeFalse();
+});
+
+it('treats the same delivery id for two apps as separate', function () {
+    $one = Application::factory()->create(['branch' => 'main']);
+    $two = Application::factory()->create(['branch' => 'main']);
+
+    sendHook($one, pushPayload(), delivery: 'same-id')->assertStatus(202);
+    sendHook($two, pushPayload(), delivery: 'same-id')->assertStatus(202);
+
+    expect(Deployment::withoutTeamScope()->count())->toBe(2);
 });
