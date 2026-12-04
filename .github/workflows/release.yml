@@ -34,7 +34,7 @@ jobs:
       - name: Build release zip
         run: bash bin/build-release "${GITHUB_REF_NAME}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: upentra-${{ github.ref_name }}
           path: dist/*.zip
