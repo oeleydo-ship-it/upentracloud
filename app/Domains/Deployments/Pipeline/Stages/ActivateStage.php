@@ -20,6 +20,12 @@ use App\Domains\Deployments\Services\SiteConfig;
  */
 final class ActivateStage implements PipelineStage
 {
+    /** Exit code of a deploy script whose custom post-deploy commands failed (see run-post-deploy). */
+    public const POST_DEPLOY_EXIT = 86;
+
+    public const POST_DEPLOY_FAILED = 'The custom post-deploy commands failed, so traffic stays on the previous release. '
+        ."See the Deploying output, fix the commands in the app's Settings, then deploy again.";
+
     public function __construct(private readonly SiteConfig $site) {}
 
     public function name(): DeploymentStatus
@@ -41,6 +47,8 @@ final class ActivateStage implements PipelineStage
 
             return;
         }
+
+        $this->runPostDeploy($context);
 
         if ($context->type->isProxied()) {
             $context->color = $app->active_color === 'blue' ? 'green' : 'blue';
@@ -72,9 +80,12 @@ final class ActivateStage implements PipelineStage
             'release' => $context->releasePath,
             'reloadFpm' => true,
             'webDirectory' => $this->site->webDirectory($app, $context->type, $context->package),
+            'postDeploy' => self::postDeploy($context),
+            'postDeployExit' => self::POST_DEPLOY_EXIT,
         ];
         $result = $context->type === AppType::Laravel
-            ? $context->run('deploy.activate-laravel', $data, failure: "Couldn't switch to the new release. See the Deploying output.")
+            ? $context->run('deploy.activate-laravel', $data, failure: "Couldn't switch to the new release. See the Deploying output.",
+                exitReasons: [self::POST_DEPLOY_EXIT => self::POST_DEPLOY_FAILED])
             : $context->run('deploy.activate-static', $data, failure: "Couldn't switch to the new release. See the Deploying output.");
 
         $previous = DeploymentContext::marker($result->output, 'previous');
@@ -83,6 +94,38 @@ final class ActivateStage implements PipelineStage
         if ($context->type === AppType::Laravel) {
             app(LaravelAppSetup::class)->syncEnabledServices($app, $context->deployment->triggeredBy);
         }
+    }
+
+    /**
+     * The app's custom post-deploy commands, run as upentra in the new release once it is built
+     * and before traffic moves to it. A rollback re-activates a release that already ran them.
+     */
+    private static function postDeploy(DeploymentContext $context): ?string
+    {
+        return $context->isRollback() ? null : $context->app->deploy_script;
+    }
+
+    /**
+     * Node types run the post-deploy commands on their own, before the release starts (or, for a
+     * static React build, before nginx serves it). Laravel runs them inside activate-laravel,
+     * after migrations and before the `current` symlink moves.
+     *
+     * @throws DeploymentFailed
+     */
+    private function runPostDeploy(DeploymentContext $context): void
+    {
+        $commands = self::postDeploy($context);
+
+        if ($commands === null || ! $context->type->usesNode()) {
+            return;
+        }
+
+        $context->run('deploy.post-deploy', [
+            'release' => $context->releasePath,
+            'nodeMajor' => $context->nodeMajor,
+            'postDeploy' => $commands,
+            'postDeployExit' => self::POST_DEPLOY_EXIT,
+        ], failure: self::POST_DEPLOY_FAILED);
     }
 
     /**

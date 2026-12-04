@@ -82,15 +82,20 @@ final class DeploymentContext
      *
      * @param  array<string, mixed>  $data
      * @param  string|null  $outOfMemoryHelp  what to try, added when the step was killed for memory
+     * @param  array<int, string>  $exitReasons  a more precise reason than $failure for some exit codes
      *
      * @throws DeploymentFailed when the script exits non-zero (with $failure as the reason)
      */
-    public function run(string $script, array $data, string $failure, bool $asRoot = false, int $timeout = 1800, ?string $outOfMemoryHelp = null): CommandResult
+    public function run(string $script, array $data, string $failure, bool $asRoot = false, int $timeout = 1800, ?string $outOfMemoryHelp = null, array $exitReasons = []): CommandResult
     {
         $result = $this->attempt($script, $data, $asRoot, $timeout);
 
         if ($result->timedOut) {
             throw new DeploymentFailed("{$failure} It ran for longer than ".intdiv($timeout, 60).' minutes.');
+        }
+
+        if (! $result->successful() && isset($exitReasons[$result->exitCode])) {
+            throw new DeploymentFailed($exitReasons[$result->exitCode]);
         }
 
         if (! $result->successful()) {

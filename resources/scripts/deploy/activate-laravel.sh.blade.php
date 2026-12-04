@@ -7,6 +7,7 @@ cd "$release"
 php artisan optimize
 php artisan migrate --force
 php artisan storage:link
+@include('scripts::deploy.run-post-deploy')
 php artisan queue:restart
 echo "::previous:: $(readlink "$app/current" 2>/dev/null || true)"
 ln -sfn "$release" "$app/current.next"
