@@ -58,11 +58,12 @@ class UserFactory extends Factory
     }
 
     /**
-     * Indicate that the user is a platform super admin.
+     * Indicate that the user is a platform super admin. The admin area requires a second
+     * factor, so super admins come with confirmed two-factor authentication.
      */
     public function superAdmin(): static
     {
-        return $this->state(fn (array $attributes) => [
+        return $this->withTwoFactor()->state(fn (array $attributes) => [
             'is_super_admin' => true,
         ]);
     }

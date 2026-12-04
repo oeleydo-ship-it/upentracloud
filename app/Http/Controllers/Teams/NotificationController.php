@@ -8,6 +8,7 @@ use App\Domains\Notifications\Enums\NotificationEvent;
 use App\Domains\Notifications\Models\NotificationChannel;
 use App\Domains\Notifications\Models\NotificationMute;
 use App\Domains\Notifications\Services\NotificationChannels;
+use App\Domains\Notifications\Services\WebhookUrl;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
 use App\Http\Controllers\Controller;
@@ -16,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -116,6 +118,11 @@ class NotificationController extends Controller
             'events' => ['required', 'array', 'min:1'],
             'events.*' => [Rule::enum(NotificationEvent::class)],
         ]);
+
+        if (in_array($data['type'], ['slack', 'discord'], true)
+            && ($problem = WebhookUrl::problem($data['type'], (string) $data['webhook_url'])) !== null) {
+            throw ValidationException::withMessages(['webhook_url' => $problem]);
+        }
 
         $config = match ($data['type']) {
             'telegram' => ['label' => $data['label'] ?? 'Telegram', 'bot_token' => $data['bot_token'], 'chat_id' => $data['chat_id']],

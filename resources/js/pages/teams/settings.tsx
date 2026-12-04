@@ -80,8 +80,10 @@ type Props = {
         ulid: string;
         name: string;
         personal: boolean;
+        requireTwoFactor?: boolean;
         createdAt?: string | null;
     };
+    youHaveSecondFactor?: boolean;
     stats?: TeamStats;
     recentActivity?: ActivityRow[];
     members: Member[];
@@ -207,6 +209,7 @@ export default function TeamSettings({
     invitations,
     roles,
     can,
+    youHaveSecondFactor = false,
 }: Props) {
     const page = usePage();
     const errors = page.props.errors as Record<string, string | undefined>;
@@ -225,6 +228,19 @@ export default function TeamSettings({
     const [memberQuery, setMemberQuery] = useState('');
     const [teamName, setTeamName] = useState(team.name);
     const [renaming, setRenaming] = useState(false);
+    const [savingTwoFactor, setSavingTwoFactor] = useState(false);
+
+    const setRequireTwoFactor = (required: boolean) => {
+        setSavingTwoFactor(true);
+        router.put(
+            `${base}/two-factor`,
+            { required },
+            {
+                preserveScroll: true,
+                onFinish: () => setSavingTwoFactor(false),
+            },
+        );
+    };
 
     const [removeTarget, setRemoveTarget] = useState<Member | null>(null);
     const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -403,6 +419,79 @@ export default function TeamSettings({
                                     </p>
                                 </div>
                             )}
+                        </SettingsRow>
+
+                        <SettingsRow
+                            id="team-two-factor"
+                            title="Two-factor authentication"
+                            description="Require every member to sign in with two-factor codes or a passkey. Members without one are sent to set it up before they can use this team."
+                        >
+                            <div className="overflow-hidden rounded-xl border bg-card">
+                                <div className="flex items-start gap-3 p-5">
+                                    <KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                                    <div className="min-w-0 flex-1 text-sm">
+                                        <p className="font-medium">
+                                            {team.requireTwoFactor
+                                                ? 'Required for all members'
+                                                : 'Optional'}
+                                        </p>
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                            {team.requireTwoFactor
+                                                ? 'Members without two-factor authentication or a passkey can only reach their account settings.'
+                                                : 'Members choose for themselves in their security settings.'}
+                                        </p>
+                                        {!youHaveSecondFactor &&
+                                        !team.requireTwoFactor &&
+                                        can.updateTeam ? (
+                                            <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                                                Set up two-factor authentication
+                                                or a passkey for your own
+                                                account first, in{' '}
+                                                <Link
+                                                    href="/settings/security"
+                                                    className="underline underline-offset-2"
+                                                >
+                                                    Security settings
+                                                </Link>
+                                                .
+                                            </p>
+                                        ) : null}
+                                        <InputError
+                                            message={errors.required}
+                                            className="mt-2"
+                                        />
+                                    </div>
+                                </div>
+                                {can.updateTeam ? (
+                                    <div className="flex items-center justify-end gap-3 border-t bg-muted/40 px-5 py-3">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant={
+                                                team.requireTwoFactor
+                                                    ? 'outline'
+                                                    : 'default'
+                                            }
+                                            disabled={
+                                                savingTwoFactor ||
+                                                (!team.requireTwoFactor &&
+                                                    !youHaveSecondFactor)
+                                            }
+                                            onClick={() =>
+                                                setRequireTwoFactor(
+                                                    !team.requireTwoFactor,
+                                                )
+                                            }
+                                        >
+                                            {savingTwoFactor
+                                                ? 'Saving…'
+                                                : team.requireTwoFactor
+                                                  ? 'Make optional'
+                                                  : 'Require two-factor'}
+                                        </Button>
+                                    </div>
+                                ) : null}
+                            </div>
                         </SettingsRow>
 
                         <SettingsRow

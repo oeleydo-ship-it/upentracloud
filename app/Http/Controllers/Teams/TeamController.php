@@ -23,6 +23,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -93,6 +94,7 @@ class TeamController extends Controller
                 'ulid' => $team->ulid,
                 'name' => $team->name,
                 'personal' => $team->personal_team,
+                'requireTwoFactor' => $team->require_two_factor,
                 'createdAt' => $team->created_at?->toIso8601String(),
             ],
             'stats' => [
@@ -104,6 +106,7 @@ class TeamController extends Controller
                 'memberQuota' => $limits->quota($team, 'members'),
             ],
             'recentActivity' => $recentActivity,
+            'youHaveSecondFactor' => $user->hasSecondFactor(),
             'members' => $members,
             'invitations' => $invitations,
             'roles' => array_map(fn (TeamRole $role) => $role->value, TeamRole::assignable()),
@@ -132,6 +135,31 @@ class TeamController extends Controller
         $audit->record('team.renamed', $team, ['from' => $previous, 'to' => $name]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Team renamed to {$name}."]);
+
+        return back();
+    }
+
+    /** Require every member to use two-factor authentication or a passkey on this team. */
+    public function updateTwoFactor(Request $request, Team $team, AuditLogger $audit): RedirectResponse
+    {
+        Gate::authorize('manageMembers', $team);
+
+        $required = $request->validate(['required' => ['required', 'boolean']])['required'];
+
+        /** @var User $user */
+        $user = $request->user();
+        if ($required && ! $user->hasSecondFactor()) {
+            throw ValidationException::withMessages([
+                'required' => "Set up two-factor authentication or a passkey for your own account first, so you don't lock yourself out.",
+            ]);
+        }
+
+        $team->forceFill(['require_two_factor' => (bool) $required])->save();
+        $audit->record($required ? 'team.two_factor_required' : 'team.two_factor_optional', $team);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $required
+            ? 'Members now need two-factor authentication or a passkey to use this team.'
+            : 'Two-factor authentication is now optional for members.']);
 
         return back();
     }

@@ -24,6 +24,12 @@ if [ -d /etc/ssh/sshd_config.d ]; then
     sshd -t && systemctl reload ssh || true
 fi
 
-# -4: the ready check compares the caller's address with the IPv4 entered in Upentra.
-curl -4 -fsS -X POST @sh($readyUrl) > /dev/null
+# Tell Upentra the key is in place. On failure, show Upentra's own message rather than
+# curl's bare "The requested URL returned error".
+if ! reply=$(curl -sS --fail-with-body --max-time 30 -X POST @sh($readyUrl) 2>&1); then
+    echo 'The Upentra key was added, but Upentra could not be told the server is ready:' >&2
+    printf '  %s\n' "$reply" >&2
+    echo 'Open the server in Upentra and click "Check connection" to continue.' >&2
+    exit 1
+fi
 echo 'Done. Upentra is connecting to this server now. You can close this terminal.'

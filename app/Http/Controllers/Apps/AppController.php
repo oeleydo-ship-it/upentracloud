@@ -11,8 +11,11 @@ use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Presenters\ApplicationPresenter;
 use App\Domains\Billing\Services\PlanLimitGuard;
+use App\Domains\Scheduling\Models\CronJob;
+use App\Domains\Scheduling\Services\CronSchedule;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Presenters\OperatePresenter;
 use App\Domains\SourceControl\Services\GitHubAccounts;
 use App\Domains\SourceControl\Services\GitHubOAuth;
 use App\Domains\Teams\Models\Team;
@@ -102,6 +105,7 @@ class AppController extends Controller
             'deployments' => $this->presenter->deployments($app),
             'domains' => $this->presenter->domains($app),
             'environment' => $this->presenter->environment($app, $viewSecrets),
+            'cron' => $this->cron($app, $user),
             'types' => array_map(fn (AppType $t) => ['value' => $t->value, 'label' => $t->label()], AppType::cases()),
             'can' => [
                 'update' => $user->can('update', $app),
@@ -110,6 +114,40 @@ class AppController extends Controller
                 'delete' => $user->can('delete', $app),
             ],
         ]);
+    }
+
+    /**
+     * The app's cron jobs (its Laravel scheduler, or any job that runs in its folder) and the
+     * server-level settings the Cron tab needs. Jobs are stored per server, so the form posts
+     * to the server's cron routes and needs the manage permission on the server.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function cron(Application $app, User $user): ?array
+    {
+        $server = $app->server;
+        if (! $server instanceof Server) {
+            return null;
+        }
+
+        $jobs = collect(app(OperatePresenter::class)->cronJobs($server))
+            ->filter(fn (array $job) => $job['applicationUlid'] === $app->ulid || str_contains((string) $job['command'], $app->path()))
+            ->values()->all();
+
+        $hasScheduler = CronJob::query()->where('application_id', $app->id)->exists();
+
+        return [
+            'serverUlid' => $server->ulid,
+            'serverName' => $server->name,
+            'jobs' => $jobs,
+            'presets' => CronSchedule::presets(),
+            'app' => OperatePresenter::cronApp($app),
+            'laravelApps' => $app->type === AppType::Laravel
+                ? [['ulid' => $app->ulid, 'name' => $app->name, 'hasScheduler' => $hasScheduler]]
+                : [],
+            'outOfSync' => $server->crontab_out_of_sync_at !== null,
+            'canManage' => $user->can('manage', $server),
+        ];
     }
 
     public function update(Request $request, Application $app, UpdateApplication $updateApplication): RedirectResponse

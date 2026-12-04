@@ -22,6 +22,7 @@ use Laravel\Cashier\Billable;
  * @property int $owner_id
  * @property string $name
  * @property bool $personal_team
+ * @property bool $require_two_factor members must use 2FA or a passkey
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property string|null $stripe_id
@@ -44,6 +45,7 @@ class Team extends Model
     {
         return [
             'personal_team' => 'boolean',
+            'require_two_factor' => 'boolean',
             'trial_ends_at' => 'datetime',
             'past_due_since' => 'datetime',
             'suspended_at' => 'datetime',

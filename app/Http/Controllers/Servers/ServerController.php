@@ -174,6 +174,7 @@ class ServerController extends Controller
             'cronJobs' => $operate->cronJobs($server),
             'workers' => $operate->workers($server),
             'laravelApps' => $operate->laravelApps($server),
+            'cronApps' => $operate->cronApps($server),
             'cronPresets' => CronSchedule::presets(),
             'snapshots' => ServerSnapshot::query()->where('server_id', $server->id)->latest('id')->get()
                 ->map(fn (ServerSnapshot $sn) => [

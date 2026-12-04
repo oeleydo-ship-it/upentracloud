@@ -1,9 +1,11 @@
 import { Form, Head } from '@inertiajs/react';
+import { ShieldAlert } from 'lucide-react';
 import { useRef } from 'react';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { edit } from '@/routes/security';
@@ -17,6 +19,7 @@ import ManageTwoFactor from '@/components/manage-two-factor';
 // oxfmt-ignore
 type Props = {
     passwordRules: string;
+    secondFactorRequired?: string | null;
 } & ManagePasskeysProps &
     ManageSessionsProps &
     ManageTwoFactorProps;
@@ -30,6 +33,16 @@ export default function Security(props: Props) {
             <Head title="Security settings" />
 
             <h1 className="sr-only">Security settings</h1>
+
+            {props.secondFactorRequired ? (
+                <Alert className="mb-8 border-amber-500/40 bg-amber-500/10">
+                    <ShieldAlert className="text-amber-600 dark:text-amber-400" />
+                    <AlertTitle>Two-factor authentication required</AlertTitle>
+                    <AlertDescription>
+                        {props.secondFactorRequired}
+                    </AlertDescription>
+                </Alert>
+            ) : null}
 
             <div className="space-y-6">
                 <Heading

@@ -1,4 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { CronPanel } from '@/components/upentra/cron-panel';
+import type { CronApp } from '@/components/upentra/cron-panel';
+import type { CronJobRow } from '@/types/operate';
 import { useLiveEcho } from '@/lib/realtime';
 import {
     AppWindow,
@@ -73,6 +76,7 @@ type Tab =
     | 'console'
     | 'environment'
     | 'domains'
+    | 'cron'
     | 'settings';
 
 const TABS: { key: Tab; label: string }[] = [
@@ -82,6 +86,7 @@ const TABS: { key: Tab; label: string }[] = [
     { key: 'console', label: 'Console' },
     { key: 'environment', label: 'Environment' },
     { key: 'domains', label: 'Domains' },
+    { key: 'cron', label: 'Cron' },
     { key: 'settings', label: 'Settings' },
 ];
 
@@ -116,6 +121,17 @@ function initialTabFromUrl(): Tab {
     const raw = new URLSearchParams(window.location.search).get('tab');
     return TABS.some((t) => t.key === raw) ? (raw as Tab) : 'deployments';
 }
+
+type AppCron = {
+    serverUlid: string;
+    serverName: string;
+    jobs: CronJobRow[];
+    presets: Record<string, string>;
+    app: CronApp;
+    laravelApps: { ulid: string; name: string; hasScheduler?: boolean }[];
+    outOfSync: boolean;
+    canManage: boolean;
+};
 
 function duration(d: DeploymentSummary): string {
     if (!d.startedAt || !d.finishedAt) {
@@ -153,6 +169,7 @@ export default function ShowApp({
     environment,
     types,
     can,
+    cron = null,
 }: {
     app: AppDetail;
     latestDeployment: LatestDeployment | null;
@@ -160,6 +177,7 @@ export default function ShowApp({
     domains: AppDomain[];
     environment: EnvVariable[];
     types: Option[];
+    cron?: AppCron | null;
     can: {
         update: boolean;
         deploy: boolean;
@@ -1656,6 +1674,40 @@ export default function ShowApp({
                                 serverIp={app.serverIp}
                                 canManage={can.manageDomains}
                             />
+                        ) : null}
+
+                        {/* CRON TAB */}
+                        {tab === 'cron' ? (
+                            cron ? (
+                                <div className="flex flex-col gap-3">
+                                    <p className="text-sm text-muted-foreground">
+                                        Scheduled tasks for {app.name}. They run
+                                        on{' '}
+                                        <Link
+                                            href={`/servers/${cron.serverUlid}?tab=cron`}
+                                            className="underline underline-offset-2"
+                                        >
+                                            {cron.serverName}
+                                        </Link>{' '}
+                                        as the upentra user, with the
+                                        server&apos;s other cron jobs.
+                                    </p>
+                                    <CronPanel
+                                        serverUlid={cron.serverUlid}
+                                        jobs={cron.jobs}
+                                        presets={cron.presets}
+                                        laravelApps={cron.laravelApps}
+                                        outOfSync={cron.outOfSync}
+                                        canManage={cron.canManage}
+                                        lockedApp={cron.app}
+                                        emptyText="No cron jobs for this app yet."
+                                    />
+                                </div>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">
+                                    This app isn&apos;t on a server yet.
+                                </p>
+                            )
                         ) : null}
 
                         {/* SETTINGS TAB */}

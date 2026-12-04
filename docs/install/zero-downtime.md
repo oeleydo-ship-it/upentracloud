@@ -114,6 +114,13 @@ Then:
   `php /home/upentra/upentra/current/artisan reverb:start`.
   The deploy script sends `horizon:terminate` / `reverb:restart`; Supervisor starts them again from
   the new release.
+- **Proxies in front of the panel.** With Nginx and PHP-FPM alone, leave `TRUSTED_PROXIES` empty: PHP
+  already sees the visitor's address. Behind Cloudflare, a load balancer or an Nginx `proxy_pass`,
+  set `TRUSTED_PROXIES` in `.env` to that proxy's addresses, comma separated, CIDR allowed
+  (Cloudflare's ranges are at <https://www.cloudflare.com/ips/>; `127.0.0.1` for a proxy on the same
+  box). Otherwise every visitor looks like the proxy, which breaks the team IP allowlist, login
+  throttles, the firewall and audit IPs. Use `*` only if the panel can't be reached except through
+  the proxy; on a directly reachable host it lets anyone fake their address.
 - Open the site: the first visit goes to **`/install`**, where you name the app and create the super
   admin. After that `/install` is gone for good.
 

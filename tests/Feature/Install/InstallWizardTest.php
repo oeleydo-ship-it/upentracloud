@@ -103,7 +103,7 @@ it('validates the form', function (array $overrides, string $field): void {
 
 it('lets a super admin rename the app later', function (): void {
     config(['install.assume_installed' => true]);
-    $admin = User::factory()->create(['is_super_admin' => true]);
+    $admin = User::factory()->withTwoFactor()->create(['is_super_admin' => true]);
 
     $this->actingAs($admin)->put('/admin/settings/general', ['app_name' => 'Renamed Cloud'])->assertRedirect();
 

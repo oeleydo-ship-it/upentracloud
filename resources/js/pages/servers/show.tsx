@@ -42,6 +42,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CronPanel } from '@/components/upentra/cron-panel';
+import type { CronApp } from '@/components/upentra/cron-panel';
 import { DatabasesPanel } from '@/components/upentra/databases-panel';
 import { DestroyServerDialog } from '@/components/upentra/destroy-server-dialog';
 import { ProvisioningSteps } from '@/components/upentra/provisioning-steps';
@@ -294,6 +295,7 @@ export default function ShowServer({
     cronJobs,
     workers,
     laravelApps,
+    cronApps = [],
     cronPresets,
     snapshots = [],
     backupSchedules = [],
@@ -309,6 +311,7 @@ export default function ShowServer({
     cronJobs: CronJobRow[];
     workers: WorkerRow[];
     laravelApps: { ulid: string; name: string }[];
+    cronApps?: CronApp[];
     cronPresets: Record<string, string>;
     snapshots?: ServerSnapshotRow[];
     backupSchedules?: ServerBackupScheduleRow[];
@@ -1631,6 +1634,7 @@ export default function ShowServer({
                             laravelApps={laravelApps}
                             outOfSync={server.crontabOutOfSync}
                             canManage={can.manage}
+                            apps={cronApps}
                         />
                     </div>
                 ) : null}

@@ -31,8 +31,8 @@ use App\Http\Controllers\Servers\ServerToolsController;
 use App\Http\Controllers\Servers\TerminalSessionController;
 use App\Http\Controllers\Servers\WorkerController;
 use App\Http\Controllers\SourceControl\GitHubOAuthController;
-use App\Http\Controllers\SourceControl\GitHubSignInController;
 use App\Http\Controllers\SourceControl\GitHubRepositoryController;
+use App\Http\Controllers\SourceControl\GitHubSignInController;
 use App\Http\Controllers\SourceControl\GitHubWebhookController;
 use App\Http\Controllers\Teams\AcceptInvitationController;
 use App\Http\Controllers\Teams\AuditLogController;
@@ -232,6 +232,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('teams/{team}')->name('teams.')->group(function () {
         Route::get('settings', [TeamController::class, 'show'])->name('show');
         Route::patch('/', [TeamController::class, 'update'])->name('update');
+        Route::put('two-factor', [TeamController::class, 'updateTwoFactor'])->name('two-factor.update');
         Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
         Route::get('audit-logs/export', [AuditLogController::class, 'export'])->middleware('throttle:10,1')->name('audit-logs.export');
         Route::get('ip-restrictions', [IpRestrictionController::class, 'index'])->name('ip-restrictions.index');

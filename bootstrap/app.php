@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RequireTeamTwoFactor;
 use App\Http\Middleware\ResolveCurrentTeam;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\ThrottleAuthForms;
@@ -63,6 +64,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureAccountActive::class,
             ResolveCurrentTeam::class,
             EnforceTeamIpAllowlist::class,
+            RequireTeamTwoFactor::class,
         ]);
 
         // First-run wizard: before the session starts, so it works without Redis/DB.
@@ -92,6 +94,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureAccountActive::class,
             ResolveCurrentTeam::class,
             EnforceTeamIpAllowlist::class,
+            RequireTeamTwoFactor::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

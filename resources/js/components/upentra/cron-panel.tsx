@@ -1,5 +1,6 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import { useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,6 +8,19 @@ import { Label } from '@/components/ui/label';
 import { OutOfSync } from '@/components/upentra/out-of-sync';
 import { describeCron } from '@/lib/cron';
 import type { CronJobRow } from '@/types/operate';
+
+/** An app on the server and the cron command the form fills in for it. */
+export type CronApp = {
+    ulid: string;
+    name: string;
+    command: string;
+    description: string;
+};
+
+/** Filled in when the server has no apps: harmless, and shows the job runs. */
+const DEFAULT_COMMAND = 'echo "cron ran at $(date)" >> /home/upentra/cron.log';
+const DEFAULT_DESCRIPTION = 'Check that cron runs';
+const OTHER = '';
 
 const PRESET_LABELS: Record<string, string> = {
     every_minute: 'Every minute',
@@ -23,6 +37,9 @@ export function CronPanel({
     laravelApps,
     outOfSync,
     canManage,
+    apps = [],
+    lockedApp,
+    emptyText = 'No cron jobs yet. They run as the upentra user.',
 }: {
     serverUlid: string;
     jobs: CronJobRow[];
@@ -30,13 +47,29 @@ export function CronPanel({
     laravelApps: { ulid: string; name: string; hasScheduler?: boolean }[];
     outOfSync: boolean;
     canManage: boolean;
+    /** Apps on the server; choosing one fills in its command. */
+    apps?: CronApp[];
+    /** On an app's page: the form is always for this app. */
+    lockedApp?: CronApp;
+    emptyText?: string;
 }) {
     const errors = usePage().props.errors as Record<string, string | undefined>;
+    const first = lockedApp ?? apps[0];
+    const [appUlid, setAppUlid] = useState(first?.ulid ?? OTHER);
     const form = useForm({
         expression: '* * * * *',
-        command: '',
-        description: '',
+        command: first?.command ?? DEFAULT_COMMAND,
+        description: first?.description ?? DEFAULT_DESCRIPTION,
     });
+    const chooseApp = (ulid: string) => {
+        setAppUlid(ulid);
+        const app = apps.find((a) => a.ulid === ulid);
+        form.setData({
+            ...form.data,
+            command: app?.command ?? DEFAULT_COMMAND,
+            description: app?.description ?? DEFAULT_DESCRIPTION,
+        });
+    };
     const base = `/servers/${serverUlid}/cron-jobs`;
     const preview = describeCron(form.data.expression);
 
@@ -44,7 +77,10 @@ export function CronPanel({
         event.preventDefault();
         form.post(base, {
             preserveScroll: true,
-            onSuccess: () => form.reset(),
+            onSuccess: () => {
+                form.reset();
+                setAppUlid(first?.ulid ?? OTHER);
+            },
         });
     };
 
@@ -65,9 +101,7 @@ export function CronPanel({
             ) : null}
 
             {jobs.length === 0 ? (
-                <p className="text-muted-foreground">
-                    No cron jobs yet. They run as the upentra user.
-                </p>
+                <p className="text-muted-foreground">{emptyText}</p>
             ) : (
                 <ul className="divide-y rounded-lg border bg-card">
                     {jobs.map((job) => (
@@ -148,6 +182,28 @@ export function CronPanel({
                     className="flex flex-col gap-3 rounded-lg border bg-card p-4"
                 >
                     <h2 className="text-base font-semibold">New cron job</h2>
+                    {!lockedApp && apps.length > 0 ? (
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="cron-app">App</Label>
+                            <select
+                                id="cron-app"
+                                value={appUlid}
+                                onChange={(e) => chooseApp(e.target.value)}
+                                className="h-9 max-w-xs rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                            >
+                                {apps.map((app) => (
+                                    <option key={app.ulid} value={app.ulid}>
+                                        {app.name}
+                                    </option>
+                                ))}
+                                <option value={OTHER}>Other command</option>
+                            </select>
+                            <p className="text-sm text-muted-foreground">
+                                Fills in a command that runs in the app&apos;s
+                                folder. Replace the last part with your task.
+                            </p>
+                        </div>
+                    ) : null}
                     <div
                         className="flex flex-wrap gap-2"
                         role="group"
@@ -200,7 +256,7 @@ export function CronPanel({
                             onChange={(e) =>
                                 form.setData('command', e.target.value)
                             }
-                            placeholder="php /home/upentra/apps/shop/current/artisan report:send"
+                            placeholder="cd /home/upentra/apps/shop/current && php artisan report:send"
                             className="font-mono text-sm"
                             spellCheck={false}
                             autoComplete="off"

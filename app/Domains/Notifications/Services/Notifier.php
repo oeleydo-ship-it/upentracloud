@@ -130,15 +130,21 @@ final class Notifier
         foreach ($channels as $channel) {
             $config = $channel->config ?? [];
 
+            // Only the services' own webhook hosts, and no redirects: a channel must never make
+            // the panel call an internal address (see WebhookUrl).
+            $webhook = isset($config['webhook_url']) && is_string($config['webhook_url'])
+                && WebhookUrl::allowed($channel->type, $config['webhook_url'])
+                ? $config['webhook_url'] : null;
+
             match ($channel->type) {
-                'slack' => isset($config['webhook_url']) && is_string($config['webhook_url'])
-                    ? Http::timeout(5)->post($config['webhook_url'], ['text' => $text])
+                'slack' => $webhook !== null
+                    ? Http::timeout(5)->withoutRedirecting()->post($webhook, ['text' => $text])
                     : null,
-                'discord' => isset($config['webhook_url']) && is_string($config['webhook_url'])
-                    ? Http::timeout(5)->post($config['webhook_url'], ['content' => $text])
+                'discord' => $webhook !== null
+                    ? Http::timeout(5)->withoutRedirecting()->post($webhook, ['content' => $text])
                     : null,
                 'telegram' => isset($config['bot_token'], $config['chat_id']) && is_string($config['bot_token'])
-                    ? Http::timeout(5)->post("https://api.telegram.org/bot{$config['bot_token']}/sendMessage", [
+                    ? Http::timeout(5)->withoutRedirecting()->post("https://api.telegram.org/bot{$config['bot_token']}/sendMessage", [
                         'chat_id' => $config['chat_id'],
                         'text' => $text,
                     ])

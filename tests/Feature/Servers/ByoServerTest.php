@@ -55,25 +55,45 @@ it('serves the bootstrap script with the public key and never the private key', 
         ->toContain("/byo/{$token}/ready");
 });
 
-it('rejects unknown or expired tokens', function () {
-    $owner = User::factory()->withPersonalTeam()->create();
-    [, $token] = createByo($this, $owner);
+/** The script served for a link that no longer works: it explains itself and exits 1. */
+function assertExpiredScript(TestCase $test, string $url, Server $server): void
+{
+    $script = $test->get($url)->assertOk()->getContent();
 
-    $this->get('/byo/'.str_repeat('x', 40).'.sh')->assertNotFound();
+    expect($script)->toContain('has expired or was already used')
+        ->toContain('exit 1')
+        ->not->toContain((string) $server->sshKey?->public_key)
+        ->not->toContain('/ready');
+}
+
+it('explains unknown or expired links instead of failing with a bare error status', function () {
+    $owner = User::factory()->withPersonalTeam()->create();
+    [$server, $token] = createByo($this, $owner);
+
+    assertExpiredScript($this, '/byo/'.str_repeat('x', 40).'.sh', $server);
 
     $this->travel(61)->minutes();
-    $this->get("/byo/{$token}.sh")->assertNotFound();
+    assertExpiredScript($this, "/byo/{$token}.sh", $server);
+    $this->post("/byo/{$token}/ready")->assertNotFound()->assertJsonPath('message', fn ($m) => str_contains($m, 'expired'));
 });
 
-it('only accepts the ready call from the server it was issued for', function () {
+it('accepts the ready call from behind a proxy or NAT (caller address differs from the server IP)', function () {
     $owner = User::factory()->withPersonalTeam()->create();
     [$server, $token] = createByo($this, $owner, '198.51.100.7');
 
-    $this->post("/byo/{$token}/ready")
-        ->assertStatus(422)
-        ->assertJson(['message' => 'Run the command on the server you added (198.51.100.7).']);
+    $this->withServerVariables(['REMOTE_ADDR' => '172.70.1.1'])->post("/byo/{$token}/ready")->assertOk();
 
-    expect($server->fresh()->status)->toBe(ServerStatus::Pending);
+    expect($server->fresh()->status)->toBe(ServerStatus::Connecting);
+    Bus::assertDispatched(WaitForSsh::class);
+});
+
+it('reports curl failures from the ready call with the panel message', function () {
+    $owner = User::factory()->withPersonalTeam()->create();
+    [, $token] = createByo($this, $owner);
+
+    expect($this->get("/byo/{$token}.sh")->getContent())
+        ->toContain('--fail-with-body')
+        ->toContain('Check connection');
 });
 
 it('starts provisioning when the server calls in, and the token stops working', function () {
@@ -85,7 +105,7 @@ it('starts provisioning when the server calls in, and the token stops working', 
     expect($server->fresh()->status)->toBe(ServerStatus::Connecting)
         ->and($server->fresh()->byo_token_hash)->toBeNull();
     Bus::assertDispatched(WaitForSsh::class);
-    $this->get("/byo/{$token}.sh")->assertNotFound();
+    assertExpiredScript($this, "/byo/{$token}.sh", $server);
 });
 
 it('lets the owner check the connection after adding the key by hand', function () {
@@ -104,6 +124,6 @@ it('can issue a new install command, which replaces the old one', function () {
 
     $this->actingAs($owner)->post("/servers/{$server->ulid}/byo-command")->assertRedirect();
 
-    $this->get("/byo/{$old}.sh")->assertNotFound();
+    assertExpiredScript($this, "/byo/{$old}.sh", $server);
     expect($server->fresh()->byo_token_hash)->not->toBe(hash('sha256', $old));
 });

@@ -77,6 +77,7 @@ export type CronJobRow = {
     command: string;
     description: string | null;
     appName: string | null;
+    applicationUlid?: string | null;
 };
 
 export type WorkerRow = {

@@ -81,6 +81,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->suspended_at !== null;
     }
 
+    /** Signs in with more than a password: confirmed two-factor codes or a passkey. */
+    public function hasSecondFactor(): bool
+    {
+        return $this->hasEnabledTwoFactorAuthentication() || $this->passkeys()->exists();
+    }
+
     /**
      * @return BelongsToMany<Team, $this, TeamMember, 'membership'>
      */

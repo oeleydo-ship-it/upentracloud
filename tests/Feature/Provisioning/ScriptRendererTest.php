@@ -94,7 +94,7 @@ it('appends the platform key once and calls home from the bootstrap script', fun
     $script = render('byo-bootstrap', ['publicKey' => 'ssh-ed25519 AAAA upentra', 'readyUrl' => 'https://app.upentra.test/byo/abc/ready']);
 
     expect($script)->toContain("grep -qxF 'ssh-ed25519 AAAA upentra' /root/.ssh/authorized_keys")
-        ->toContain("curl -4 -fsS -X POST 'https://app.upentra.test/byo/abc/ready'")
+        ->toContain("--fail-with-body --max-time 30 -X POST 'https://app.upentra.test/byo/abc/ready'")
         ->toContain('24.04');
 });
 
@@ -116,9 +116,10 @@ it('hardens SSH in a drop-in that wins over images that allow passwords, and ver
         ->toContain("grep -qi '^passwordauthentication no'");
 });
 
-it('calls home over IPv4 so the ready check matches the address the user entered', function () {
+it('calls home and shows the panel message if that fails', function () {
     expect(render('byo-bootstrap', ['publicKey' => 'k', 'readyUrl' => 'https://x/ready']))
-        ->toContain("curl -4 -fsS -X POST 'https://x/ready'");
+        ->toContain("curl -sS --fail-with-body --max-time 30 -X POST 'https://x/ready'")
+        ->toContain('printf \'  %s\n\' "$reply" >&2');
 });
 
 it('keeps the newline after @sh with nested parentheses', function () {

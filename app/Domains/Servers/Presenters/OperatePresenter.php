@@ -12,6 +12,7 @@ use App\Domains\Databases\Models\DatabaseUser;
 use App\Domains\Scheduling\Models\CronJob;
 use App\Domains\Scheduling\Models\Worker;
 use App\Domains\Servers\Models\Server;
+use App\Domains\Shared\Support\Shell;
 use Illuminate\Support\Collection;
 
 /**
@@ -172,6 +173,7 @@ final class OperatePresenter
                 'command' => $job->command,
                 'description' => $job->description,
                 'appName' => $job->application?->name,
+                'applicationUlid' => $job->application?->ulid,
             ])->all());
     }
 
@@ -196,6 +198,34 @@ final class OperatePresenter
 
         return array_values(Application::query()->where('server_id', $server->id)->where('type', AppType::Laravel)->orderBy('name')->get()
             ->map(fn (Application $a) => ['ulid' => $a->ulid, 'name' => $a->name, 'hasScheduler' => in_array($a->id, $scheduled, true)])->all());
+    }
+
+    /**
+     * Apps on the server with a ready-to-run cron command for each, so the New cron job form
+     * can fill itself in. The commands are harmless as filled in (they list commands or
+     * scripts); the user replaces the last part with the job they want.
+     *
+     * @return list<array{ulid: string, name: string, command: string, description: string}>
+     */
+    public function cronApps(Server $server): array
+    {
+        return array_values(Application::query()->where('server_id', $server->id)->orderBy('name')->get()
+            ->map(fn (Application $a) => self::cronApp($a))->all());
+    }
+
+    /** @return array{ulid: string, name: string, command: string, description: string} */
+    public static function cronApp(Application $app): array
+    {
+        $current = Shell::quote($app->path().'/current');
+        $type = $app->detected_type ?? $app->type;
+
+        [$command, $description] = match (true) {
+            $type === AppType::Laravel => ["cd {$current} && php artisan list >> /dev/null 2>&1", "Artisan command for {$app->name}"],
+            $type->usesNode() => ["cd {$current} && npm run >> /dev/null 2>&1", "npm script for {$app->name}"],
+            default => ['cd '.Shell::quote($app->path()).' && ls >> /dev/null 2>&1', "Task for {$app->name}"],
+        };
+
+        return ['ulid' => $app->ulid, 'name' => $app->name, 'command' => $command, 'description' => $description];
     }
 
     /** @return array<string, mixed> */

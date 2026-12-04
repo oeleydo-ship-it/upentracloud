@@ -53,7 +53,8 @@ it('deploys a template app without git, install or build', function () {
 
     $scripts = allScripts($this->ssh);
     expect($scripts)->not->toContain('git clone')
-        ->toContain("docker compose -p 'blog-app' pull")
+        ->toContain("until docker compose -p 'blog-app' pull --quiet; do")
+        ->toContain('Retrying in')
         ->toContain("docker compose -p 'blog-app' up -d --remove-orphans")
         ->toContain("'server 127.0.0.1:{$app->port_blue};'")
         ->toContain("'http://127.0.0.1:{$app->port_blue}/ghost'");

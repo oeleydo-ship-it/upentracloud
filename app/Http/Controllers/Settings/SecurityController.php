@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Settings;
 use App\Actions\Auth\ListUserSessions;
 use App\Actions\Auth\RevokeUserSessions;
 use App\Domains\Audit\Services\SecurityEventRecorder;
+use App\Domains\Teams\Tenancy\CurrentTeam;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Middleware\RequireTeamTwoFactor;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use App\Models\User;
@@ -25,6 +28,7 @@ class SecurityController extends Controller
     public function edit(
         TwoFactorAuthenticationRequest $request,
         ListUserSessions $sessions,
+        CurrentTeam $currentTeam,
         #[CurrentUser] User $user,
     ): Response {
         $props = [
@@ -48,6 +52,7 @@ class SecurityController extends Controller
                 : [],
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
             'sessions' => $sessions->handle($user, $request->session()->getId()),
+            'secondFactorRequired' => $this->secondFactorRequired($user, $currentTeam),
         ];
 
         if (Features::canManageTwoFactorAuthentication()) {
@@ -58,6 +63,20 @@ class SecurityController extends Controller
         }
 
         return Inertia::render('settings/security', $props);
+    }
+
+    /** Why this user must add 2FA or a passkey (admin area, or the current team), or null. */
+    private function secondFactorRequired(User $user, CurrentTeam $currentTeam): ?string
+    {
+        if ($user->hasSecondFactor()) {
+            return null;
+        }
+
+        if ($user->is_super_admin) {
+            return EnsureSuperAdmin::SECOND_FACTOR_MESSAGE;
+        }
+
+        return $currentTeam->get()?->require_two_factor ? RequireTeamTwoFactor::MESSAGE : null;
     }
 
     /**
