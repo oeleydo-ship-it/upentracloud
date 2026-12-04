@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
@@ -26,6 +26,7 @@ type TemplateForm = {
     environment_variables: TemplateVariable[];
     docker_template: string;
     installed: boolean;
+    updateAvailable: boolean;
 };
 
 const selectClass = 'h-9 rounded-md border border-input bg-card px-2';
@@ -122,6 +123,11 @@ export default function EditTemplate({
         </div>
     );
 
+    const pageErrors = usePage().props.errors as Record<
+        string,
+        string | undefined
+    >;
+
     return (
         <>
             <Head title={template ? `Edit ${template.name}` : 'Add template'} />
@@ -139,6 +145,35 @@ export default function EditTemplate({
                         they were installed with.
                     </p>
                 </div>
+
+                {template?.updateAvailable ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 text-sm">
+                        <p className="max-w-xl text-muted-foreground">
+                            This template's file changed since you edited it.
+                            Applying the file replaces your edits; existing
+                            installs aren't changed until their owners re-apply.
+                        </p>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() =>
+                                router.post(
+                                    `/admin/templates/${template.id}/apply-file`,
+                                    {},
+                                    {
+                                        onBefore: () =>
+                                            window.confirm(
+                                                'Replace your edits with the template file?',
+                                            ),
+                                    },
+                                )
+                            }
+                        >
+                            Apply file update
+                        </Button>
+                        <InputError message={pageErrors.file} />
+                    </div>
+                ) : null}
 
                 <section className="grid gap-5 sm:grid-cols-2">
                     {field('name', 'Name')}

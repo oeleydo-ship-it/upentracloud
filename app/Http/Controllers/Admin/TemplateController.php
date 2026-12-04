@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domains\Marketplace\Actions\ApplyTemplateFile;
 use App\Domains\Marketplace\Actions\SaveTemplate;
 use App\Domains\Marketplace\Enums\TemplateCategory;
 use App\Domains\Marketplace\Models\Template;
@@ -29,6 +30,7 @@ class TemplateController extends Controller
                     'version' => $t->version,
                     'isActive' => $t->is_active,
                     'installs' => (int) $t->getAttribute('installs_count'),
+                    'updateAvailable' => $t->update_available,
                 ])->values()->all(),
         ]);
     }
@@ -67,6 +69,14 @@ class TemplateController extends Controller
         return back();
     }
 
+    public function applyFile(Template $template, ApplyTemplateFile $apply): RedirectResponse
+    {
+        $apply->handle($template);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Updated {$template->name} from its template file."]);
+
+        return back();
+    }
+
     private function form(?Template $template): Response
     {
         return Inertia::render('admin/templates/edit', [
@@ -86,6 +96,7 @@ class TemplateController extends Controller
                 'environment_variables' => $template->environment_variables,
                 'docker_template' => $template->docker_template,
                 'installed' => $template->installs()->exists(),
+                'updateAvailable' => $template->update_available,
             ],
             'categories' => array_map(fn (TemplateCategory $c) => ['value' => $c->value, 'label' => $c->label()], TemplateCategory::cases()),
         ]);

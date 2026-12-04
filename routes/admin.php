@@ -48,6 +48,7 @@ Route::post('templates', [TemplateController::class, 'store'])->name('templates.
 Route::get('templates/{template}/edit', [TemplateController::class, 'edit'])->name('templates.edit');
 Route::put('templates/{template}', [TemplateController::class, 'update'])->name('templates.update');
 Route::post('templates/{template}/toggle', [TemplateController::class, 'toggle'])->name('templates.toggle');
+Route::post('templates/{template}/apply-file', [TemplateController::class, 'applyFile'])->name('templates.apply-file');
 
 Route::get('plans', [PlanController::class, 'index'])->name('plans.index');
 Route::put('plans/settings', [PlanController::class, 'settings'])->name('plans.settings');

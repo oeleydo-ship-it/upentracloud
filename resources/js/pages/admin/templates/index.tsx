@@ -1,4 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { StatusDot } from '@/components/upentra/status-dot';
 
@@ -10,6 +11,7 @@ type Row = {
     version: string;
     isActive: boolean;
     installs: number;
+    updateAvailable: boolean;
 };
 
 export default function AdminTemplates({ templates }: { templates: Row[] }) {
@@ -76,6 +78,14 @@ export default function AdminTemplates({ templates }: { templates: Row[] }) {
                                     </td>
                                     <td className="px-3 py-2.5 font-mono text-xs">
                                         {t.version}
+                                        {t.updateAvailable ? (
+                                            <Badge
+                                                variant="secondary"
+                                                className="ml-2 font-sans"
+                                            >
+                                                Update available
+                                            </Badge>
+                                        ) : null}
                                     </td>
                                     <td className="px-3 py-2.5 tabular-nums">
                                         {t.installs}
