@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Providers\Drivers;
 
+use App\Domains\Providers\Contracts\RestoresSnapshots;
 use App\Domains\Providers\Data\CreateServerData;
 use App\Domains\Providers\Data\ProviderMetrics;
 use App\Domains\Providers\Data\ProviderRegion;
@@ -14,7 +15,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 
 /** Hetzner Cloud API v1. Prices are gross (incl. VAT) in EUR. */
-final class HetznerProvider extends HttpCloudProvider
+final class HetznerProvider extends HttpCloudProvider implements RestoresSnapshots
 {
     public const IMAGE = 'ubuntu-24.04';
 
@@ -135,6 +136,25 @@ final class HetznerProvider extends HttpCloudProvider
     public function snapshot(string $providerId, string $name): void
     {
         $this->send('POST', "/servers/{$providerId}/actions/create_image", ['type' => 'snapshot', 'description' => $name]);
+    }
+
+    /** Rebuilds the server from the newest snapshot it took with this description. */
+    public function restoreSnapshot(string $providerId, string $name): bool
+    {
+        /** @var list<array{id: int|string, description?: string|null, created_from?: array{id?: int|string}|null}> $images */
+        $images = $this->send('GET', '/images', ['type' => 'snapshot', 'sort' => 'created:desc', 'per_page' => 50])['images'] ?? [];
+
+        $image = collect($images)->first(fn (array $i): bool => ($i['description'] ?? null) === $name
+            && (string) ($i['created_from']['id'] ?? '') === $providerId);
+
+        if ($image === null) {
+            return false;
+        }
+
+        // The response may carry a new root password; it's deliberately discarded.
+        $this->send('POST', "/servers/{$providerId}/actions/rebuild", ['image' => (string) $image['id']]);
+
+        return true;
     }
 
     public function getMetrics(string $providerId): ProviderMetrics

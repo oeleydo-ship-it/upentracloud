@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Providers\Drivers;
 
+use App\Domains\Providers\Contracts\RestoresSnapshots;
 use App\Domains\Providers\Data\CreateServerData;
 use App\Domains\Providers\Data\ProviderMetrics;
 use App\Domains\Providers\Data\ProviderRegion;
@@ -14,7 +15,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 
 /** DigitalOcean API v2 (droplets). */
-final class DigitalOceanProvider extends HttpCloudProvider
+final class DigitalOceanProvider extends HttpCloudProvider implements RestoresSnapshots
 {
     public const IMAGE = 'ubuntu-24-04-x64';
 
@@ -140,6 +141,23 @@ final class DigitalOceanProvider extends HttpCloudProvider
     public function snapshot(string $providerId, string $name): void
     {
         $this->action($providerId, ['type' => 'snapshot', 'name' => $name]);
+    }
+
+    /** Restores the droplet from the newest of its own snapshots with this name. */
+    public function restoreSnapshot(string $providerId, string $name): bool
+    {
+        /** @var list<array{id: int|string, name?: string}> $snapshots */
+        $snapshots = $this->send('GET', "/droplets/{$providerId}/snapshots", ['per_page' => 200])['snapshots'] ?? [];
+
+        $snapshot = collect($snapshots)->last(fn (array $s): bool => ($s['name'] ?? null) === $name);
+
+        if ($snapshot === null) {
+            return false;
+        }
+
+        $this->action($providerId, ['type' => 'restore', 'image' => (int) $snapshot['id']]);
+
+        return true;
     }
 
     /**

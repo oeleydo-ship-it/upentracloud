@@ -20,6 +20,7 @@ use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Billing\Services\TeamPlan;
 use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Providers\ProviderManager;
+use App\Domains\Servers\Actions\RestoreServerSnapshot;
 use App\Domains\Servers\Enums\ServerMode;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
@@ -114,6 +115,8 @@ class BackupsController extends Controller
                 'serverUlid' => $sn->server->ulid,
                 'serverName' => $sn->server->name,
                 'provider' => $sn->server->provider_type?->label() ?? 'Custom Server',
+                'replacesDisk' => RestoreServerSnapshot::replacesDisk($sn->server),
+                'canRestore' => $sn->status === 'completed' && $sn->server->status === ServerStatus::Ready && RestoreServerSnapshot::supports($sn->server),
                 'createdAt' => $sn->created_at->toIso8601String(),
             ])
             ->values()
@@ -200,8 +203,7 @@ class BackupsController extends Controller
                 throw ValidationException::withMessages(['name' => "Provider snapshot failed: {$e->getMessage()}"]);
             }
         } else {
-            $safe = preg_replace('/[^a-zA-Z0-9._-]/', '-', $name) ?: 'snapshot';
-            $archive = Shell::quote("/var/backups/upentra/{$safe}.tar.gz");
+            $archive = Shell::quote((new ServerSnapshot(['name' => $name]))->archivePath());
             $cmd = "mkdir -p /var/backups/upentra && tar -czf {$archive} /etc/nginx /etc/ssh /home/upentra/apps 2>/dev/null || true";
             try {
                 $ssh->execute($server, $cmd, timeout: 120);
@@ -220,6 +222,17 @@ class BackupsController extends Controller
         $providerLabel = $server->provider_type?->label() ?? 'Custom SSH';
         $audit->record('server.snapshot_created', $server, ['snapshot' => $name, 'provider' => $providerLabel]);
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$providerLabel} OS snapshot '{$snapshot->name}' initiated for {$server->name}."]);
+
+        return back();
+    }
+
+    /** Puts the snapshot's server back to it. The server's name must be typed to confirm. */
+    public function restoreSnapshot(Request $request, ServerSnapshot $snapshot, RestoreServerSnapshot $restore): RedirectResponse
+    {
+        Gate::authorize('manage', $snapshot->server);
+
+        $restore->handle($snapshot, (string) $request->string('confirm'));
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Restoring {$snapshot->server->name} from {$snapshot->name}."]);
 
         return back();
     }

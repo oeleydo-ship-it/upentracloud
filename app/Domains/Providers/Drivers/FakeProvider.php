@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Providers\Drivers;
 
 use App\Domains\Providers\Contracts\CloudProvider;
+use App\Domains\Providers\Contracts\RestoresSnapshots;
 use App\Domains\Providers\Data\CreateServerData;
 use App\Domains\Providers\Data\ProviderMetrics;
 use App\Domains\Providers\Data\ProviderRegion;
@@ -21,7 +22,7 @@ use Illuminate\Support\Str;
  * singleton so jobs and requests in one process share its state.
  * A new server reports Provisioning until it is polled once, then Active.
  */
-final class FakeProvider implements CloudProvider
+final class FakeProvider implements CloudProvider, RestoresSnapshots
 {
     public const IPV4 = '203.0.113.10';
 
@@ -178,6 +179,14 @@ final class FakeProvider implements CloudProvider
     {
         $this->find($providerId);
         $this->actions[] = "snapshot:{$providerId}:{$name}";
+    }
+
+    public function restoreSnapshot(string $providerId, string $name): bool
+    {
+        $this->find($providerId);
+        $this->actions[] = "restore:{$providerId}:{$name}";
+
+        return true;
     }
 
     public function getMetrics(string $providerId): ProviderMetrics

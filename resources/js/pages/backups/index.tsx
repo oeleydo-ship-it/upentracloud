@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/upentra/empty-state';
 import { PlanLimitAlert } from '@/components/upentra/plan-limit-alert';
+import { RestoreSnapshotDialog } from '@/components/upentra/restore-snapshot-dialog';
 import type { QuotaStatus } from '@/components/upentra/plan-limit-alert';
 import { type Status, StatusDot } from '@/components/upentra/status-dot';
 import { cn } from '@/lib/utils';
@@ -83,6 +84,8 @@ type SnapshotRow = {
     serverUlid: string;
     serverName: string;
     provider: string;
+    canRestore: boolean;
+    replacesDisk: boolean;
     createdAt: string;
 };
 
@@ -469,11 +472,20 @@ export default function BackupsIndex({
                                                         sn.createdAt,
                                                     ).toLocaleString()}
                                                 </td>
-                                                <td className="px-4 py-3 text-right">
+                                                <td className="flex items-center justify-end gap-1 px-4 py-3">
+                                                    {sn.canRestore ? (
+                                                        <RestoreSnapshotDialog
+                                                            snapshot={sn}
+                                                            wholeDisk={
+                                                                sn.replacesDisk
+                                                            }
+                                                        />
+                                                    ) : null}
                                                     <Button
                                                         type="button"
                                                         variant="ghost"
                                                         size="sm"
+                                                        aria-label={`Remove snapshot ${sn.name}`}
                                                         onClick={() => {
                                                             if (
                                                                 confirm(

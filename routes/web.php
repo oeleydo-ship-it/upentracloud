@@ -132,6 +132,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('backups', [BackupsController::class, 'index'])->name('backups.index');
     Route::post('backups/snapshots', [BackupsController::class, 'storeSnapshot'])->middleware('throttle:10,1')->name('backups.snapshots.store');
     Route::delete('backups/snapshots/{snapshot}', [BackupsController::class, 'destroySnapshot'])->name('backups.snapshots.destroy');
+    Route::post('backups/snapshots/{snapshot}/restore', [BackupsController::class, 'restoreSnapshot'])->middleware('throttle:5,1')->name('backups.snapshots.restore');
     Route::post('backups/destinations', [BackupsController::class, 'storeDestination'])->middleware('throttle:20,1')->name('backups.destinations.store');
     Route::delete('backups/destinations/{destination}', [BackupsController::class, 'destroyDestination'])->name('backups.destinations.destroy');
     Route::post('backups/schedules', [BackupsController::class, 'storeSchedule'])->middleware('throttle:20,1')->name('backups.schedules.store');

@@ -28,6 +28,14 @@ class ServerSnapshot extends Model
 
     protected $fillable = ['team_id', 'server_id', 'name', 'status'];
 
+    /** Where a custom server's snapshot archive lives on that server. */
+    public function archivePath(): string
+    {
+        $safe = preg_replace('/[^a-zA-Z0-9._-]/', '-', $this->name) ?: 'snapshot';
+
+        return "/var/backups/upentra/{$safe}.tar.gz";
+    }
+
     /**
      * @return BelongsTo<Server, $this>
      */
