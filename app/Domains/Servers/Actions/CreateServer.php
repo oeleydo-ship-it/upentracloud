@@ -7,8 +7,8 @@ namespace App\Domains\Servers\Actions;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Gateways\FakeBillingGateway;
+use App\Domains\Billing\Models\ManagedServerPlan;
 use App\Domains\Billing\Services\PlanLimitGuard;
-use App\Domains\Billing\Services\ServerPricing;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
@@ -57,7 +57,10 @@ final class CreateServer
 
         try {
             $server = DB::transaction(function () use ($team, $mode, $input, $attributes): Server {
-                app(PlanLimitGuard::class)->ensure($team, 'servers');
+                // The platform plan limits own-provider and BYO servers; managed ones are paid per server.
+                if ($mode !== ServerMode::Managed) {
+                    app(PlanLimitGuard::class)->ensure($team, 'servers');
+                }
 
                 return $this->insert($team, $mode, $input, $attributes);
             });
@@ -68,7 +71,8 @@ final class CreateServer
 
         $this->audit->record('server.created', $server, ['name' => $server->name, 'mode' => $mode->value], $team);
 
-        if ($mode->usesProvider()) {
+        // A monthly managed server is created at the provider once its checkout is paid.
+        if ($mode->usesProvider() && ! $server->awaitingPayment()) {
             $this->pipeline->start($server);
         }
 
@@ -144,26 +148,29 @@ final class CreateServer
             return $attributes;
         }
 
-        // Managed servers are billed to the team: priced first (no markup, no sale), then a
-        // card must be on file. The price is snapshotted so later changes never reprice it.
-        $price = app(ServerPricing::class)->quote($size);
+        // Managed servers are sold as monthly plans, one per size, each server its own
+        // subscription. The price is snapshotted so later changes never reprice it.
+        $plan = ManagedServerPlan::forSize($account->type, $size->slug)
+            ?? throw ValidationException::withMessages(['size' => "That size isn't sold as a managed server."]);
+        $attributes = [...$attributes, 'managed_plan_id' => $plan->id, 'hourly_price' => null, 'monthly_cap' => $plan->price_monthly];
 
-        if ((bool) $this->settings->get(PlatformSettingKey::BillingRequirePaymentForManaged)) {
-            if ($team->dunning_step !== null && $team->dunning_step !== 'deleted') {
-                throw ValidationException::withMessages(['payment' => 'Pay the overdue invoice in Billing before creating managed servers.']);
-            }
-
-            $gateway = app(BillingGateway::class);
-            if ($gateway instanceof FakeBillingGateway && ! app()->runningUnitTests()) {
-                throw ValidationException::withMessages(['payment' => 'Managed server billing is not configured yet. Configure Stripe in SuperAdmin → Settings first.']);
-            }
-
-            if (! $gateway->hasPaymentMethod($team)) {
-                throw ValidationException::withMessages(['payment' => 'Add a payment method and active subscription in Billing before creating a managed server.']);
-            }
+        if (! (bool) $this->settings->get(PlatformSettingKey::BillingRequirePaymentForManaged)) {
+            return $attributes;
         }
 
-        return [...$attributes, 'hourly_price' => $price['hourly'], 'monthly_cap' => $price['monthly']];
+        if ($team->dunning_step !== null && $team->dunning_step !== 'deleted') {
+            throw ValidationException::withMessages(['payment' => 'Pay the overdue invoice in Billing before creating managed servers.']);
+        }
+
+        if (app(BillingGateway::class) instanceof FakeBillingGateway && ! app()->runningUnitTests()) {
+            throw ValidationException::withMessages(['payment' => 'Managed server billing is not configured yet. Configure Stripe in SuperAdmin → Settings first.']);
+        }
+
+        if (! $plan->purchasable()) {
+            throw ValidationException::withMessages(['size' => "That size can't be bought right now."]);
+        }
+
+        return [...$attributes, 'payment_pending_at' => now()];
     }
 
     private function platformAccount(string $type): ProviderAccount

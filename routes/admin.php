@@ -3,10 +3,12 @@
 use App\Http\Controllers\Admin\DeploymentController;
 use App\Http\Controllers\Admin\HealthController;
 use App\Http\Controllers\Admin\LogController;
+use App\Http\Controllers\Admin\ManagedServerPlanController;
 use App\Http\Controllers\Admin\MarkupRuleController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\PlatformProviderController;
 use App\Http\Controllers\Admin\PlatformSettingsController;
+use App\Http\Controllers\Admin\ProviderSizeController;
 use App\Http\Controllers\Admin\RevenueController;
 use App\Http\Controllers\Admin\ServerController;
 use App\Http\Controllers\Admin\SubscriptionController;
@@ -37,6 +39,8 @@ Route::post('providers', [PlatformProviderController::class, 'store'])->name('pr
 Route::put('providers/defaults', [PlatformProviderController::class, 'updateDefaults'])->name('providers.defaults');
 Route::delete('providers/{account}', [PlatformProviderController::class, 'destroy'])->name('providers.destroy');
 Route::post('providers/sync', [PlatformProviderController::class, 'sync'])->name('providers.sync');
+Route::post('providers/sizes', [ProviderSizeController::class, 'store'])->name('providers.sizes.store');
+Route::post('providers/sizes/{size}/hide', [ProviderSizeController::class, 'hide'])->name('providers.sizes.hide');
 
 Route::get('templates', [TemplateController::class, 'index'])->name('templates.index');
 Route::get('templates/create', [TemplateController::class, 'create'])->name('templates.create');
@@ -48,6 +52,9 @@ Route::post('templates/{template}/toggle', [TemplateController::class, 'toggle']
 Route::get('plans', [PlanController::class, 'index'])->name('plans.index');
 Route::put('plans/settings', [PlanController::class, 'settings'])->name('plans.settings');
 Route::put('plans/{plan}', [PlanController::class, 'update'])->name('plans.update');
+Route::post('managed-plans', [ManagedServerPlanController::class, 'store'])->name('managed-plans.store');
+Route::put('managed-plans/{managedPlan}', [ManagedServerPlanController::class, 'update'])->name('managed-plans.update');
+Route::delete('managed-plans/{managedPlan}', [ManagedServerPlanController::class, 'destroy'])->name('managed-plans.destroy');
 Route::get('markup', [MarkupRuleController::class, 'index'])->name('markup.index');
 Route::post('markup', [MarkupRuleController::class, 'store'])->name('markup.store');
 Route::put('markup/{rule}', [MarkupRuleController::class, 'update'])->name('markup.update');

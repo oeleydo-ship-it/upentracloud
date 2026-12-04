@@ -34,8 +34,10 @@ type Size = {
     memoryMb: number;
     diskGb: number;
     priceMonthly: string;
-    /** Customer price of a managed server of this size; null until markup is set. */
+    /** Monthly price of a managed server of this size; null when the size isn't sold as managed. */
     managedPriceMonthly: string | null;
+    /** Name of the managed server plan for this size. */
+    managedPlan: string | null;
     currency: string;
     regions: string[];
 };
@@ -46,7 +48,6 @@ type Catalog = Record<
 type BillingGate = {
     required: boolean;
     gatewayConfigured: boolean;
-    hasPaymentMethod: boolean;
     hasOverdueInvoice: boolean;
     canProvision: boolean;
 };
@@ -62,14 +63,14 @@ const modeCards: {
         mode: 'managed',
         key: 'managed',
         title: 'Managed server',
-        body: 'We create it for you. One bill, no provider account needed.',
+        body: 'We create and run it for you. Billed monthly per server, no provider account needed.',
         icon: Cloud,
     },
     {
         mode: 'own_provider',
         key: 'ownProvider',
         title: 'Your provider account',
-        body: 'Create it in your DigitalOcean or Hetzner account. You pay them directly.',
+        body: 'Create it in your DigitalOcean, Hetzner or Contabo account. You pay them directly.',
         icon: KeyRound,
     },
     {
@@ -115,7 +116,9 @@ export default function CreateServer({
         (a) => a.ulid === query.get('account'),
     );
     const queryMode = (['managed', 'own_provider', 'byo'] as const).find(
-        (m) => m === query.get('mode') && modes[modeCards.find((c) => c.mode === m)!.key],
+        (m) =>
+            m === query.get('mode') &&
+            modes[modeCards.find((c) => c.mode === m)!.key],
     );
     const form = useForm({
         mode: (queryMode ?? '') as Mode | '',
@@ -138,8 +141,11 @@ export default function CreateServer({
             : (providerAccounts.find((a) => a.ulid === data.provider_account)
                   ?.type ?? '');
     const typeCatalog = catalog[providerType] ?? { regions: [], sizes: [] };
+    // Managed servers are sold only in the sizes that have a managed plan.
     const sizes = typeCatalog.sizes.filter(
-        (s) => data.region === '' || s.regions.includes(data.region),
+        (s) =>
+            (data.region === '' || s.regions.includes(data.region)) &&
+            (data.mode !== 'managed' || s.managedPriceMonthly !== null),
     );
     const selectedMode = available.find((c) => c.mode === data.mode);
     const selectedRegion = typeCatalog.regions.find(
@@ -147,10 +153,8 @@ export default function CreateServer({
     );
     const selectedSize = sizes.find((s) => s.slug === data.size);
     const estimatedMonthly = selectedSize
-        ? data.mode === 'managed'
-            ? selectedSize.managedPriceMonthly !== null
-                ? money(selectedSize.managedPriceMonthly, selectedSize.currency)
-                : 'Not priced yet'
+        ? data.mode === 'managed' && selectedSize.managedPriceMonthly !== null
+            ? money(selectedSize.managedPriceMonthly, selectedSize.currency)
             : money(selectedSize.priceMonthly, selectedSize.currency)
         : null;
 
@@ -158,11 +162,20 @@ export default function CreateServer({
         data.mode === 'managed' &&
         billingGate !== undefined &&
         !billingGate.canProvision;
-    const managedGateMessage = !billingGate?.gatewayConfigured
-        ? 'Managed server billing is not configured yet. A platform SuperAdmin must configure Stripe in Admin → Settings.'
-        : billingGate?.hasOverdueInvoice
-          ? 'Your team has an overdue invoice. Pay it in Billing before creating new managed servers.'
-          : 'A payment method and active billing subscription are required before provisioning a Managed server.';
+    // Each managed server is paid for at checkout, so only these stop a team from buying one.
+    const managedGateTitle = billingGate?.gatewayConfigured
+        ? 'Pay the overdue invoice first'
+        : "Managed servers can't be bought yet";
+    const managedGateMessage = billingGate?.gatewayConfigured
+        ? 'Your team has an overdue invoice. Pay it in Billing before creating new managed servers.'
+        : 'Managed server billing is not configured yet. A platform SuperAdmin must configure Stripe in Admin → Settings.';
+    const submitLabel = managedPaymentBlocked
+        ? 'Not available yet'
+        : data.mode === 'byo'
+          ? 'Add server'
+          : data.mode === 'managed' && billingGate?.required !== false
+            ? 'Continue to payment'
+            : 'Create server';
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -193,7 +206,8 @@ export default function CreateServer({
                             Add server
                         </h1>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            Provision a new cloud instance or connect an existing Ubuntu 24.04 host.
+                            Provision a new cloud instance or connect an
+                            existing Ubuntu 24.04 host.
                         </p>
                     </div>
                     <Link
@@ -204,7 +218,10 @@ export default function CreateServer({
                     </Link>
                 </div>
 
-                <PlanLimitAlert quota={quota} />
+                {/* The platform plan limits own-provider and BYO servers; managed ones are paid per server. */}
+                {data.mode !== 'managed' ? (
+                    <PlanLimitAlert quota={quota} />
+                ) : null}
 
                 <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
                     <div className="flex flex-col gap-6">
@@ -231,7 +248,7 @@ export default function CreateServer({
                                             className={cn(
                                                 'relative flex cursor-pointer flex-col gap-2.5 rounded-xl border bg-card p-4 transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
                                                 active
-                                                    ? 'border-signal bg-signal/[0.03] ring-1 ring-signal shadow-xs'
+                                                    ? 'border-signal bg-signal/[0.03] shadow-xs ring-1 ring-signal'
                                                     : 'hover:border-foreground/25 hover:bg-muted/30',
                                             )}
                                         >
@@ -270,7 +287,7 @@ export default function CreateServer({
                                                     </span>
                                                 ) : card.mode === 'managed' ? (
                                                     <span className="rounded-full bg-signal/10 px-2 py-0.5 text-[11px] font-medium text-signal">
-                                                        One bill
+                                                        Monthly
                                                     </span>
                                                 ) : null}
                                             </div>
@@ -299,7 +316,7 @@ export default function CreateServer({
                                             </div>
                                             <div>
                                                 <div className="text-sm font-semibold text-foreground">
-                                                    Payment required to provision a Managed server
+                                                    {managedGateTitle}
                                                 </div>
                                                 <p className="mt-0.5 text-xs text-muted-foreground">
                                                     {managedGateMessage}
@@ -329,7 +346,8 @@ export default function CreateServer({
                                                 Server details &amp; location
                                             </h2>
                                             <p className="text-xs text-muted-foreground">
-                                                Set your hostname and where the server should run.
+                                                Set your hostname and where the
+                                                server should run.
                                             </p>
                                         </div>
                                     </div>
@@ -353,7 +371,8 @@ export default function CreateServer({
                                                 required
                                             />
                                             <p className="text-xs text-muted-foreground">
-                                                Lowercase letters, numbers, and dashes.
+                                                Lowercase letters, numbers, and
+                                                dashes.
                                             </p>
                                             <InputError message={errors.name} />
                                         </div>
@@ -396,7 +415,9 @@ export default function CreateServer({
                                                         }
                                                     />
                                                     <InputError
-                                                        message={errors.ssh_port}
+                                                        message={
+                                                            errors.ssh_port
+                                                        }
                                                     />
                                                 </div>
                                             </div>
@@ -411,7 +432,9 @@ export default function CreateServer({
                                                             type="button"
                                                             disabled={syncing}
                                                             onClick={() => {
-                                                                setSyncing(true);
+                                                                setSyncing(
+                                                                    true,
+                                                                );
                                                                 router.post(
                                                                     '/servers/sync-catalog',
                                                                     {
@@ -420,10 +443,11 @@ export default function CreateServer({
                                                                     },
                                                                     {
                                                                         preserveScroll: true,
-                                                                        onFinish: () =>
-                                                                            setSyncing(
-                                                                                false,
-                                                                            ),
+                                                                        onFinish:
+                                                                            () =>
+                                                                                setSyncing(
+                                                                                    false,
+                                                                                ),
                                                                     },
                                                                 );
                                                             }}
@@ -453,7 +477,7 @@ export default function CreateServer({
                                                             size: '',
                                                         }))
                                                     }
-                                                    className="h-9 rounded-md border border-input bg-background px-2.5 text-sm shadow-2xs focus:border-signal focus:outline-none focus:ring-1 focus:ring-signal"
+                                                    className="h-9 rounded-md border border-input bg-background px-2.5 text-sm shadow-2xs focus:border-signal focus:ring-1 focus:ring-signal focus:outline-none"
                                                     required
                                                 >
                                                     <option value="" disabled>
@@ -475,7 +499,8 @@ export default function CreateServer({
                                                     )}
                                                 </select>
                                                 <p className="text-xs text-muted-foreground">
-                                                    Select the datacenter closest to your users.
+                                                    Select the datacenter
+                                                    closest to your users.
                                                 </p>
                                                 {catalogErrors[
                                                     providerType
@@ -533,7 +558,8 @@ export default function CreateServer({
                                     {data.mode === 'own_provider' &&
                                         (providerAccounts.length === 0 ? (
                                             <div className="rounded-lg border border-dashed bg-muted/30 p-3.5 text-sm text-muted-foreground">
-                                                Connect a provider account first:{' '}
+                                                Connect a provider account
+                                                first:{' '}
                                                 <Link
                                                     className="font-medium text-signal underline"
                                                     href="/servers/create/provider"
@@ -584,7 +610,8 @@ export default function CreateServer({
                                                     href="/servers/create/provider"
                                                     className="text-xs font-medium text-signal hover:underline"
                                                 >
-                                                    Connect another provider account
+                                                    Connect another provider
+                                                    account
                                                 </Link>
                                             </div>
                                         ))}
@@ -603,7 +630,9 @@ export default function CreateServer({
                                                         Choose server size
                                                     </h2>
                                                     <p className="text-xs text-muted-foreground">
-                                                        Select compute, memory, and NVMe storage capacity.
+                                                        Select compute, memory,
+                                                        and NVMe storage
+                                                        capacity.
                                                     </p>
                                                 </div>
                                             </div>
@@ -619,19 +648,14 @@ export default function CreateServer({
                                             {sizes.map((s) => {
                                                 const active =
                                                     data.size === s.slug;
-                                                const priceText =
-                                                    data.mode === 'managed'
-                                                        ? s.managedPriceMonthly ===
-                                                          null
-                                                            ? 'Not priced yet'
-                                                            : money(
-                                                                  s.managedPriceMonthly,
-                                                                  s.currency,
-                                                              )
-                                                        : money(
-                                                              s.priceMonthly,
-                                                              s.currency,
-                                                          );
+                                                const priceText = money(
+                                                    data.mode === 'managed' &&
+                                                        s.managedPriceMonthly !==
+                                                            null
+                                                        ? s.managedPriceMonthly
+                                                        : s.priceMonthly,
+                                                    s.currency,
+                                                );
 
                                                 return (
                                                     <label
@@ -661,7 +685,11 @@ export default function CreateServer({
                                                             />
                                                             <div>
                                                                 <div className="text-sm font-semibold">
-                                                                    {s.name}
+                                                                    {data.mode ===
+                                                                        'managed' &&
+                                                                    s.managedPlan
+                                                                        ? s.managedPlan
+                                                                        : s.name}
                                                                 </div>
                                                                 <div className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground tabular-nums">
                                                                     <span className="inline-flex items-center gap-1">
@@ -690,17 +718,21 @@ export default function CreateServer({
                                                             <div className="text-sm font-semibold">
                                                                 {priceText}
                                                             </div>
-                                                            {priceText !==
-                                                                'Not priced yet' && (
-                                                                <div className="text-[11px] text-muted-foreground">
-                                                                    per month
-                                                                </div>
-                                                            )}
+                                                            <div className="text-[11px] text-muted-foreground">
+                                                                per month
+                                                            </div>
                                                         </div>
                                                     </label>
                                                 );
                                             })}
                                         </fieldset>
+                                        {sizes.length === 0 ? (
+                                            <p className="text-sm text-muted-foreground">
+                                                {data.mode === 'managed'
+                                                    ? 'No managed server plans are sold in this region yet. Try another region.'
+                                                    : 'No sizes are offered in this region.'}
+                                            </p>
+                                        ) : null}
                                         <InputError message={errors.size} />
                                         {billingErrors.payment ? (
                                             <p className="text-sm text-halt">
@@ -725,11 +757,7 @@ export default function CreateServer({
                                         }
                                         className="w-full"
                                     >
-                                        {managedPaymentBlocked
-                                            ? 'Payment required in Billing'
-                                            : data.mode === 'byo'
-                                              ? 'Add server'
-                                              : 'Create server'}
+                                        {submitLabel}
                                     </Button>
                                 </div>
                             </>
@@ -780,7 +808,11 @@ export default function CreateServer({
                                             Plan
                                         </dt>
                                         <dd className="font-medium tabular-nums">
-                                            {selectedSize?.name ?? '—'}
+                                            {(data.mode === 'managed'
+                                                ? selectedSize?.managedPlan
+                                                : null) ??
+                                                selectedSize?.name ??
+                                                '—'}
                                         </dd>
                                     </div>
                                 </>
@@ -798,7 +830,9 @@ export default function CreateServer({
 
                         <div className="flex items-baseline justify-between border-t pt-3.5">
                             <span className="text-xs font-medium text-muted-foreground">
-                                Estimated total
+                                {data.mode === 'managed'
+                                    ? 'Monthly price'
+                                    : 'Estimated total'}
                             </span>
                             <div className="text-right tabular-nums">
                                 <span className="text-lg font-semibold">
@@ -806,14 +840,25 @@ export default function CreateServer({
                                         ? 'Included'
                                         : (estimatedMonthly ?? '—')}
                                 </span>
-                                {estimatedMonthly &&
-                                    estimatedMonthly !== 'Not priced yet' && (
-                                        <span className="ml-1 text-xs text-muted-foreground">
-                                            /mo
-                                        </span>
-                                    )}
+                                {estimatedMonthly && data.mode !== 'byo' && (
+                                    <span className="ml-1 text-xs text-muted-foreground">
+                                        /mo
+                                    </span>
+                                )}
                             </div>
                         </div>
+                        {data.mode === 'managed' ? (
+                            <p className="-mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                                Billed monthly for this server, separate from
+                                your plan. Deleting it ends the billing; unused
+                                days are credited to your next invoice.
+                            </p>
+                        ) : data.mode === 'own_provider' ? (
+                            <p className="-mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                                Paid to your provider. Counts toward your plan's
+                                server limit.
+                            </p>
+                        ) : null}
 
                         <Button
                             disabled={
@@ -823,11 +868,7 @@ export default function CreateServer({
                             }
                             className="w-full"
                         >
-                            {managedPaymentBlocked
-                                ? 'Payment required in Billing'
-                                : data.mode === 'byo'
-                                  ? 'Add server'
-                                  : 'Create server'}
+                            {submitLabel}
                         </Button>
                     </aside>
                 </div>

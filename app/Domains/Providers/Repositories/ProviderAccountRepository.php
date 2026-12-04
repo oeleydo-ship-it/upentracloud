@@ -60,11 +60,13 @@ final class ProviderAccountRepository
     }
 
     /**
+     * @param  string|array<string, string>  $credentials  an API token, or the credential fields of the type
+     *
      * @throws ValidationException (key "token") when the provider rejects the token
      */
-    public function createForTeam(Team $team, ProviderType $type, string $name, string $token): ProviderAccount
+    public function createForTeam(Team $team, ProviderType $type, string $name, string|array $credentials): ProviderAccount
     {
-        return $this->create($team, $type, $name, ['token' => $token]);
+        return $this->create($team, $type, $name, is_string($credentials) ? ['token' => $credentials] : $credentials);
     }
 
     /**
@@ -91,11 +93,13 @@ final class ProviderAccountRepository
     }
 
     /**
+     * @param  string|array<string, string>  $credentials  an API token, or the credential fields of the type
+     *
      * @throws ValidationException (key "token") when the provider rejects the token
      */
-    public function createPlatform(ProviderType $type, string $name, string $token): ProviderAccount
+    public function createPlatform(ProviderType $type, string $name, string|array $credentials): ProviderAccount
     {
-        return $this->create(null, $type, $name, ['token' => $token]);
+        return $this->create(null, $type, $name, is_string($credentials) ? ['token' => $credentials] : $credentials);
     }
 
     /**
@@ -147,11 +151,13 @@ final class ProviderAccountRepository
         try {
             $valid = $this->providers->forType($type, $credentials)->validateCredentials();
         } catch (Throwable) {
-            throw ValidationException::withMessages(['token' => "Couldn't reach {$type->label()} to check the token. Try again."]);
+            throw ValidationException::withMessages(['token' => "Couldn't reach {$type->label()} to check the credentials. Try again."]);
         }
 
         if (! $valid) {
-            throw ValidationException::withMessages(['token' => "That token was rejected by {$type->label()}."]);
+            throw ValidationException::withMessages(['token' => count($type->credentialFields()) > 1
+                ? "{$type->label()} rejected those API credentials."
+                : "That token was rejected by {$type->label()}."]);
         }
     }
 }

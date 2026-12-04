@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 const MARKS: Record<string, { letters: string; className: string }> = {
     digitalocean: { letters: 'DO', className: 'bg-[#0069ff] text-white' },
     hetzner: { letters: 'H', className: 'bg-[#d50c2d] text-white' },
+    contabo: { letters: 'C', className: 'bg-[#1d4e89] text-white' },
     vultr: { letters: 'V', className: 'bg-[#007bfc] text-white' },
     linode: { letters: 'L', className: 'bg-[#00a95c] text-white' },
     aws: { letters: 'AWS', className: 'bg-[#232f3e] text-[#ff9900]' },

@@ -142,14 +142,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('servers/create', [ServerController::class, 'create'])->name('servers.create');
     Route::get('servers/create/provider', [ProviderConnectController::class, 'index'])->name('servers.providers');
-    Route::get('servers/create/provider/{type}', [ProviderConnectController::class, 'show'])->whereIn('type', ['digitalocean', 'hetzner'])->name('servers.providers.show');
-    Route::post('servers/create/provider/{type}', [ProviderConnectController::class, 'store'])->whereIn('type', ['digitalocean', 'hetzner'])->middleware('throttle:10,1')->name('servers.providers.store');
+    Route::get('servers/create/provider/{type}', [ProviderConnectController::class, 'show'])->whereIn('type', ['digitalocean', 'hetzner', 'contabo'])->name('servers.providers.show');
+    Route::post('servers/create/provider/{type}', [ProviderConnectController::class, 'store'])->whereIn('type', ['digitalocean', 'hetzner', 'contabo'])->middleware('throttle:10,1')->name('servers.providers.store');
     Route::get('providers/digitalocean/authorize', [ProviderConnectController::class, 'redirectToDigitalOcean'])->middleware('throttle:10,1')->name('providers.digitalocean.authorize');
     Route::get('providers/digitalocean/callback', [ProviderConnectController::class, 'callback'])->middleware('throttle:20,1')->name('providers.digitalocean.callback');
     Route::post('servers/bulk', [ServerActionController::class, 'bulkAction'])->middleware('throttle:20,1')->name('servers.bulk');
     Route::post('servers/sync-catalog', [ServerController::class, 'syncCatalog'])->middleware('throttle:10,1')->name('servers.sync-catalog');
     Route::post('servers', [ServerController::class, 'store'])->middleware('throttle:20,1')->name('servers.store');
     Route::get('servers/{server}', [ServerController::class, 'show'])->name('servers.show');
+    Route::post('servers/{server}/checkout', [ServerController::class, 'checkout'])->middleware('throttle:10,1')->name('servers.checkout');
     Route::post('servers/{server}/byo-command', [ServerController::class, 'byoCommand'])->name('servers.byo-command');
     Route::post('servers/{server}/connect', [ServerController::class, 'connect'])->name('servers.connect');
     Route::post('servers/{server}/reboot', [ServerActionController::class, 'reboot'])->name('servers.reboot');

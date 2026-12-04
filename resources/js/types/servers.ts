@@ -47,6 +47,11 @@ export type ServerDetail = ServerSummary & {
     hourlyCost?: string | null;
     monthlyCost: string | null;
     publicKey: string | null;
+    /** Managed server billed monthly on its own subscription. */
+    billedMonthly?: boolean;
+    priceMonthly?: string | null;
+    /** Waiting for its first payment; created at the provider once paid. */
+    awaitingPayment?: boolean;
     serviceStatus: Record<string, ServiceState> | null;
     hasAgent: boolean;
     unreachableSince: string | null;

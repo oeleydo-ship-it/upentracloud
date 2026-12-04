@@ -103,6 +103,10 @@ final class ServerPresenter
             'hourlyCost' => $server->hourly_cost,
             'monthlyCost' => $server->monthly_cost,
             'publicKey' => $server->sshKey?->public_key,
+            // Monthly managed servers: their price, and whether the first payment is still due.
+            'billedMonthly' => $server->billedMonthly(),
+            'priceMonthly' => $server->billedMonthly() ? $server->monthly_cap : null,
+            'awaitingPayment' => $server->awaitingPayment(),
         ];
     }
 

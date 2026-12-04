@@ -9,6 +9,7 @@ use App\Domains\Billing\Actions\ChangePlan;
 use App\Domains\Billing\Actions\StartCheckout;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Models\Plan;
+use App\Domains\Billing\Services\ManagedServerBilling;
 use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Billing\Services\TeamPlan;
 use App\Domains\Billing\Services\UsageMeter;
@@ -35,13 +36,13 @@ class BillingController extends Controller
         return to_route('teams.billing.show', $team);
     }
 
-    public function show(Team $team, UsageMeter $meter, PlanLimitGuard $limits): Response
+    public function show(Team $team, UsageMeter $meter, PlanLimitGuard $limits, ManagedServerBilling $managed): Response
     {
         Gate::authorize('view', $team);
         $plan = TeamPlan::for($team);
         $subscription = $team->subscription('default');
         $subscribed = $subscription?->valid() === true;
-        $trialEligible = $team->subscriptions()->doesntExist();
+        $trialEligible = $team->subscriptions()->where('type', 'default')->doesntExist();
 
         return Inertia::render('teams/billing', [
             'team' => ['ulid' => $team->ulid, 'name' => $team->name],
@@ -54,6 +55,8 @@ class BillingController extends Controller
             'trialEndsAt' => $subscribed && $subscription?->onTrial() ? $subscription->trial_ends_at?->toIso8601String() : null,
             'pastDue' => $team->past_due_since !== null,
             'usage' => $meter->currentMonth($team),
+            // Managed servers bought one by one, each billed monthly apart from the plan.
+            'managedServers' => $managed->summary($team),
             'quotas' => $limits->quotas($team),
             'can' => ['manageBilling' => Gate::allows('manageBilling', $team)],
         ]);

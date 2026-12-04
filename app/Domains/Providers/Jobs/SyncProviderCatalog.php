@@ -21,7 +21,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Pulls regions, sizes and provider cost into the local catalog (used by the
  * create-server form and cost snapshots). Entries the provider no longer lists
- * are kept but marked unavailable so existing servers still resolve.
+ * are kept but marked unavailable so existing servers still resolve. For providers without
+ * a size API (Contabo) only regions are synced; super admins manage the sizes.
  */
 final class SyncProviderCatalog implements ShouldBeUnique, ShouldQueue
 {
@@ -52,7 +53,10 @@ final class SyncProviderCatalog implements ShouldBeUnique, ShouldQueue
 
         DB::transaction(function () use ($regions, $sizes): void {
             ProviderRegion::query()->where('provider_type', $this->type)->update(['available' => false]);
-            ProviderSize::query()->where('provider_type', $this->type)->update(['available' => false]);
+            // Sizes entered by a super admin (providers without a catalog API) are left alone.
+            if ($this->type->listsSizes()) {
+                ProviderSize::query()->where('provider_type', $this->type)->update(['available' => false]);
+            }
 
             $regions->each(fn (RegionData $r) => ProviderRegion::query()->updateOrCreate(
                 ['provider_type' => $this->type, 'slug' => $r->slug],

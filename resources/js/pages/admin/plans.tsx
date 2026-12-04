@@ -4,6 +4,11 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ManagedPlansAdmin } from '@/components/upentra/managed-plans-admin';
+import type {
+    ManagedPlan,
+    ManagedSize,
+} from '@/components/upentra/managed-plans-admin';
 
 type AdminPlan = {
     ulid: string;
@@ -210,7 +215,7 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
                 </span>
             </div>
             <div className="grid gap-4 sm:grid-cols-4">
-                {field('max_servers', 'Servers')}
+                {field('max_servers', 'Own & connected servers')}
                 {field('max_apps', 'Apps')}
                 {field('max_deploys_per_month', 'Deploys a month')}
                 {field('max_members', 'Members')}
@@ -302,6 +307,7 @@ export default function AdminPlans({
     plans,
     settings,
     usagePriceProblem,
+    managed,
 }: {
     plans: AdminPlan[];
     settings: {
@@ -310,6 +316,7 @@ export default function AdminPlans({
         thresholdDollars: string;
     };
     usagePriceProblem: string | null;
+    managed: { plans: ManagedPlan[]; sizes: ManagedSize[] };
 }) {
     const form = useForm({
         grace_days: settings.graceDays,
@@ -344,6 +351,20 @@ export default function AdminPlans({
                         0.001 cents per unit on the usage meter.
                     </div>
                 ) : null}
+                <ManagedPlansAdmin
+                    plans={managed.plans}
+                    sizes={managed.sizes}
+                />
+                <div className="flex max-w-4xl flex-col gap-1">
+                    <h2 className="text-xl font-semibold tracking-tight">
+                        Platform plans
+                    </h2>
+                    <p className="max-w-prose text-sm text-muted-foreground">
+                        What a team pays for the platform: own-provider and
+                        connected (BYO) servers, apps, members and features.
+                        Managed servers are billed separately, above.
+                    </p>
+                </div>
                 <div className="flex max-w-4xl flex-col gap-4">
                     {plans.map((plan) => (
                         <PlanForm key={plan.ulid} plan={plan} />

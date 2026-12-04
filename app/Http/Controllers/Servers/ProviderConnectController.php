@@ -15,6 +15,7 @@ use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Tenancy\CurrentTeam;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Providers\StoreProviderAccountRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -31,7 +32,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 class ProviderConnectController extends Controller
 {
     /** Providers Upentra can create servers on. Others are listed as coming soon. */
-    private const CONNECTABLE = [ProviderType::DigitalOcean, ProviderType::Hetzner];
+    private const CONNECTABLE = [ProviderType::DigitalOcean, ProviderType::Hetzner, ProviderType::Contabo];
 
     private const COMING_SOON = ['vultr' => 'Vultr', 'linode' => 'Linode (Akamai)', 'aws' => 'AWS', 'gcp' => 'Google Cloud', 'hostinger' => 'Hostinger'];
 
@@ -77,7 +78,12 @@ class ProviderConnectController extends Controller
         $providerType = self::connectable($type);
 
         return Inertia::render('servers/provider-connect', [
-            'provider' => ['key' => $providerType->value, 'name' => $providerType->label()],
+            'provider' => [
+                'key' => $providerType->value,
+                'name' => $providerType->label(),
+                'fields' => $providerType->credentialFields(),
+                'monthly' => $providerType->billsMonthly(),
+            ],
             'oauth' => $providerType === ProviderType::DigitalOcean && $this->oauth->isConfigured(),
             'canManage' => Gate::allows('manageProviders', $team),
             'accounts' => $this->accounts->forTeam($team)
@@ -91,7 +97,7 @@ class ProviderConnectController extends Controller
         ]);
     }
 
-    /** Pasted API token, for Hetzner and as DigitalOcean's alternative to OAuth. */
+    /** Pasted API credentials: a token for Hetzner (and DigitalOcean without OAuth), four fields for Contabo. */
     public function store(Request $request, string $type): RedirectResponse
     {
         $team = $this->team();
@@ -100,10 +106,15 @@ class ProviderConnectController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
-            'token' => ['required', 'string', 'max:500'],
+            ...StoreProviderAccountRequest::credentialRules($providerType),
         ]);
 
-        $account = $this->accounts->createForTeam($team, $providerType, trim($data['name']), trim($data['token']));
+        $account = $this->accounts->createForTeam(
+            $team,
+            $providerType,
+            trim($data['name']),
+            StoreProviderAccountRequest::credentialsFrom($providerType, $data),
+        );
 
         return $this->connected($account);
     }

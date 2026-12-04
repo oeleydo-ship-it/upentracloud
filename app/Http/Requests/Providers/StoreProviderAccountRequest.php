@@ -18,8 +18,39 @@ class StoreProviderAccountRequest extends FormRequest
         return [
             'type' => ['required', Rule::in(array_map(fn (ProviderType $t) => $t->value, ProviderType::available()))],
             'name' => ['required', 'string', 'max:80'],
-            'token' => ['required', 'string', 'max:500'],
+            ...self::credentialRules(ProviderType::tryFrom((string) $this->input('type'))),
         ];
+    }
+
+    /**
+     * Rules for the fields an account of this type is connected with (a token, or Contabo's four).
+     *
+     * @return array<string, list<string>>
+     */
+    public static function credentialRules(?ProviderType $type): array
+    {
+        $fields = ($type ?? ProviderType::DigitalOcean)->credentialFields();
+
+        return collect($fields)->mapWithKeys(fn (array $f) => [$f['key'] => ['required', 'string', 'max:500']])->all();
+    }
+
+    /**
+     * The trimmed credential fields for this type, as stored on the account.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, string>
+     */
+    public static function credentialsFrom(ProviderType $type, array $input): array
+    {
+        return collect($type->credentialFields())
+            ->mapWithKeys(fn (array $f) => [$f['key'] => trim((string) ($input[$f['key']] ?? ''))])
+            ->all();
+    }
+
+    /** @return array<string, string> */
+    public function credentials(): array
+    {
+        return self::credentialsFrom($this->providerType(), $this->all());
     }
 
     public function providerType(): ProviderType

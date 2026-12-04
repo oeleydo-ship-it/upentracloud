@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Domains\Billing\Models\MarkupRule;
+use App\Domains\Billing\Gateways\FakeBillingGateway;
+use App\Domains\Billing\Models\ManagedServerPlan;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
@@ -68,7 +69,8 @@ it('creates an own-provider server, generates its key, snapshots cost and starts
 it('creates a managed server in the platform account', function () {
     $owner = User::factory()->withPersonalTeam()->create();
     $platform = ProviderAccount::query()->create(['team_id' => null, 'type' => ProviderType::Fake, 'name' => 'P', 'credentials' => ['token' => 't']]);
-    MarkupRule::query()->create(['scope' => 'global', 'type' => 'percent', 'value' => '20']);
+    FakeBillingGateway::install();
+    ManagedServerPlan::query()->create(['name' => 'Small', 'provider_type' => 'fake', 'size_slug' => 'small', 'price_monthly' => '6.00', 'stripe_price_id' => 'price_small', 'is_active' => true]);
 
     $this->actingAs($owner)->post('/servers', [
         'mode' => 'managed', 'name' => 'web-1', 'provider_type' => 'fake', 'region' => 'fake-1', 'size' => 'small',

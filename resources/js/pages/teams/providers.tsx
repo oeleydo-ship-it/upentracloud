@@ -25,8 +25,9 @@ export default function TeamProviders({
                 <div>
                     <h2 className="text-lg font-semibold">Cloud providers</h2>
                     <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-                        Connect your own DigitalOcean or Hetzner account to
-                        create servers there. You pay the provider directly.
+                        Connect your own DigitalOcean, Hetzner or Contabo
+                        account to create servers there. You pay the provider
+                        directly.
                     </p>
                 </div>
                 <ProviderAccountsPanel
@@ -34,7 +35,7 @@ export default function TeamProviders({
                     types={types}
                     baseUrl={`/teams/${team.ulid}/providers`}
                     canManage={can.manage}
-                    emptyDescription="Add an API token to create servers in your own provider account."
+                    emptyDescription="Add your API credentials to create servers in your own provider account."
                 />
             </div>
         </>

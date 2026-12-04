@@ -52,6 +52,7 @@ class PlanController extends Controller
                 'thresholdDollars' => number_format((int) $settings->get(PlatformSettingKey::BillingThresholdCents) / 100, 2, '.', ''),
             ],
             'usagePriceProblem' => app(BillingGateway::class)->usagePriceProblem(),
+            'managed' => ManagedServerPlanController::props(),
         ]);
     }
 

@@ -56,7 +56,7 @@ final class StartCheckout
     /** The plan's trial, for a team that has never had a subscription; otherwise 0. */
     public static function trialDays(Team $team, Plan $plan): int
     {
-        return $plan->trial_days > 0 && $team->subscriptions()->doesntExist() ? $plan->trial_days : 0;
+        return $plan->trial_days > 0 && $team->subscriptions()->where('type', 'default')->doesntExist() ? $plan->trial_days : 0;
     }
 
     /** @throws ValidationException */

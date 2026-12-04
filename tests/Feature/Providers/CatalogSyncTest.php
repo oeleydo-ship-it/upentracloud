@@ -45,5 +45,5 @@ it('is scheduled daily for every provider type', function () {
     $events = collect(app(Schedule::class)->events())
         ->filter(fn ($event) => str_contains((string) $event->description, 'Sync provider catalog'));
 
-    expect($events)->toHaveCount(2);
+    expect($events)->toHaveCount(3);
 });

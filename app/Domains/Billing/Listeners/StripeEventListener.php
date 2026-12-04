@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Billing\Listeners;
 
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Services\ManagedServerBilling;
 use App\Domains\Billing\Actions\GrantLifetime;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Events\InvoicePaid;
@@ -61,6 +62,19 @@ final class StripeEventListener
         $subscriptionId = (string) ($object['id'] ?? '');
 
         if ($team === null || $subscriptionId === '' || in_array($object['status'] ?? null, ['canceled', 'incomplete_expired'], true)) {
+            return;
+        }
+
+        // A managed server's own subscription: once it's paid the server is created. None of the
+        // plan subscription's handling below (duplicates, usage item, threshold) applies to it.
+        $local = $team->subscriptions()->where('stripe_id', $subscriptionId)->first();
+        $localType = $local instanceof Subscription ? (string) $local->type : (string) ($object['metadata']['type'] ?? 'default');
+
+        if (str_starts_with($localType, 'server_')) {
+            if (in_array($object['status'] ?? null, ['active', 'trialing'], true)) {
+                app(ManagedServerBilling::class)->paid($team, substr($localType, strlen('server_')));
+            }
+
             return;
         }
 

@@ -61,6 +61,7 @@ class PlatformProviderController extends Controller
                 ->values()
                 ->all(),
             'managedEnabled' => $settings->serverModes()['managed'],
+            'manualSizes' => ProviderSizeController::present(),
         ]);
     }
 
@@ -90,7 +91,7 @@ class PlatformProviderController extends Controller
         $account = $this->accounts->createPlatform(
             $request->providerType(),
             $request->string('name')->trim()->toString(),
-            $request->string('token')->trim()->toString(),
+            $request->credentials(),
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$account->name} connected for managed servers."]);

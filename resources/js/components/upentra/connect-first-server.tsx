@@ -1,4 +1,4 @@
-import { Link, usePage } from "@inertiajs/react";
+import { Link, usePage } from '@inertiajs/react';
 import {
     ArrowRight,
     Check,
@@ -6,47 +6,47 @@ import {
     KeyRound,
     LockKeyhole,
     Server,
-} from "lucide-react";
+} from 'lucide-react';
 
 type Modes = { managed: boolean; ownProvider: boolean; byo: boolean };
 
 const options = [
     {
-        key: "managed",
-        mode: "managed",
+        key: 'managed',
+        mode: 'managed',
         icon: Cloud,
-        title: "Managed server",
-        body: "We create and run it for you. One bill, no provider account needed.",
-        meta: "Billed by the hour",
+        title: 'Managed server',
+        body: 'We create and run it for you. No provider account needed, on any plan.',
+        meta: 'Billed monthly per server',
         recommended: true,
     },
     {
-        key: "ownProvider",
-        mode: "own_provider",
+        key: 'ownProvider',
+        mode: 'own_provider',
         icon: KeyRound,
-        title: "Your provider account",
-        body: "Create it in your DigitalOcean or Hetzner account and pay them directly.",
-        meta: "Connect an API token",
+        title: 'Your provider account',
+        body: 'Create it in your DigitalOcean, Hetzner or Contabo account and pay them directly.',
+        meta: 'Connect an API token',
         recommended: false,
     },
     {
-        key: "byo",
-        mode: "byo",
+        key: 'byo',
+        mode: 'byo',
         icon: Server,
-        title: "A server you already have",
-        body: "Any fresh Ubuntu 24.04 machine you can reach as root over SSH.",
-        meta: "Needs its IP and root SSH access",
+        title: 'A server you already have',
+        body: 'Any fresh Ubuntu 24.04 machine you can reach as root over SSH.',
+        meta: 'Needs its IP and root SSH access',
         recommended: false,
     },
 ] as const;
 
 const included = [
-    "Nginx, PHP and Node.js",
-    "MySQL, PostgreSQL and Redis",
-    "Free HTTPS certificates",
-    "Firewall and SSH hardening",
-    "Push-to-deploy from Git",
-    "Scheduled backups",
+    'Nginx, PHP and Node.js',
+    'MySQL, PostgreSQL and Redis',
+    'Free HTTPS certificates',
+    'Firewall and SSH hardening',
+    'Push-to-deploy from Git',
+    'Scheduled backups',
 ];
 
 /** The Servers page before a team has any: the three ways to add one, side by side. */
@@ -109,7 +109,7 @@ export function ConnectFirstServer({ canCreate }: { canCreate: boolean }) {
                         );
 
                         const className =
-                            "group flex flex-col rounded-lg border bg-background p-5 text-left transition-colors";
+                            'group flex flex-col rounded-lg border bg-background p-5 text-left transition-colors';
 
                         return canCreate ? (
                             <Link

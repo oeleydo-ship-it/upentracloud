@@ -22,8 +22,8 @@ final class SubscriptionEnded extends TeamNotification
         return (new MailMessage)
             ->error()
             ->subject("{$this->teamName} has managed servers but no subscription")
-            ->line("{$this->teamName}'s subscription ended, but its managed servers are still running and can't be billed.")
-            ->line("Choose a plan within {$this->graceDays} days to keep them. After that they're powered off, and later deleted.")
-            ->action('Choose a plan', $this->url);
+            ->line("A subscription of {$this->teamName} ended, but managed servers it paid for are still running and can't be billed.")
+            ->line("Renew it in Billing within {$this->graceDays} days to keep them. After that they're powered off, and later deleted.")
+            ->action('Open Billing', $this->url);
     }
 }

@@ -12,6 +12,7 @@ use App\Domains\Billing\Notifications\PaymentFailed;
 use App\Domains\Billing\Notifications\ServersDeletedForNonPayment;
 use App\Domains\Billing\Notifications\ServersResumed;
 use App\Domains\Billing\Notifications\SubscriptionEnded;
+use App\Domains\Billing\Services\ManagedServerBilling;
 use App\Domains\Notifications\Enums\NotificationEvent;
 use App\Domains\Notifications\Notifications\TeamNotification;
 use App\Domains\Notifications\Services\Notifier;
@@ -31,8 +32,9 @@ use Throwable;
 
 /**
  * Teams whose managed servers aren't being paid for (spec §9.2). Two reasons:
- * `payment` (an invoice failed) and `no_subscription` (the subscription ended while
- * managed servers still run). Steps: `grace` → after the grace days the team's managed
+ * `payment` (an invoice failed) and `no_subscription` (a subscription ended while managed
+ * servers still run: the plan subscription for hourly servers, a server's own for monthly
+ * ones). Steps: `grace` → after the grace days the team's managed
  * servers are powered off (`suspended`) → after a further period they and their apps are
  * deleted (`deleted`). Settling (paying, or subscribing again) powers them back on.
  *
@@ -115,7 +117,7 @@ final class Dunning
             ->whereNotIn('status', [ServerStatus::Deleting, ServerStatus::Deleted])->distinct()->pluck('team_id');
 
         Team::query()->whereIn('id', $teamIds)->whereNull('dunning_step')->lazyById()->each(function (Team $team): void {
-            if ($team->subscription('default')?->valid() === true) {
+            if (app(ManagedServerBilling::class)->unpaid($team)->isEmpty()) {
                 return;
             }
 
@@ -133,7 +135,7 @@ final class Dunning
     private function stillOwed(Team $team): bool
     {
         return $team->dunning_reason === self::NO_SUBSCRIPTION
-            ? $team->subscription('default')?->valid() !== true
+            ? app(ManagedServerBilling::class)->unpaid($team)->isNotEmpty()
             : $this->gateway->hasUnpaidInvoices($team);
     }
 

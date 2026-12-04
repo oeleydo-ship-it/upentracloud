@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domains\Billing\Gateways;
 
 use App\Domains\Billing\Contracts\BillingGateway;
+use App\Domains\Billing\Models\ManagedServerPlan;
 use App\Domains\Billing\Models\Plan;
+use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
 use Carbon\CarbonInterface;
 use RuntimeException;
@@ -39,6 +41,15 @@ final class FakeBillingGateway implements BillingGateway
 
     /** @var list<string> */
     public array $cancelled = [];
+
+    /** @var list<array{team: int, server: string, plan: string}> */
+    public array $serverCheckouts = [];
+
+    /** @var list<string> servers whose subscription was cancelled, with proration */
+    public array $serverCancellations = [];
+
+    /** Cancelling a server subscription fails, as if Stripe were unreachable. */
+    public bool $cancelFails = false;
 
     public bool $paymentMethod = true;
 
@@ -127,5 +138,22 @@ final class FakeBillingGateway implements BillingGateway
     public function cancelNow(Team $team, string $subscriptionId): void
     {
         $this->cancelled[] = $subscriptionId;
+    }
+
+    public function serverCheckoutUrl(Team $team, Server $server, ManagedServerPlan $plan, string $successUrl, string $cancelUrl): string
+    {
+        $this->serverCheckouts[] = ['team' => $team->id, 'server' => $server->ulid, 'plan' => $plan->ulid];
+
+        return 'https://checkout.stripe.test/server/'.$server->ulid;
+    }
+
+    public function cancelServerSubscription(Team $team, Server $server): void
+    {
+        if ($this->cancelFails) {
+            throw new RuntimeException('Stripe is unreachable.');
+        }
+
+        $this->serverCancellations[] = $server->ulid;
+        $team->subscription($server->subscriptionType())?->markAsCanceled();
     }
 }

@@ -55,7 +55,9 @@ use InvalidArgumentException;
  * @property string|null $hourly_cost
  * @property string|null $monthly_cost
  * @property string|null $hourly_price customer price of a managed server (snapshot)
- * @property string|null $monthly_cap customer monthly cap of a managed server (snapshot)
+ * @property string|null $monthly_cap customer monthly cap of a managed server (snapshot); the monthly price of a monthly one
+ * @property int|null $managed_plan_id set on managed servers billed monthly (their own Stripe subscription)
+ * @property Carbon|null $payment_pending_at set while a monthly managed server waits for its first payment
  * @property Carbon|null $provisioned_at
  * @property Carbon|null $last_seen_at
  * @property Carbon|null $unreachable_since
@@ -80,6 +82,7 @@ class Server extends Model
     protected $fillable = [
         'team_id', 'provider_account_id', 'mode', 'provider_type', 'provider_server_id', 'name',
         'region', 'size', 'tags', 'status', 'ipv4', 'ipv6', 'ssh_port', 'hourly_cost', 'monthly_cost', 'hourly_price', 'monthly_cap',
+        'managed_plan_id', 'payment_pending_at',
     ];
 
     protected $hidden = ['agent_token_hash', 'byo_token_hash', 'host_key_fingerprint'];
@@ -107,7 +110,25 @@ class Server extends Model
             'monthly_cost' => 'decimal:2',
             'hourly_price' => 'decimal:5',
             'monthly_cap' => 'decimal:2',
+            'payment_pending_at' => 'datetime',
         ];
+    }
+
+    /** The Cashier subscription type of a monthly managed server. */
+    public function subscriptionType(): string
+    {
+        return 'server_'.$this->ulid;
+    }
+
+    /** Billed monthly on its own subscription (managed servers from 2026-12-04 on). */
+    public function billedMonthly(): bool
+    {
+        return $this->managed_plan_id !== null;
+    }
+
+    public function awaitingPayment(): bool
+    {
+        return $this->payment_pending_at !== null;
     }
 
     /**

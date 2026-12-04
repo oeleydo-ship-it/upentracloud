@@ -4,6 +4,10 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
+    type ManualSizeCatalog,
+    ManualSizesPanel,
+} from '@/components/upentra/manual-sizes-panel';
+import {
     type ProviderAccount,
     ProviderAccountsPanel,
     type ProviderTypeOption,
@@ -33,6 +37,7 @@ export default function AdminProviders({
     catalog = [],
     regions = [],
     managedEnabled = true,
+    manualSizes = [],
 }: {
     accounts: ProviderAccount[];
     types: ProviderTypeOption[];
@@ -40,6 +45,7 @@ export default function AdminProviders({
     catalog?: CatalogItem[];
     regions?: RegionOption[];
     managedEnabled?: boolean;
+    manualSizes?: ManualSizeCatalog[];
 }) {
     const [syncing, setSyncing] = useState(false);
     const defaultsForm = useForm({
@@ -79,7 +85,7 @@ export default function AdminProviders({
                         </h1>
                         <p className="mt-1 max-w-prose text-muted-foreground">
                             Managed servers are created in these accounts.
-                            Customers never see the tokens.
+                            Customers never see the credentials.
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -223,6 +229,10 @@ export default function AdminProviders({
                         </div>
                     </form>
                 </section>
+
+                {manualSizes.map((catalog) => (
+                    <ManualSizesPanel key={catalog.type} catalog={catalog} />
+                ))}
 
                 <ProviderAccountsPanel
                     accounts={accounts}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Providers;
 
 use App\Domains\Providers\Contracts\CloudProvider;
+use App\Domains\Providers\Drivers\ContaboProvider;
 use App\Domains\Providers\Drivers\DigitalOceanProvider;
 use App\Domains\Providers\Drivers\FakeProvider;
 use App\Domains\Providers\Drivers\HetznerProvider;
@@ -41,6 +42,7 @@ final class ProviderManager
         return match ($type) {
             ProviderType::DigitalOcean => new DigitalOceanProvider((string) ($credentials['token'] ?? '')),
             ProviderType::Hetzner => new HetznerProvider((string) ($credentials['token'] ?? '')),
+            ProviderType::Contabo => new ContaboProvider(array_map('strval', $credentials)),
             ProviderType::Fake => $this->container->make(FakeProvider::class),
         };
     }

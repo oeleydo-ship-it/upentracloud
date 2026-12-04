@@ -58,10 +58,11 @@ it('lists the providers Upentra can use, and the rest as coming soon', function 
             ->component('servers/providers')
             ->where('providers.0', ['key' => 'digitalocean', 'name' => 'DigitalOcean', 'available' => true, 'accounts' => 0, 'connect' => 'oauth'])
             ->where('providers.1', ['key' => 'hetzner', 'name' => 'Hetzner Cloud', 'available' => true, 'accounts' => 1, 'connect' => 'token'])
-            ->where('providers.2.key', 'vultr')
-            ->where('providers.2.available', false)
-            ->where('providers.2.connect', null)
-            ->has('providers', 7)
+            ->where('providers.2', ['key' => 'contabo', 'name' => 'Contabo', 'available' => true, 'accounts' => 0, 'connect' => 'token'])
+            ->where('providers.3.key', 'vultr')
+            ->where('providers.3.available', false)
+            ->where('providers.3.connect', null)
+            ->has('providers', 8)
             ->where('byo', ['available' => true, 'servers' => 0])
         );
 });

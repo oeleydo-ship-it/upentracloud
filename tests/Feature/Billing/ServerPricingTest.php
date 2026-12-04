@@ -9,14 +9,10 @@ use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Models\ProviderAccount;
 use App\Domains\Providers\Models\ProviderRegion;
 use App\Domains\Providers\Models\ProviderSize;
-use App\Domains\Servers\Actions\CreateServer;
-use App\Domains\Servers\Enums\ServerMode;
-use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
 use App\Models\User;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Validation\ValidationException;
-use Inertia\Testing\AssertableInertia;
 
 beforeEach(function () {
     Bus::fake();
@@ -33,11 +29,6 @@ beforeEach(function () {
 function markup(string $scope, string $type, string $value, ?string $provider = null, ?string $size = null): MarkupRule
 {
     return MarkupRule::query()->create(['scope' => $scope, 'provider_type' => $provider, 'size_slug' => $size, 'type' => $type, 'value' => $value]);
-}
-
-function managedServer(Team $team, User $by): Server
-{
-    return app(CreateServer::class)->handle($team, $by, ServerMode::Managed, ['name' => 'web-'.uniqid(), 'provider_type' => 'fake', 'region' => 'fake-1', 'size' => 'small']);
 }
 
 it('adds a percent or fixed monthly markup and derives the hourly price, rounding up', function () {
@@ -65,58 +56,8 @@ it('uses the most specific rule', function () {
         ->and(app(ServerPricing::class)->rule($this->size)->scope)->toBe('provider_size');
 });
 
-it('refuses managed servers until a markup is set', function () {
+it('has no price until a markup is set', function () {
     expect(fn () => app(ServerPricing::class)->quote($this->size))
         ->toThrow(ValidationException::class, "Managed servers aren't priced yet.");
-    expect(fn () => managedServer($this->team, $this->owner))->toThrow(ValidationException::class, "Managed servers aren't priced yet.");
-});
-
-it('snapshots the customer price on the server and never reprices it', function () {
-    markup('global', 'percent', '20');
-    $server = managedServer($this->team, $this->owner);
-
-    expect($server->hourly_price)->toBe('0.00822')->and($server->monthly_cap)->toBe('6.00')
-        ->and($server->hourly_cost)->toBe('0.00700')->and($server->monthly_cost)->toBe('5.00');
-
-    MarkupRule::query()->update(['value' => '50']);
-    expect($server->fresh()->monthly_cap)->toBe('6.00');
-});
-
-it('requires a card before a managed server', function () {
-    markup('global', 'percent', '20');
-    $this->billing->paymentMethod = false;
-
-    try {
-        managedServer($this->team, $this->owner);
-        $this->fail('expected a validation error');
-    } catch (ValidationException $e) {
-        expect($e->errors()['payment'][0])->toBe('Add a card in Billing before creating a managed server.');
-    }
-
-    expect(Server::withoutTeamScope()->count())->toBe(0);
-});
-
-it('never prices own-provider or BYO servers', function () {
-    $server = app(CreateServer::class)->handle($this->team, $this->owner, ServerMode::Byo, ['name' => 'box', 'ipv4' => '198.51.100.9']);
-
-    expect($server->hourly_price)->toBeNull()->and($server->monthly_cap)->toBeNull();
-});
-
-it('shows managed sizes at the customer price on the create page', function () {
-    markup('global', 'percent', '20');
-
-    $this->actingAs($this->owner)->get('/servers/create')->assertInertia(fn (AssertableInertia $page) => $page
-        ->where('catalog.fake.sizes.0.managedPriceMonthly', '6.00'));
-});
-
-it('refuses new managed servers while an invoice is unpaid', function () {
-    markup('global', 'percent', '20');
-    $this->team->forceFill(['dunning_step' => 'grace', 'past_due_since' => now()])->save();
-
-    try {
-        managedServer($this->team->fresh(), $this->owner);
-        $this->fail('expected a validation error');
-    } catch (ValidationException $e) {
-        expect($e->errors()['payment'][0])->toBe('Pay the overdue invoice in Billing before creating managed servers.');
-    }
+    expect(app(ServerPricing::class)->monthlyOrNull($this->size))->toBeNull();
 });

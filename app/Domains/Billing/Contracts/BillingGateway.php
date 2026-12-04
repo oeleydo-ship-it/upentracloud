@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domains\Billing\Contracts;
 
+use App\Domains\Billing\Models\ManagedServerPlan;
 use App\Domains\Billing\Models\Plan;
+use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
 use Carbon\CarbonInterface;
 
@@ -60,4 +62,17 @@ interface BillingGateway
 
     /** Cancels this Stripe subscription immediately (a duplicate from a second checkout). */
     public function cancelNow(Team $team, string $subscriptionId): void;
+
+    /**
+     * A hosted checkout page that starts the monthly subscription of one managed server, on
+     * its own (type Server::subscriptionType(), metadata `upentra_server`), apart from the
+     * team's plan. Works for teams on any plan, Free included.
+     */
+    public function serverCheckoutUrl(Team $team, Server $server, ManagedServerPlan $plan, string $successUrl, string $cancelUrl): string;
+
+    /**
+     * Ends a managed server's subscription now. The unused part of the month is credited to
+     * the team's balance and used on its next invoice.
+     */
+    public function cancelServerSubscription(Team $team, Server $server): void;
 }

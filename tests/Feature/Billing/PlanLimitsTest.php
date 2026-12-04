@@ -82,7 +82,7 @@ it('refuses a server exactly at the limit and names the plan', function () {
     byoServer($this->team, $this->owner, 'one');
 
     expect(limitError(fn () => byoServer($this->team, $this->owner, 'two')))
-        ->toBe('Your Free plan includes 1 server. Upgrade to add more.')
+        ->toBe('Your Free plan includes 1 own or connected server. Upgrade to add more.')
         ->and(Server::withoutTeamScope()->where('team_id', $this->team->id)->count())->toBe(1);
 });
 
@@ -130,7 +130,7 @@ it('keeps everything after a downgrade but blocks new items', function () {
     $subscription->forceFill(['stripe_status' => 'canceled', 'ends_at' => now()->subMinute()])->save();
 
     expect(Server::withoutTeamScope()->where('team_id', $this->team->id)->count())->toBe(2)
-        ->and(limitError(fn () => byoServer($this->team->fresh(), $this->owner, 'three')))->toBe('Your Free plan includes 1 server. Upgrade to add more.');
+        ->and(limitError(fn () => byoServer($this->team->fresh(), $this->owner, 'three')))->toBe('Your Free plan includes 1 own or connected server. Upgrade to add more.');
 });
 
 it('locks the team row while counting so concurrent creates cannot both take the last slot', function () {

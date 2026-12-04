@@ -107,6 +107,11 @@ class ServerActionController extends Controller
             throw ValidationException::withMessages(['server' => 'Only an unprovisioned failed server can be recreated.']);
         }
 
+        // A monthly contract (Contabo) can't be deleted, only cancelled: recreating would pay for a second server.
+        if ($server->provider_type?->billsMonthly() && $server->provider_server_id !== null) {
+            throw ValidationException::withMessages(['server' => "{$server->provider_type->label()} servers are monthly contracts, so Upentra won't order a replacement. Retry provisioning instead, or reinstall the server in {$server->provider_type->label()}'s control panel."]);
+        }
+
         if ($server->provider_server_id !== null && $server->providerAccount !== null) {
             try {
                 $providers->for($server->providerAccount)->deleteServer($server->provider_server_id);

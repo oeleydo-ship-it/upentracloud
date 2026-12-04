@@ -6,6 +6,7 @@ namespace App\Domains\Servers\Actions;
 
 use App\Domains\Applications\Models\Application;
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\Billing\Services\ManagedServerBilling;
 use App\Domains\Servers\Enums\ServerMode;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Jobs\DeleteProviderServer;
@@ -44,6 +45,9 @@ final class DeleteServer
                 ? 'Delete the 1 app on this server first. Deleting an app also removes its DNS record.'
                 : "Delete the {$apps} apps on this server first. Deleting an app also removes its DNS record."]);
         }
+
+        // Stop billing first: if that fails the server stays, rather than being billed after it's gone.
+        app(ManagedServerBilling::class)->cancel($server);
 
         $server->transitionTo(ServerStatus::Deleting, 'Deleting');
         $this->audit->record('server.deleted', $server, ['name' => $server->name, 'mode' => $server->mode->value]);

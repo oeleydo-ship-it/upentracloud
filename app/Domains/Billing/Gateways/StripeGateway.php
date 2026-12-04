@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domains\Billing\Gateways;
 
 use App\Domains\Billing\Contracts\BillingGateway;
+use App\Domains\Billing\Models\ManagedServerPlan;
 use App\Domains\Billing\Models\Plan;
+use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
@@ -197,6 +199,34 @@ final class StripeGateway implements BillingGateway
         }
 
         return $problem;
+    }
+
+    public function serverCheckoutUrl(Team $team, Server $server, ManagedServerPlan $plan, string $successUrl, string $cancelUrl): string
+    {
+        return (string) $team->newSubscription($server->subscriptionType(), [(string) $plan->stripe_price_id])
+            ->withMetadata(['upentra_server' => $server->ulid])
+            ->checkout([
+                'success_url' => $successUrl,
+                'cancel_url' => $cancelUrl,
+                'metadata' => ['upentra_server' => $server->ulid],
+            ])->asStripeCheckoutSession()->url;
+    }
+
+    /**
+     * `prorate` credits the unused days; `invoice_now` closes the subscription with a final
+     * (negative) invoice at once, which Stripe moves to the customer's balance, so the credit
+     * is used on the team's next invoice even when it has no other subscription yet.
+     */
+    public function cancelServerSubscription(Team $team, Server $server): void
+    {
+        $subscription = $team->subscription($server->subscriptionType());
+
+        if ($subscription === null || $subscription->ended()) {
+            return;
+        }
+
+        Cashier::stripe()->subscriptions->cancel($subscription->stripe_id, ['prorate' => true, 'invoice_now' => true]);
+        $subscription->markAsCanceled();
     }
 
     private static function subscription(Team $team, string $stripeId): ?Subscription

@@ -24,7 +24,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-foreach ([ProviderType::DigitalOcean, ProviderType::Hetzner] as $type) {
+foreach ([ProviderType::DigitalOcean, ProviderType::Hetzner, ProviderType::Contabo] as $type) {
     Schedule::job(new SyncProviderCatalog($type))
         ->dailyAt('03:00')
         ->name("Sync provider catalog: {$type->label()}")

@@ -44,7 +44,7 @@ class ProviderAccountController extends Controller
             $team,
             $request->providerType(),
             $request->string('name')->trim()->toString(),
-            $request->string('token')->trim()->toString(),
+            $request->credentials(),
         );
 
         if (ProviderRegion::query()->where('provider_type', $account->type)->where('available', true)->doesntExist()) {
@@ -89,10 +89,15 @@ class ProviderAccountController extends Controller
     }
 
     /**
-     * @return list<array{value: string, label: string}>
+     * @return list<array{value: string, label: string, fields: list<array{key: string, label: string, secret: bool}>, monthly: bool}>
      */
     public static function types(): array
     {
-        return array_map(fn (ProviderType $t) => ['value' => $t->value, 'label' => $t->label()], ProviderType::available());
+        return array_map(fn (ProviderType $t) => [
+            'value' => $t->value,
+            'label' => $t->label(),
+            'fields' => $t->credentialFields(),
+            'monthly' => $t->billsMonthly(),
+        ], ProviderType::available());
     }
 }

@@ -11,6 +11,7 @@ use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Servers\Enums\ServerMode;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
@@ -201,7 +202,7 @@ final class PlanLimitGuard
     public static function count(int $n, string $resource): string
     {
         [$one, $many] = match ($resource) {
-            'servers' => ['server', 'servers'],
+            'servers' => ['own or connected server', 'own or connected servers'],
             'apps' => ['app', 'apps'],
             'deploys' => ['deploy this month', 'deploys this month'],
             'databases' => ['database', 'databases'],
@@ -217,7 +218,9 @@ final class PlanLimitGuard
     private function used(Team $team, string $resource, ?string $invitedEmail): int
     {
         return match ($resource) {
-            'servers' => Server::withoutTeamScope()->where('team_id', $team->id)->where('status', '!=', ServerStatus::Deleted)->count(),
+            // Managed servers are paid for one by one, so the plan limits only own-provider and BYO servers.
+            'servers' => Server::withoutTeamScope()->where('team_id', $team->id)->where('status', '!=', ServerStatus::Deleted)
+                ->where('mode', '!=', ServerMode::Managed)->count(),
             'apps' => Application::withoutTeamScope()->where('team_id', $team->id)->count(),
             'deploys' => Deployment::withoutTeamScope()->where('team_id', $team->id)
                 ->where('status', '!=', DeploymentStatus::Cancelled)

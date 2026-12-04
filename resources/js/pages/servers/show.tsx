@@ -323,6 +323,10 @@ export default function ShowServer({
     const flashedCommand = (page.flash as { byoCommand?: string } | undefined)
         ?.byoCommand;
     const [byoCommand, setByoCommand] = useState(flashedCommand);
+    // Back from Stripe Checkout: the webhook that starts the server may still be on its way.
+    const paidReturn =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('paid') === '1';
     useEffect(() => {
         if (flashedCommand) {
             setByoCommand(flashedCommand);
@@ -822,6 +826,39 @@ export default function ShowServer({
                             </div>
                         ) : null}
                     </div>
+                ) : null}
+
+                {server.awaitingPayment ? (
+                    <section
+                        aria-labelledby="payment"
+                        className="flex flex-col gap-3 rounded-lg border border-signal/30 bg-signal/[0.03] p-5"
+                    >
+                        <h2 id="payment" className="text-base font-semibold">
+                            {paidReturn
+                                ? 'Confirming your payment…'
+                                : 'Complete payment to create this server'}
+                        </h2>
+                        <p className="text-muted-foreground">
+                            {paidReturn
+                                ? 'Stripe is confirming the payment. Setup starts on its own as soon as it does; this page updates by itself.'
+                                : `This managed server costs ${server.priceMonthly ? `$${server.priceMonthly}` : "its plan's price"} a month, billed on its own. We create it as soon as the first payment goes through.`}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                            <Button
+                                size="sm"
+                                variant={paidReturn ? 'outline' : 'default'}
+                                onClick={() =>
+                                    router.post(
+                                        `/servers/${server.ulid}/checkout`,
+                                    )
+                                }
+                            >
+                                {paidReturn
+                                    ? 'Open payment again'
+                                    : 'Continue to payment'}
+                            </Button>
+                        </div>
+                    </section>
                 ) : null}
 
                 {server.mode === 'byo' && server.status === 'pending' ? (

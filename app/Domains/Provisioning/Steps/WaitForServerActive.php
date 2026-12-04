@@ -11,12 +11,14 @@ use App\Domains\Provisioning\Exceptions\ProvisioningFailed;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 
-/** Polls the provider until the VM is running and has a public IPv4 (max 10 minutes). */
+/** Polls the provider until the VM is running and has a public IPv4 (10 minutes; longer for providers that
+ * set servers up slowly, see ProviderType::provisioningTimeoutMinutes()). */
 final class WaitForServerActive extends ProvisioningStep
 {
     public const LIMIT_MINUTES = 10;
 
-    public int $tries = 60;
+    /** Enough polls (at most one a minute) for the longest provider timeout. */
+    public int $tries = 150;
 
     protected function run(Server $server): void
     {
@@ -41,8 +43,10 @@ final class WaitForServerActive extends ProvisioningStep
             return;
         }
 
-        if ($this->enteredCurrentStatusAt($server)->diffInMinutes(now()) >= self::LIMIT_MINUTES) {
-            throw new ProvisioningFailed("The provider didn't start the server within 10 minutes.");
+        $limit = $server->provider_type?->provisioningTimeoutMinutes() ?? self::LIMIT_MINUTES;
+
+        if ($this->enteredCurrentStatusAt($server)->diffInMinutes(now()) >= $limit) {
+            throw new ProvisioningFailed("The provider didn't start the server within {$limit} minutes.");
         }
 
         $this->release(min(15 * max(1, $this->attempts()), 60));

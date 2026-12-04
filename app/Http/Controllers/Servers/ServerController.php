@@ -6,9 +6,9 @@ namespace App\Http\Controllers\Servers;
 
 use App\Domains\Applications\Models\Application;
 use App\Domains\Backups\Models\BackupSchedule;
-use App\Domains\Billing\Contracts\BillingGateway;
+use App\Domains\Billing\Models\ManagedServerPlan;
+use App\Domains\Billing\Services\ManagedServerBilling;
 use App\Domains\Billing\Services\PlanLimitGuard;
-use App\Domains\Billing\Services\ServerPricing;
 use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
@@ -39,6 +39,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Throwable;
 
 class ServerController extends Controller
@@ -92,7 +93,6 @@ class ServerController extends Controller
 
         $requirePayment = (bool) $settings->get(PlatformSettingKey::BillingRequirePaymentForManaged);
         $gatewayConfigured = filled(config('cashier.secret'));
-        $hasPaymentMethod = $gatewayConfigured && app(BillingGateway::class)->hasPaymentMethod($team);
         $hasOverdueInvoice = $team->dunning_step !== null && $team->dunning_step !== 'deleted';
 
         return Inertia::render('servers/create', [
@@ -111,9 +111,9 @@ class ServerController extends Controller
             'billingGate' => [
                 'required' => $requirePayment,
                 'gatewayConfigured' => $gatewayConfigured,
-                'hasPaymentMethod' => $hasPaymentMethod,
                 'hasOverdueInvoice' => $hasOverdueInvoice,
-                'canProvision' => ! $requirePayment || ($gatewayConfigured && $hasPaymentMethod && ! $hasOverdueInvoice),
+                // Each managed server is paid for at checkout, so any team can buy one, Free included.
+                'canProvision' => ! $requirePayment || ($gatewayConfigured && ! $hasOverdueInvoice),
             ],
         ]);
     }
@@ -138,7 +138,7 @@ class ServerController extends Controller
         return back();
     }
 
-    public function store(StoreServerRequest $request, CreateServer $createServer, ByoConnection $byo): RedirectResponse
+    public function store(StoreServerRequest $request, CreateServer $createServer, ByoConnection $byo, ManagedServerBilling $billing): HttpResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -149,6 +149,11 @@ class ServerController extends Controller
         $input = $request->validated();
         $server = $createServer->handle($team, $user, $request->mode(), $input);
 
+        // A monthly managed server is paid for before it's created at the provider.
+        if ($server->awaitingPayment()) {
+            return Inertia::location($billing->checkoutUrl($server));
+        }
+
         if ($server->mode === ServerMode::Byo) {
             Inertia::flash('byoCommand', $byo->issueCommand($server));
         }
@@ -156,6 +161,14 @@ class ServerController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$server->name} added."]);
 
         return to_route('servers.show', $server);
+    }
+
+    /** Back to Stripe Checkout for a managed server whose first payment didn't go through. */
+    public function checkout(Server $server, ManagedServerBilling $billing): HttpResponse
+    {
+        Gate::authorize('manage', $server);
+
+        return Inertia::location($billing->checkoutUrl($server));
     }
 
     public function show(Server $server, OperatePresenter $operate): Response
@@ -225,6 +238,11 @@ class ServerController extends Controller
      */
     private static function catalog(ProviderType $type): array
     {
+        // Sizes sold as managed servers: those with an active plan, and a Stripe price when payment is required.
+        $requirePayment = (bool) app(PlatformSettings::class)->get(PlatformSettingKey::BillingRequirePaymentForManaged);
+        $managedPlans = ManagedServerPlan::query()->where('provider_type', $type)->where('is_active', true)->get()
+            ->filter(fn (ManagedServerPlan $p) => ! $requirePayment || $p->purchasable())->keyBy('size_slug');
+
         return [
             'regions' => ProviderRegion::query()->where('provider_type', $type)->where('available', true)->orderBy('name')->get()
                 ->map(fn (ProviderRegion $r) => ['slug' => $r->slug, 'name' => $r->name])->values()->all(),
@@ -236,8 +254,9 @@ class ServerController extends Controller
                     'memoryMb' => $s->memory_mb,
                     'diskGb' => $s->disk_gb,
                     'priceMonthly' => $s->price_monthly,
-                    // What a managed server of this size costs the customer (null: not priced yet).
-                    'managedPriceMonthly' => app(ServerPricing::class)->monthlyOrNull($s),
+                    // What a managed server of this size costs a month (null: not sold as managed).
+                    'managedPriceMonthly' => ($plan = $managedPlans->get($s->slug)) === null ? null : (string) $plan->price_monthly,
+                    'managedPlan' => $plan?->name,
                     'currency' => $s->currency,
                     'regions' => $s->regions,
                 ])->values()->all(),

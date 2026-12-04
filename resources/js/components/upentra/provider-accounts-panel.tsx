@@ -5,6 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/upentra/empty-state';
+import {
+    type CredentialField,
+    credentialsVerb,
+    ProviderCredentialFields,
+} from '@/components/upentra/provider-credential-fields';
 
 export type ProviderAccount = {
     ulid: string;
@@ -15,14 +20,11 @@ export type ProviderAccount = {
     servers: number;
 };
 
-export type ProviderTypeOption = { value: string; label: string };
-
-const tokenHelp: Record<string, string> = {
-    digitalocean:
-        'Create a personal access token with read and write scope under API → Tokens.',
-    hetzner:
-        'In your Hetzner Cloud project open Security → API tokens and create a read & write token.',
-    fake: 'Local development only. Any value works.',
+export type ProviderTypeOption = {
+    value: string;
+    label: string;
+    fields?: CredentialField[];
+    monthly?: boolean;
 };
 
 /** List + add form for provider accounts, used by team settings and super admin. */
@@ -41,6 +43,7 @@ export function ProviderAccountsPanel({
 }) {
     const errors = usePage().props.errors as Record<string, string | undefined>;
     const [selectedType, setSelectedType] = useState(types[0]?.value ?? '');
+    const selected = types.find((t) => t.value === selectedType);
 
     return (
         <div className="flex max-w-4xl flex-col gap-8">
@@ -85,7 +88,7 @@ export function ProviderAccountsPanel({
                                             onClick={() => {
                                                 if (
                                                     confirm(
-                                                        `Remove ${account.name}? Upentra will stop using this token.`,
+                                                        `Remove ${account.name}? Upentra will stop using its API credentials.`,
                                                     )
                                                 ) {
                                                     router.delete(
@@ -160,27 +163,25 @@ export function ProviderAccountsPanel({
                                     />
                                     <InputError message={formErrors.name} />
                                 </div>
-                                <div className="grid gap-2 sm:col-span-2">
-                                    <Label htmlFor="provider-token">
-                                        API token
-                                    </Label>
-                                    <Input
-                                        id="provider-token"
-                                        name="token"
-                                        type="password"
-                                        autoComplete="off"
-                                        required
-                                    />
-                                    <p className="text-xs text-muted-foreground">
-                                        {tokenHelp[selectedType] ?? ''} Tokens
-                                        are encrypted and never shown again.
+                                <ProviderCredentialFields
+                                    key={selectedType}
+                                    type={selectedType}
+                                    fields={selected?.fields}
+                                    errors={formErrors}
+                                />
+                                {selected?.monthly ? (
+                                    <p className="text-xs text-muted-foreground sm:col-span-2">
+                                        {selected.label} bills servers by the
+                                        month, not by the hour. Deleting a
+                                        server cancels it, and{' '}
+                                        {selected.label} keeps it until the
+                                        paid month ends.
                                     </p>
-                                    <InputError message={formErrors.token} />
-                                </div>
+                                ) : null}
                                 <div className="sm:col-span-2">
                                     <Button disabled={processing}>
                                         {processing
-                                            ? 'Checking token…'
+                                            ? `Checking ${credentialsVerb(selected?.fields)}…`
                                             : 'Connect provider'}
                                     </Button>
                                 </div>

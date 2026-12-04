@@ -5,6 +5,10 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    type CredentialField,
+    ProviderCredentialFields,
+} from '@/components/upentra/provider-credential-fields';
 import { ProviderMark } from '@/components/upentra/provider-mark';
 
 type ConnectedAccount = {
@@ -27,12 +31,18 @@ export default function ConnectProvider({
     canManage,
     accounts,
 }: {
-    provider: { key: string; name: string };
+    provider: {
+        key: string;
+        name: string;
+        fields?: CredentialField[];
+        monthly?: boolean;
+    };
     oauth: boolean;
     canManage: boolean;
     accounts: ConnectedAccount[];
 }) {
     const [showToken, setShowToken] = useState(!oauth);
+    const multiField = (provider.fields?.length ?? 0) > 1;
 
     return (
         <>
@@ -49,6 +59,9 @@ export default function ConnectProvider({
                         Connect Upentra with your {provider.name} account.
                         Servers you create are billed by {provider.name}{' '}
                         directly.
+                        {provider.monthly
+                            ? ` ${provider.name} bills by the month, not by the hour. Deleting a server cancels it, and ${provider.name} keeps it until the paid month ends.`
+                            : ''}
                     </p>
 
                     {!canManage ? (
@@ -102,20 +115,29 @@ export default function ConnectProvider({
                                         />
                                         <InputError message={errors.name} />
                                     </div>
-                                    <div className="grid gap-1.5">
-                                        <Label htmlFor="token">API token</Label>
-                                        <Input
-                                            id="token"
-                                            name="token"
-                                            type="password"
-                                            autoComplete="off"
-                                            required
+                                    {multiField ? (
+                                        <ProviderCredentialFields
+                                            type={provider.key}
+                                            fields={provider.fields}
+                                            errors={errors}
+                                            idPrefix="connect"
                                         />
-                                        <p className="text-xs text-muted-foreground">
-                                            {tokenHelp[provider.key]}
-                                        </p>
-                                        <InputError message={errors.token} />
-                                    </div>
+                                    ) : (
+                                        <div className="grid gap-1.5">
+                                            <Label htmlFor="token">API token</Label>
+                                            <Input
+                                                id="token"
+                                                name="token"
+                                                type="password"
+                                                autoComplete="off"
+                                                required
+                                            />
+                                            <p className="text-xs text-muted-foreground">
+                                                {tokenHelp[provider.key]}
+                                            </p>
+                                            <InputError message={errors.token} />
+                                        </div>
+                                    )}
                                     <Button
                                         type="submit"
                                         disabled={processing}
@@ -123,8 +145,12 @@ export default function ConnectProvider({
                                     >
                                         <KeyRound className="mr-2 size-4" />
                                         {processing
-                                            ? 'Checking token...'
-                                            : 'Connect with token'}
+                                            ? multiField
+                                                ? 'Checking credentials...'
+                                                : 'Checking token...'
+                                            : multiField
+                                              ? 'Connect account'
+                                              : 'Connect with token'}
                                     </Button>
                                 </>
                             )}
@@ -150,7 +176,9 @@ export default function ConnectProvider({
                                         <div className="text-xs text-muted-foreground">
                                             {account.viaOAuth
                                                 ? 'Authorized with OAuth'
-                                                : 'API token'}{' '}
+                                                : multiField
+                                                  ? 'API credentials'
+                                                  : 'API token'}{' '}
                                             · {account.servers} server
                                             {account.servers === 1 ? '' : 's'}
                                         </div>

@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     AlertTriangle,
     Check,
@@ -7,6 +7,7 @@ import {
     Minus,
     Network,
     Receipt,
+    Server as ServerIcon,
     Sparkles,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -48,7 +49,7 @@ type QuotaKey =
 
 /** Usage bars on the billing page, in order. */
 const QUOTA_LABELS: [QuotaKey, string][] = [
-    ['servers', 'Servers'],
+    ['servers', 'Own & connected servers'],
     ['apps', 'Apps'],
     ['deploys', 'Deploys this month'],
     ['members', 'Members'],
@@ -73,6 +74,31 @@ type PlanInfo = {
     limits: Limits;
     features: Features;
     prioritySupport: boolean;
+};
+
+/** A managed server bought on its own monthly subscription. */
+type ManagedServerRow = {
+    ulid: string;
+    name: string;
+    plan: string | null;
+    priceMonthly: string | null;
+    status: 'active' | 'awaiting_payment' | 'past_due' | 'ended';
+};
+
+const MANAGED_STATUS: Record<
+    ManagedServerRow['status'],
+    { text: string; className: string }
+> = {
+    active: {
+        text: 'Active',
+        className: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+    },
+    awaiting_payment: {
+        text: 'Awaiting payment',
+        className: 'bg-amber-500/10 text-amber-700 dark:text-amber-400',
+    },
+    past_due: { text: 'Payment failed', className: 'bg-halt/10 text-halt' },
+    ended: { text: 'Ended', className: 'bg-muted text-muted-foreground' },
 };
 
 type Usage = {
@@ -147,7 +173,11 @@ function gigabytes(bytes: number): string {
 function planLines(p: PlanInfo): { text: string; included: boolean }[] {
     return [
         {
-            text: limitText(p.limits.servers, 'server', 'servers'),
+            text: limitText(
+                p.limits.servers,
+                'own or connected server',
+                'own or connected servers',
+            ),
             included: true,
         },
         { text: limitText(p.limits.apps, 'app', 'apps'), included: true },
@@ -237,6 +267,7 @@ export default function TeamBilling({
     pastDue,
     usage,
     quotas,
+    managedServers = [],
     can,
 }: {
     team: { ulid: string; name: string };
@@ -250,8 +281,13 @@ export default function TeamBilling({
     pastDue: boolean;
     usage: Usage;
     quotas: Record<QuotaKey, QuotaStatus>;
+    managedServers?: ManagedServerRow[];
     can: { manageBilling: boolean };
 }) {
+    const managedMonthly = managedServers
+        .filter((m) => m.status === 'active' || m.status === 'past_due')
+        .reduce((sum, m) => sum + Number(m.priceMonthly ?? 0), 0);
+    const hourlySoFar = Number(usage.managed);
     const base = `/teams/${team.ulid}/billing`;
     const periods: Interval[] = [
         'month',
@@ -294,7 +330,7 @@ export default function TeamBilling({
                         'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
                 }
               : {
-                    text: 'No card on file',
+                    text: 'No subscription',
                     className: 'bg-muted text-muted-foreground',
                 };
 
@@ -382,7 +418,8 @@ export default function TeamBilling({
                                 <span className="font-medium">
                                     {longDate(lifetimePurchasedAt)}
                                 </span>
-                                . Managed servers are still billed by the hour.
+                                . Managed servers are billed separately, each on
+                                its own.
                             </p>
                         ) : null}
                         {trialEndsAt ? (
@@ -403,9 +440,13 @@ export default function TeamBilling({
                     </div>
                     <StatCard
                         icon={<Receipt className="size-4" />}
-                        label="Managed servers so far"
-                        value={`$${usage.managed}`}
-                        hint="Billed hourly, never more than each server's monthly price."
+                        label="Managed servers"
+                        value={`$${managedMonthly.toFixed(2)} / month`}
+                        hint={
+                            hourlySoFar > 0
+                                ? `Billed monthly per server, apart from your plan. Older servers billed hourly: $${usage.managed} so far this month.`
+                                : 'Billed monthly per server, apart from your plan.'
+                        }
                     />
                     <StatCard
                         icon={<Network className="size-4" />}
@@ -413,6 +454,95 @@ export default function TeamBilling({
                         value={gigabytes(usage.bandwidthBytes)}
                         hint="Included; shown for your information."
                     />
+                </section>
+
+                {/* Managed servers, each its own monthly subscription */}
+                <section
+                    aria-labelledby="managed-servers"
+                    className="flex flex-col gap-4"
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                            <ServerIcon className="size-4 text-muted-foreground" />
+                            <h2
+                                id="managed-servers"
+                                className="text-base font-semibold"
+                            >
+                                Managed servers
+                            </h2>
+                        </div>
+                        <Link
+                            href="/servers/create?mode=managed"
+                            className="text-xs font-medium text-primary hover:underline"
+                        >
+                            Add a managed server
+                        </Link>
+                    </div>
+                    {managedServers.length === 0 ? (
+                        <p className="rounded-xl border border-dashed bg-card p-5 text-sm text-muted-foreground">
+                            No managed servers yet. Each one is a monthly
+                            subscription of its own, on any plan, Free included.
+                            Deleting a server ends its billing and credits the
+                            unused days.
+                        </p>
+                    ) : (
+                        <div className="overflow-hidden rounded-xl border bg-card">
+                            <table className="w-full text-sm">
+                                <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
+                                    <tr>
+                                        <th className="px-4 py-2 font-medium">
+                                            Server
+                                        </th>
+                                        <th className="px-4 py-2 font-medium">
+                                            Plan
+                                        </th>
+                                        <th className="px-4 py-2 font-medium">
+                                            Status
+                                        </th>
+                                        <th className="px-4 py-2 text-right font-medium">
+                                            Price
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                    {managedServers.map((m) => (
+                                        <tr key={m.ulid}>
+                                            <td className="px-4 py-2.5">
+                                                <Link
+                                                    href={`/servers/${m.ulid}`}
+                                                    className="font-medium hover:underline"
+                                                >
+                                                    {m.name}
+                                                </Link>
+                                            </td>
+                                            <td className="px-4 py-2.5 text-muted-foreground">
+                                                {m.plan ?? '—'}
+                                            </td>
+                                            <td className="px-4 py-2.5">
+                                                <span
+                                                    className={cn(
+                                                        'rounded-full px-2 py-0.5 text-xs font-medium',
+                                                        MANAGED_STATUS[m.status]
+                                                            .className,
+                                                    )}
+                                                >
+                                                    {
+                                                        MANAGED_STATUS[m.status]
+                                                            .text
+                                                    }
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-2.5 text-right tabular-nums">
+                                                {m.priceMonthly
+                                                    ? `$${m.priceMonthly} / month`
+                                                    : '—'}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
                 </section>
 
                 {/* Usage */}
@@ -480,12 +610,13 @@ export default function TeamBilling({
                         </div>
                         {!subscribed && can.manageBilling ? (
                             <p className="mt-1 text-sm text-muted-foreground">
-                                Choosing a plan, Free included, adds your card.
-                                A card is needed before creating managed
-                                servers. During a free trial nothing is charged
-                                until the trial ends. A lifetime plan is paid
-                                once; managed servers are still billed by the
-                                hour.
+                                Plans cover your own-provider and connected
+                                servers and the rest of the platform. Managed
+                                servers aren&apos;t part of a plan: each is paid
+                                for monthly when you create it, on any plan,
+                                Free included. During a free trial nothing is
+                                charged until the trial ends. A lifetime plan is
+                                paid once.
                             </p>
                         ) : null}
                     </div>
