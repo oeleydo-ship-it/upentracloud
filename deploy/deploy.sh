@@ -176,6 +176,13 @@ if [[ ! -f "$SHARED/.env" ]]; then
 fi
 ln -s "$SHARED/.env" "$RELEASE/.env"
 
+# Unsafe production settings: warn, don't stop (the admin Health page shows the same checks).
+warn_env() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
+grep -Eq '^APP_DEBUG=(true|1)' "$SHARED/.env" && warn_env "APP_DEBUG is on in $SHARED/.env: set APP_DEBUG=false."
+grep -Eq '^SESSION_SECURE_COOKIE=(true|1)' "$SHARED/.env" || warn_env "SESSION_SECURE_COOKIE isn't true in $SHARED/.env: set SESSION_SECURE_COOKIE=true."
+grep -Eq '^SESSION_ENCRYPT=(true|1)' "$SHARED/.env" || warn_env "SESSION_ENCRYPT isn't true in $SHARED/.env: set SESSION_ENCRYPT=true."
+grep -Eq '^TRUSTED_PROXIES=.+' "$SHARED/.env" || warn_env "TRUSTED_PROXIES is empty in $SHARED/.env: set it to the proxy in front of the panel (127.0.0.1 for Nginx on the same box)."
+
 # 3. Dependencies and assets.
 log "composer install"
 "$COMPOSER_BIN" install --working-dir="$RELEASE" --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress

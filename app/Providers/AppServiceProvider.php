@@ -6,6 +6,7 @@ use App\Domains\Billing\Services\TeamPlan;
 use App\Domains\Platform\Health\Checks\DatabaseCheck;
 use App\Domains\Platform\Health\Checks\FailedJobsCheck;
 use App\Domains\Platform\Health\Checks\HorizonCheck;
+use App\Domains\Platform\Health\Checks\ProductionConfigCheck;
 use App\Domains\Platform\Health\Checks\RedisCheck;
 use App\Domains\Platform\Health\Checks\ReverbCheck;
 use App\Domains\Platform\Health\Checks\SchedulerCheck;
@@ -37,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
             SchedulerCheck::class,
             ReverbCheck::class,
             FailedJobsCheck::class,
+            ProductionConfigCheck::class,
         ], SystemHealth::TAG);
     }
 
