@@ -9,6 +9,7 @@ use App\Domains\Applications\Models\Application;
 use App\Domains\Billing\Services\TeamPlan;
 use App\Domains\Marketplace\Jobs\StartTemplateSmokeTest;
 use App\Domains\Marketplace\Models\Template;
+use App\Domains\Marketplace\Models\TemplateSmokeRun;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
 use Illuminate\Console\Command;
@@ -21,6 +22,9 @@ use Illuminate\Support\Str;
  */
 final class SmokeTestTemplatesCommand extends Command
 {
+    /** Longer than any one template's deploy wait (ready_timeout + the 15-minute grace). */
+    public const STUCK_HOURS = 3;
+
     protected $signature = 'upentra:smoke-templates {--template=* : Only these template slugs}';
 
     protected $description = 'Install each marketplace template on the smoke server, check it answers, then remove it';
@@ -49,6 +53,17 @@ final class SmokeTestTemplatesCommand extends Command
             $this->error("The smoke server's team needs a plan with unlimited deploys.");
 
             return self::FAILURE;
+        }
+
+        // A run still going after this long was lost (a killed worker): close it.
+        TemplateSmokeRun::query()->where('status', 'running')->where('started_at', '<', now()->subHours(self::STUCK_HOURS))
+            ->get()->each(fn (TemplateSmokeRun $run) => $run->finish('failed', 'The check stopped without finishing.'));
+
+        // Two batches on one server would delete each other's apps.
+        if (TemplateSmokeRun::query()->where('status', 'running')->exists()) {
+            $this->info('A smoke test is already running; try again when it has finished.');
+
+            return self::SUCCESS;
         }
 
         // A job that crashed can leave its app behind: clear the server first.

@@ -24,7 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string $description
  * @property string $docker_template compose YAML with {{VAR}} placeholders
  * @property list<array{key: string, label: string, default: string|null, required: bool, generate: 'password'|'secret'|'none'}> $environment_variables
- * @property array{setup: string, login_path: string, username: string|null, password: string|null, username_label: string, password_label: string, note: string|null}|null $admin_login how to sign in once installed (AdminLogin)
+ * @property array{setup: 'credentials'|'first_visit', login_path: string, username: string|null, password: string|null, username_label: string, password_label: string, note: string|null}|null $admin_login how to sign in once installed (AdminLogin)
  * @property int $web_port
  * @property int $min_ram_mb
  * @property string $version

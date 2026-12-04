@@ -36,7 +36,35 @@ final class FinishTemplateSmokeTest implements ShouldQueue
     public int $timeout = 120;
 
     /** @param  list<int>  $remaining */
-    public function __construct(public readonly int $runId, public readonly array $remaining) {}
+    public function __construct(public readonly int $runId, public readonly array $remaining)
+    {
+        $this->onConnection((string) config('queue.long_connection'));
+    }
+
+    /** The worker gave up on this job (killed, timed out): fail its run, remove its app, go on. */
+    public function failed(?Throwable $e): void
+    {
+        $run = TemplateSmokeRun::query()->find($this->runId);
+
+        if ($run === null || $run->status !== 'running') {
+            return;
+        }
+
+        self::abandon($run, 'The check stopped: '.($e?->getMessage() ?? 'the job was stopped.'));
+        StartTemplateSmokeTest::next($run->batch, $this->remaining);
+    }
+
+    /** Fails a run and deletes its smoke app, if it has one. */
+    public static function abandon(TemplateSmokeRun $run, string $message): void
+    {
+        $run->finish('failed', $message);
+        $app = $run->application_id === null ? null : Application::withoutTeamScope()->find($run->application_id);
+
+        if ($app !== null) {
+            rescue(fn () => app(DeleteApplication::class)->handle($app, Team::query()->findOrFail($app->team_id)->owner), report: true);
+            $run->forceFill(['application_id' => null])->save();
+        }
+    }
 
     public function handle(SshService $ssh, DeleteApplication $delete): void
     {
@@ -73,13 +101,14 @@ final class FinishTemplateSmokeTest implements ShouldQueue
         } catch (Throwable $e) {
             $run->finish('failed', "The check stopped: {$e->getMessage()}");
         } finally {
+            // Nothing here may throw, or the batch would stop without a report.
             if ($app !== null) {
                 rescue(fn () => $delete->handle($app, Team::query()->findOrFail($app->team_id)->owner), report: true);
-                $run->forceFill(['application_id' => null])->save();
+                rescue(fn () => $run->forceFill(['application_id' => null])->save(), report: true);
             }
 
             if ($run->status !== 'running') {
-                StartTemplateSmokeTest::next($run->batch, $this->remaining);
+                rescue(fn () => StartTemplateSmokeTest::next($run->batch, $this->remaining), report: true);
             }
         }
     }

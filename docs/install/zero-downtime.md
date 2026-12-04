@@ -144,8 +144,8 @@ Settings the script reads: `DEPLOY_PATH`, `DEPLOY_REPO`, `DEPLOY_BRANCH`, `DEPLO
 Every deploy brings the marketplace in line with the files in `database/templates`:
 
 - A **new file** adds its template.
-- A **changed file** updates its template, unless a super admin has edited that template in
-  **Admin → Templates**. An edited template is held and shows **Update available**; open it and
+- A **changed file** updates its template, unless a super admin has created or edited that
+  template in **Admin → Templates**. An edited template is held and shows **Update available**; open it and
   choose **Apply file update** to replace the edits with the file.
 - **Existing installs never change on their own.** Their owners choose **Re-apply template** on
   the app's settings tab (or **Apply updates** when a newer version is out). That re-renders the

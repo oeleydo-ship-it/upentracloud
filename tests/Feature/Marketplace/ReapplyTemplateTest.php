@@ -94,7 +94,7 @@ it('refuses when a new required value is missing', function () {
     $compose = TemplateInstall::withoutTeamScope()->sole()->compose;
 
     $this->post(route('apps.template.reapply', $this->app_))
-        ->assertSessionHasErrors(['template' => "Set SMTP_HOST in the app's environment first, then re-apply."]);
+        ->assertSessionHasErrors(['runtime' => "Set SMTP_HOST in the app's environment first, then re-apply."]);
 
     expect(Deployment::withoutTeamScope()->exists())->toBeFalse()
         ->and(TemplateInstall::withoutTeamScope()->sole()->compose)->toBe($compose);
@@ -122,5 +122,25 @@ it('is only for marketplace apps', function () {
     $plain = Application::factory()->create(['team_id' => $this->owner->current_team_id, 'server_id' => $this->server->id]);
 
     $this->post(route('apps.template.reapply', $plain))
-        ->assertSessionHasErrors(['template' => "{$plain->name} wasn't installed from the marketplace."]);
+        ->assertSessionHasErrors(['runtime' => "{$plain->name} wasn't installed from the marketplace."]);
+});
+
+it('moves the health check to the template\'s new ready path', function () {
+    bumpDirectus($this->template);
+    $this->template->forceFill(['ready_path' => '/server/ping'])->save();
+
+    $this->post(route('apps.template.reapply', $this->app_))->assertSessionHasNoErrors();
+
+    expect($this->app_->fresh()->health_check_path)->toBe('/server/ping');
+});
+
+it('changes nothing when the plan has no deploys left', function () {
+    bumpDirectus($this->template);
+    Deployment::factory()->count(50)->create(['application_id' => $this->app_->id, 'team_id' => $this->app_->team_id]);
+    $compose = TemplateInstall::withoutTeamScope()->sole()->compose;
+
+    $this->post(route('apps.template.reapply', $this->app_))->assertSessionHasErrors('runtime');
+
+    expect(TemplateInstall::withoutTeamScope()->sole()->compose)->toBe($compose)
+        ->and(TemplateInstall::withoutTeamScope()->sole()->template_version)->toBe('11.3.5');
 });

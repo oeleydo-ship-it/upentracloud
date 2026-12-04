@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Marketplace\Actions;
 
+use App\Domains\Marketplace\Enums\TemplateCategory;
 use App\Domains\Marketplace\Models\Template;
 use App\Domains\Marketplace\Services\AdminLogin;
 use App\Domains\Marketplace\Services\ComposeValidator;
@@ -74,7 +75,8 @@ final class SyncTemplates
                 continue;
             }
 
-            $template->forceFill(['update_available' => true])->save();
+            // The file name lets an admin apply the update; the hash stays the last one applied.
+            $template->forceFill(['update_available' => true, 'source_file' => $attributes['source_file']])->save();
             $this->backfillAdminLogin($template, $attributes['admin_login']);
             $result['held'][] = $slug;
         }
@@ -109,6 +111,11 @@ final class SyncTemplates
         }
 
         $slug = (string) $data['slug'];
+
+        if (TemplateCategory::tryFrom((string) $data['category']) === null) {
+            throw new InvalidArgumentException("{$slug} has an unknown category: {$data['category']}.");
+        }
+
         $admin = AdminLogin::normalize($data['admin'] ?? null);
 
         $variables = array_values(array_map(fn (array $v) => [

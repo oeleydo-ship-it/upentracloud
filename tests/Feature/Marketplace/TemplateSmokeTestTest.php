@@ -192,3 +192,49 @@ it("shows each template's last smoke result on Admin → Templates", function ()
             ->where('templates.0.smoke.finishedAt', now()->subDay()->toIso8601String())
             ->where('templates.1.smoke', null));
 });
+
+it('won\'t start while another batch is running', function () {
+    TemplateSmokeRun::query()->create(['batch' => 'live', 'template_id' => $this->ghost->id, 'status' => 'running', 'started_at' => now()->subMinutes(20)]);
+    $live = Application::factory()->create(['team_id' => $this->server->team_id, 'server_id' => $this->server->id, 'name' => 'smoke-ghost']);
+
+    $this->artisan('upentra:smoke-templates')
+        ->expectsOutputToContain('A smoke test is already running')
+        ->assertSuccessful();
+
+    expect($live->fresh())->not->toBeNull();
+    Queue::assertNotPushed(StartTemplateSmokeTest::class);
+});
+
+it('closes runs stuck for hours before starting', function () {
+    $stuck = TemplateSmokeRun::query()->create(['batch' => 'dead', 'template_id' => $this->ghost->id, 'status' => 'running', 'started_at' => now()->subHours(4)]);
+
+    $this->artisan('upentra:smoke-templates')->assertSuccessful();
+
+    expect($stuck->fresh()->only('status', 'message'))->toBe(['status' => 'failed', 'message' => 'The check stopped without finishing.']);
+    Queue::assertPushed(StartTemplateSmokeTest::class);
+});
+
+it('fails the run and moves on when a finish job dies', function () {
+    $run = startSmoke([$this->ghost->id, $this->kuma->id]);
+    Queue::fake();
+
+    (new FinishTemplateSmokeTest($run->id, [$this->kuma->id]))->failed(new RuntimeException('worker killed'));
+
+    expect($run->fresh()->status)->toBe('failed')
+        ->and(Application::withoutTeamScope()->where('name', 'smoke-ghost')->exists())->toBeFalse();
+    Queue::assertPushed(StartTemplateSmokeTest::class, fn (StartTemplateSmokeTest $job) => $job->templateIds === [$this->kuma->id]);
+});
+
+it('fails the run and moves on when a start job dies', function () {
+    $run = TemplateSmokeRun::query()->create(['batch' => 'b1', 'template_id' => $this->ghost->id, 'status' => 'running', 'started_at' => now()]);
+
+    (new StartTemplateSmokeTest('b1', [$this->ghost->id, $this->kuma->id]))->failed(new RuntimeException('worker killed'));
+
+    expect($run->fresh()->status)->toBe('failed');
+    Queue::assertPushed(StartTemplateSmokeTest::class, fn (StartTemplateSmokeTest $job) => $job->templateIds === [$this->kuma->id]);
+});
+
+it('runs the smoke jobs on the long queue connection', function () {
+    expect((new StartTemplateSmokeTest('b', [1]))->connection)->toBe(config('queue.long_connection'))
+        ->and((new FinishTemplateSmokeTest(1, []))->connection)->toBe(config('queue.long_connection'));
+});

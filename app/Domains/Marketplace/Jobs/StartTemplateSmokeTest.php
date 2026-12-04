@@ -32,7 +32,27 @@ final class StartTemplateSmokeTest implements ShouldQueue
     public int $timeout = 300;
 
     /** @param  list<int>  $templateIds */
-    public function __construct(public readonly string $batch, public readonly array $templateIds) {}
+    public function __construct(public readonly string $batch, public readonly array $templateIds)
+    {
+        // Installing can outlast the default connection's retry_after.
+        $this->onConnection((string) config('queue.long_connection'));
+    }
+
+    /** The worker gave up on this job (killed, timed out): fail its run and go on. */
+    public function failed(?Throwable $e): void
+    {
+        $id = $this->templateIds[0] ?? null;
+
+        if ($id === null) {
+            return;
+        }
+
+        $run = TemplateSmokeRun::query()->where('batch', $this->batch)->where('template_id', $id)->where('status', 'running')->latest('id')->first()
+            ?? TemplateSmokeRun::query()->create(['batch' => $this->batch, 'template_id' => $id, 'status' => 'running', 'started_at' => now()]);
+
+        FinishTemplateSmokeTest::abandon($run, 'The install stopped: '.($e?->getMessage() ?? 'the job was stopped.'));
+        self::next($this->batch, array_slice($this->templateIds, 1));
+    }
 
     public function handle(InstallTemplate $install): void
     {
