@@ -1,0 +1,118 @@
+name: Spree Commerce
+slug: spree
+icon: spree
+category: ecommerce
+description: Open-source Rails commerce platform with multi-store, B2B, marketplace sellers and a modern admin dashboard. Installed ready to sign in.
+version: '6.0.7'
+web_port: 3000
+min_ram_mb: 1536
+ready_path: /up
+ready_timeout: 600
+admin:
+    login_path: "/dashboard/login"
+    username: "{{ADMIN_EMAIL}}"
+    password: "{{ADMIN_PASSWORD}}"
+    username_label: "Email"
+environment_variables:
+    - {
+          key: ADMIN_EMAIL,
+          label: Admin email,
+          default: null,
+          required: true,
+          generate: none,
+      }
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: SECRET_KEY_BASE,
+          label: Secret key base (first half),
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: SECRET_KEY_BASE_2,
+          label: Secret key base (second half),
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: ENCRYPTION_PRIMARY_KEY,
+          label: Record encryption primary key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: ENCRYPTION_DETERMINISTIC_KEY,
+          label: Record encryption deterministic key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
+          key: ENCRYPTION_SALT,
+          label: Record encryption key derivation salt,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+# The image prepares the database when the web server starts (`db:prepare`). On a new
+# database that also runs Spree's seeds, which create the first admin from ADMIN_EMAIL and
+# ADMIN_PASSWORD only while no admin exists, so a password changed later in Spree is kept.
+# Both must always be set: without them Spree prints a one-time link that lets whoever opens
+# it first claim the store. Background jobs run inside the web process (Solid Queue in Puma).
+# TLS ends at Upentra's Nginx, so Rails assumes HTTPS without forcing a redirect itself.
+compose: |
+    services:
+      spree:
+        image: ghcr.io/spree/spree:6.0.7
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:3000"
+        environment:
+          RAILS_ENV: production
+          DATABASE_URL: "postgres://spree:{{DB_PASSWORD}}@db:5432/spree_production"
+          SECRET_KEY_BASE: "{{SECRET_KEY_BASE}}{{SECRET_KEY_BASE_2}}"
+          ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY: "{{ENCRYPTION_PRIMARY_KEY}}"
+          ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY: "{{ENCRYPTION_DETERMINISTIC_KEY}}"
+          ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: "{{ENCRYPTION_SALT}}"
+          SPREE_HOST: "{{UPENTRA_DOMAIN}}"
+          RAILS_ASSUME_SSL: "true"
+          RAILS_FORCE_SSL: "false"
+          ADMIN_EMAIL: "{{ADMIN_EMAIL}}"
+          ADMIN_PASSWORD: "{{ADMIN_PASSWORD}}"
+        volumes:
+          - storage:/rails/storage
+      db:
+        image: postgres:18.1-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: spree_production
+          POSTGRES_USER: spree
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U spree -d spree_production"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql
+    volumes:
+      storage:
+      db:

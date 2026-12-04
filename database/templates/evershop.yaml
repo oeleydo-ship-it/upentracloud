@@ -1,0 +1,114 @@
+name: EverShop
+slug: evershop
+icon: evershop
+category: ecommerce
+description: Modern open-source online store in Node.js and React, with catalog, checkout, promotions and an admin panel. Installed ready to sign in.
+version: '2.4.0'
+web_port: 3000
+min_ram_mb: 1024
+ready_path: /admin/login
+ready_timeout: 600
+admin:
+    login_path: "/admin/login"
+    username: "{{ADMIN_EMAIL}}"
+    password: "{{ADMIN_PASSWORD}}"
+    username_label: "Email"
+environment_variables:
+    - {
+          key: ADMIN_EMAIL,
+          label: Admin email,
+          default: null,
+          required: true,
+          generate: none,
+      }
+    - {
+          key: ADMIN_PASSWORD,
+          label: Admin password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+    - {
+          key: DB_PASSWORD,
+          label: Database password,
+          default: null,
+          required: true,
+          generate: password,
+      }
+# The store migrates its database on start. The setup service is a one-shot run on the same
+# image: it creates the admin with EverShop's own `user:create` command, retrying until the
+# store has created its tables. That command exits 0 even when it fails and prints nothing on
+# success, so the service checks the admin row itself. It also overwrites an existing admin's
+# password, so it runs once per install (a marker in its own volume), keeping a password
+# changed later in EverShop.
+compose: |
+    services:
+      evershop:
+        image: evershop/evershop:2.4.0
+        restart: unless-stopped
+        depends_on:
+          db:
+            condition: service_healthy
+        ports:
+          - "127.0.0.1:{{UPENTRA_PORT}}:3000"
+        environment:
+          DB_HOST: db
+          DB_PORT: "5432"
+          DB_NAME: evershop
+          DB_USER: evershop
+          DB_PASSWORD: "{{DB_PASSWORD}}"
+          DB_SSLMODE: disable
+        volumes:
+          - media:/app/media
+      setup:
+        image: evershop/evershop:2.4.0
+        restart: on-failure
+        depends_on:
+          db:
+            condition: service_healthy
+        environment:
+          DB_HOST: db
+          DB_PORT: "5432"
+          DB_NAME: evershop
+          DB_USER: evershop
+          DB_PASSWORD: "{{DB_PASSWORD}}"
+          DB_SSLMODE: disable
+          ADMIN_EMAIL: "{{ADMIN_EMAIL}}"
+          ADMIN_PASSWORD: "{{ADMIN_PASSWORD}}"
+        volumes:
+          - setup:/state
+        command:
+          - sh
+          - -c
+          - |
+            if [ -f /state/admin-created ]; then echo "Admin already created."; exit 0; fi
+            admin_exists() {
+              node -e 'const { Client } = require("pg");
+                const c = new Client({ host: process.env.DB_HOST, port: process.env.DB_PORT, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME });
+                c.connect().then(() => c.query("select 1 from admin_user where email = $$1", [process.env.ADMIN_EMAIL]))
+                  .then((r) => process.exit(r.rowCount ? 0 : 1), () => process.exit(1));'
+            }
+            until admin_exists; do
+              npm run user:create -- --name Admin --email "$$ADMIN_EMAIL" --password "$$ADMIN_PASSWORD" > /dev/null 2>&1
+              admin_exists && break
+              echo "Waiting for the store's tables..."; sleep 5
+            done
+            touch /state/admin-created
+            echo "Admin created."
+      db:
+        image: postgres:16.6-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: evershop
+          POSTGRES_USER: evershop
+          POSTGRES_PASSWORD: "{{DB_PASSWORD}}"
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U evershop -d evershop"]
+          interval: 10s
+          retries: 12
+        volumes:
+          - db:/var/lib/postgresql/data
+    volumes:
+      media:
+      setup:
+      db:

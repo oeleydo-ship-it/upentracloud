@@ -12,11 +12,11 @@ beforeEach(fn () => $this->seed(TemplateSeeder::class));
 it('seeds the marketplace apps', function () {
     expect(Template::query()->active()->orderBy('slug')->pluck('slug')->all())->toBe([
         'activepieces', 'appsmith', 'baserow', 'bookstack', 'chatwoot', 'corteza', 'directus', 'dolibarr',
-        'drupal', 'erpnext', 'espocrm', 'flarum', 'forgejo', 'frappe-crm', 'freshrss', 'ghost',
+        'drupal', 'erpnext', 'espocrm', 'evershop', 'flarum', 'forgejo', 'frappe-crm', 'freshrss', 'ghost',
         'gitea', 'glitchtip', 'grafana', 'healthchecks', 'hedgedoc', 'hoppscotch', 'invoice-ninja', 'joomla',
         'kimai', 'listmonk', 'matomo', 'mattermost', 'mautic', 'meilisearch', 'metabase', 'minio',
         'monica', 'n8n', 'nextcloud', 'nocodb', 'odoo', 'openproject', 'paperless-ngx', 'penpot',
-        'plausible', 'pocketbase', 'prestashop', 'strapi', 'twenty', 'umami', 'uptime-kuma', 'vaultwarden',
+        'plausible', 'pocketbase', 'prestashop', 'spree', 'strapi', 'twenty', 'umami', 'uptime-kuma', 'vaultwarden',
         'vikunja', 'wikijs', 'wordpress',
     ]);
 });
@@ -57,7 +57,7 @@ it('asks customers only for what can not be generated', function () {
 it('is safe to run twice', function () {
     $this->seed(TemplateSeeder::class);
 
-    expect(Template::query()->count())->toBe(51);
+    expect(Template::query()->count())->toBe(53);
 });
 
 it('never overwrites templates an admin has changed or retired', function () {
