@@ -54,6 +54,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $basic_auth_user
  * @property string|null $basic_auth_password_hash
  * @property string|null $deploy_script
+ * @property string|null $build_command replaces `<package manager> run build` when set
  * @property array{queue?: bool, horizon?: bool, reverb?: bool, reverb_port?: int|null}|null $laravel_services
  * @property array<int, string>|null $laravel_plugins
  * @property string|null $horizon_user
@@ -74,7 +75,7 @@ class Application extends Model
         'team_id', 'server_id', 'name', 'slug', 'type', 'source', 'detected_type', 'repository_url', 'repository_provider',
         'repository_full_name', 'branch', 'auto_deploy', 'port_blue', 'port_green', 'web_directory', 'health_check_path',
         'client_max_body_size', 'proxy_read_timeout', 'force_https', 'security_headers', 'maintenance_mode',
-        'basic_auth_enabled', 'basic_auth_user', 'basic_auth_password_hash', 'deploy_script',
+        'basic_auth_enabled', 'basic_auth_user', 'basic_auth_password_hash', 'deploy_script', 'build_command',
         'laravel_services', 'laravel_plugins',
     ];
 

@@ -59,6 +59,7 @@ final class ActivateStage implements PipelineStage
                 'color' => $context->color,
                 'port' => $port,
                 'packageManager' => $context->packageManager,
+                'nodeMajor' => $context->nodeMajor,
             ], failure: "The new release didn't start. See the Deploying output.", timeout: 1800);
 
             return;

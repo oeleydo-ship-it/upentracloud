@@ -27,6 +27,9 @@ final class DeploymentContext
     /** @var array<string, mixed>|null decoded package.json, when there is one */
     public ?array $package = null;
 
+    /** Node major the repository asks for, when it isn't the server's own (see NodeVersion). */
+    public ?int $nodeMajor = null;
+
     /** Color the new release starts on (proxied types). */
     public ?string $color = null;
 
@@ -78,10 +81,11 @@ final class DeploymentContext
      * output into the current stage.
      *
      * @param  array<string, mixed>  $data
+     * @param  string|null  $outOfMemoryHelp  what to try, added when the step was killed for memory
      *
      * @throws DeploymentFailed when the script exits non-zero (with $failure as the reason)
      */
-    public function run(string $script, array $data, string $failure, bool $asRoot = false, int $timeout = 1800): CommandResult
+    public function run(string $script, array $data, string $failure, bool $asRoot = false, int $timeout = 1800, ?string $outOfMemoryHelp = null): CommandResult
     {
         $result = $this->attempt($script, $data, $asRoot, $timeout);
 
@@ -90,17 +94,23 @@ final class DeploymentContext
         }
 
         if (! $result->successful()) {
-            throw new DeploymentFailed(self::killedForMemory($result) ? "{$failure} ".self::OUT_OF_MEMORY.' (the process was killed).' : $failure);
+            throw new DeploymentFailed(self::killedForMemory($result)
+                ? trim("{$failure} ".self::OUT_OF_MEMORY.' (the process was killed). '.($outOfMemoryHelp ?? ''))
+                : $failure);
         }
 
         return $result;
     }
 
-    /** Exit 137 is SIGKILL, what the OOM killer sends; docker and the kernel also say so in the output. */
+    /**
+     * Exit 137 is SIGKILL, what the OOM killer sends; docker, the kernel and task runners also say so
+     * in the output. Turborepo and friends exit 1 and keep printing the other tasks' output after the
+     * killed one, so the tail searched is long.
+     */
     public static function killedForMemory(CommandResult $result): bool
     {
         return $result->exitCode === 137
-            || preg_match('/out of memory|oom[- ]?kill|exit code:? 137|\bKilled\b\s*$/mi', substr($result->output, -4000)) === 1;
+            || preg_match('/out of memory|oom[- ]?kill|exit code:? 137|exited \(137\)|signal:? "?SIGKILL|\bKilled\b\s*$/mi', substr($result->output, -50000)) === 1;
     }
 
     /**

@@ -22,20 +22,33 @@ final class BuildStage implements PipelineStage
         return $type === AppType::Laravel || $type->usesNode();
     }
 
+    /** What to try when a build is killed for memory; most often a monorepo building many packages at once. */
+    public const OUT_OF_MEMORY_HELP = 'To build with less memory, set a Build command in the app\'s Settings that builds one package at a time, '
+        .'such as `turbo run build --concurrency=1` (add `--filter=<your app>...` to skip packages the app doesn\'t use), '
+        .'or resize the server to one with more RAM. Then deploy again.';
+
     public function run(DeploymentContext $context): void
     {
-        $data = ['appPath' => $context->app->path(), 'release' => $context->releasePath, 'packageManager' => $context->packageManager];
+        $data = [
+            'appPath' => $context->app->path(),
+            'release' => $context->releasePath,
+            'packageManager' => $context->packageManager,
+            'nodeMajor' => $context->nodeMajor,
+            'buildCommand' => $context->app->build_command,
+        ];
 
         if ($context->type === AppType::Laravel) {
-            if ($context->package === null) {
+            if ($context->package === null && $context->app->build_command === null) {
                 $context->output("No package.json, nothing to build.\n");
 
                 return;
             }
 
-            $context->run('deploy.install-node', $data, failure: "{$context->packageManager} install failed. See the Building output.");
+            if ($context->package !== null) {
+                $context->run('deploy.install-node', $data, failure: "{$context->packageManager} install failed. See the Building output.");
+            }
         }
 
-        $context->run('deploy.build-node', $data, failure: 'The build failed. See the Building output.');
+        $context->run('deploy.build-node', $data, failure: 'The build failed. See the Building output.', outOfMemoryHelp: self::OUT_OF_MEMORY_HELP);
     }
 }

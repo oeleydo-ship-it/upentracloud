@@ -164,6 +164,7 @@ class AppController extends Controller
             'type' => [$isTemplate ? 'sometimes' : 'required', Rule::enum(AppType::class)],
             'web_directory' => ['sometimes', 'nullable', 'string', 'max:100', 'regex:/^(?!.*\.\.)[A-Za-z0-9_.\/-]*$/'],
             'deploy_script' => ['sometimes', 'nullable', 'string', 'max:10000'],
+            'build_command' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'client_max_body_size' => ['sometimes', 'string', Rule::in(['16m', '32m', '64m', '128m', '256m', '512m', '1024m'])],
             'proxy_read_timeout' => ['sometimes', 'integer', 'min:30', 'max:900'],
             'force_https' => ['sometimes', 'boolean'],

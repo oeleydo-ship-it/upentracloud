@@ -14,6 +14,7 @@ use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
+use App\Domains\Deployments\Services\NodeVersion;
 use App\Domains\Ssh\Contracts\SshService;
 use Illuminate\Support\Str;
 use Throwable;
@@ -90,6 +91,7 @@ final class CloneStage implements PipelineStage
         $package = $packageJson !== null ? json_decode((string) base64_decode($packageJson, true), true) : null;
         $context->package = is_array($package) ? $package : null;
         $context->packageManager = $this->detector->packageManager($files);
+        $this->nodeVersion($context, DeploymentContext::marker($detect->output, 'nodeversion'));
 
         $envExampleB64 = DeploymentContext::marker($detect->output, 'envexample');
         $envExample = $envExampleB64 !== null ? (string) base64_decode($envExampleB64, true) : '';
@@ -137,6 +139,27 @@ final class CloneStage implements PipelineStage
             } catch (Throwable $e) {
                 $context->output("Note: automatic database setup skipped ({$e->getMessage()}).\n");
             }
+        }
+    }
+
+    private function nodeVersion(DeploymentContext $context, ?string $versionFileB64): void
+    {
+        $versionFile = $versionFileB64 !== null ? (string) base64_decode($versionFileB64, true) : null;
+        $wanted = app(NodeVersion::class)->resolve($versionFile, $context->package);
+
+        if ($wanted === null) {
+            return;
+        }
+
+        if ($wanted['major'] === null) {
+            $context->output("Note: {$wanted['reason']}, which Upentra can't install, so Node ".NodeVersion::SYSTEM." is used.\n");
+
+            return;
+        }
+
+        if ($wanted['major'] !== NodeVersion::SYSTEM) {
+            $context->nodeMajor = $wanted['major'];
+            $context->output("Using Node {$wanted['major']}, from {$wanted['reason']}.\n");
         }
     }
 

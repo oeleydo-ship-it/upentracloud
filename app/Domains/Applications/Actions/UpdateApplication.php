@@ -106,6 +106,11 @@ final class UpdateApplication
                 $attributes['deploy_script'] = $script !== '' ? $script : null;
             }
 
+            if (array_key_exists('build_command', $input)) {
+                $command = trim((string) ($input['build_command'] ?? ''));
+                $attributes['build_command'] = $command !== '' ? $command : null;
+            }
+
             if (isset($input['client_max_body_size']) && is_string($input['client_max_body_size'])) {
                 $attributes['client_max_body_size'] = $input['client_max_body_size'];
             }

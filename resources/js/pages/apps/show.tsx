@@ -1855,6 +1855,7 @@ function SettingsPanel({
         web_directory: app.webDirectory ?? '',
         health_check_path: app.healthCheckPath,
         deploy_script: app.deployScript ?? '',
+        build_command: app.buildCommand ?? '',
         client_max_body_size: app.clientMaxBodySize || '64m',
         proxy_read_timeout: app.proxyReadTimeout || 300,
         force_https: app.forceHttps,
@@ -2175,6 +2176,40 @@ function SettingsPanel({
                                             automatically trigger a new release.
                                         </p>
                                     </div>
+                                </div>
+
+                                <div className="grid gap-2 sm:col-span-2">
+                                    <Label htmlFor="settings-build-command">
+                                        Build Command (optional)
+                                    </Label>
+                                    <Input
+                                        id="settings-build-command"
+                                        value={form.data.build_command}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'build_command',
+                                                e.target.value,
+                                            )
+                                        }
+                                        disabled={!canUpdate}
+                                        placeholder="pnpm run build"
+                                        className="font-mono text-sm"
+                                        spellCheck={false}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Runs in the release folder instead of
+                                        the package.json build script, with
+                                        node_modules/.bin on the PATH. For a
+                                        monorepo on a small server, build one
+                                        package at a time, e.g.{' '}
+                                        <code>
+                                            turbo run build --concurrency=1
+                                        </code>
+                                        .
+                                    </p>
+                                    <InputError
+                                        message={form.errors.build_command}
+                                    />
                                 </div>
 
                                 <div className="grid gap-2 sm:col-span-2">

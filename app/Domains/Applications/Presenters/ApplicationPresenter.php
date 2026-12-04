@@ -71,6 +71,7 @@ final class ApplicationPresenter
             'webDirectory' => $app->web_directory,
             'healthCheckPath' => $app->health_check_path,
             'deployScript' => $app->deploy_script,
+            'buildCommand' => $app->build_command,
             'clientMaxBodySize' => $app->client_max_body_size ?: '64m',
             'proxyReadTimeout' => $app->proxy_read_timeout > 0 ? $app->proxy_read_timeout : 300,
             'forceHttps' => $app->force_https,

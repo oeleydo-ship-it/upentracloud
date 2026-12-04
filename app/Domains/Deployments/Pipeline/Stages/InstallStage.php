@@ -25,7 +25,7 @@ final class InstallStage implements PipelineStage
 
     public function run(DeploymentContext $context): void
     {
-        $data = ['appPath' => $context->app->path(), 'release' => $context->releasePath, 'packageManager' => $context->packageManager];
+        $data = ['appPath' => $context->app->path(), 'release' => $context->releasePath, 'packageManager' => $context->packageManager, 'nodeMajor' => $context->nodeMajor];
 
         if ($context->type === AppType::Laravel) {
             $setup = app(LaravelAppSetup::class);

@@ -91,6 +91,7 @@ export type AppDetail = AppSummary & {
     webDirectory: string | null;
     healthCheckPath: string;
     deployScript: string | null;
+    buildCommand: string | null;
     clientMaxBodySize: string;
     proxyReadTimeout: number;
     forceHttps: boolean;
