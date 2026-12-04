@@ -61,6 +61,7 @@ final class SyncTemplates
             }
 
             if ($template->source_hash === $attributes['source_hash']) {
+                $this->backfillAdminLogin($template, $attributes['admin_login']);
                 $result['skipped'][] = $slug;
 
                 continue;

@@ -139,6 +139,27 @@ Settings the script reads: `DEPLOY_PATH`, `DEPLOY_REPO`, `DEPLOY_BRANCH`, `DEPLO
 `PHP_FPM_SERVICE` (e.g. `php8.4-fpm`, needs passwordless `sudo systemctl reload`) and `HEALTHCHECK_URL`
 (e.g. `https://panel.example.com/up`).
 
+## Marketplace updates and smoke tests
+
+Every deploy brings the marketplace in line with the files in `database/templates`:
+
+- A **new file** adds its template.
+- A **changed file** updates its template, unless a super admin has edited that template in
+  **Admin → Templates**. An edited template is held and shows **Update available**; open it and
+  choose **Apply file update** to replace the edits with the file.
+- **Existing installs never change on their own.** Their owners choose **Re-apply template** on
+  the app's settings tab (or **Apply updates** when a newer version is out). That re-renders the
+  compose from the current template with the app's own values and redeploys; data volumes and
+  environment variables are kept, and new variables are generated or take their default. A new
+  required variable without a default must be set in the app's environment first.
+
+The **nightly smoke test** installs every listed template on one server, waits for its deploy,
+checks that its sign-in page answers, then removes it. Super admins get one email when any
+template fails, and **Admin → Templates** shows each template's last result. To turn it on, set
+`MARKETPLACE_SMOKE_SERVER` in `.env` to the ULID of a server that runs nothing else, in a team on a
+plan with unlimited deploys. It runs at 02:30 through the scheduler; run it now with
+`php artisan upentra:smoke-templates` (add `--template=ghost` to test one template).
+
 ## Rolling back
 
 ```bash

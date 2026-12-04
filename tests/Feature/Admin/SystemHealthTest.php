@@ -44,7 +44,7 @@ it('reports each dependency and platform counts', function () {
         ->has('report.queues', 7));
 
     $props = $response->viewData('page')['props'];
-    expect(collect($props['report']['checks'])->pluck('name')->all())->toBe(['Database', 'Redis', 'Horizon', 'Scheduler', 'Reverb', 'Failed jobs'])
+    expect(collect($props['report']['checks'])->pluck('name')->all())->toBe(['Database', 'Redis', 'Horizon', 'Scheduler', 'Reverb', 'Failed jobs', 'Production config'])
         ->and(healthCheck($props, 'Database'))->toBe(['name' => 'Database', 'status' => 'ok', 'summary' => 'Responding']);
 });
 

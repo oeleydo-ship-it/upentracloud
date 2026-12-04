@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { timeAgo } from '@/components/upentra/alert-badges';
 import { StatusDot } from '@/components/upentra/status-dot';
 
 type Row = {
@@ -12,6 +13,11 @@ type Row = {
     isActive: boolean;
     installs: number;
     updateAvailable: boolean;
+    smoke: {
+        status: 'passed' | 'failed' | 'running';
+        message: string | null;
+        finishedAt: string | null;
+    } | null;
 };
 
 export default function AdminTemplates({ templates }: { templates: Row[] }) {
@@ -50,6 +56,9 @@ export default function AdminTemplates({ templates }: { templates: Row[] }) {
                                 </th>
                                 <th className="px-3 py-2 font-medium">
                                     Status
+                                </th>
+                                <th className="px-3 py-2 font-medium">
+                                    Last smoke test
                                 </th>
                                 <th className="px-3 py-2 font-medium">
                                     <span className="sr-only">Actions</span>
@@ -101,6 +110,41 @@ export default function AdminTemplates({ templates }: { templates: Row[] }) {
                                                     : 'Retired'
                                             }
                                         />
+                                    </td>
+                                    <td className="px-3 py-2.5 text-xs">
+                                        {t.smoke === null ? (
+                                            <span className="text-muted-foreground">
+                                                Not run
+                                            </span>
+                                        ) : (
+                                            <span
+                                                title={
+                                                    t.smoke.message ?? undefined
+                                                }
+                                            >
+                                                <StatusDot
+                                                    status={
+                                                        t.smoke.status ===
+                                                        'passed'
+                                                            ? 'ready'
+                                                            : 'failed'
+                                                    }
+                                                    label={
+                                                        t.smoke.status ===
+                                                        'passed'
+                                                            ? 'Passed'
+                                                            : 'Failed'
+                                                    }
+                                                />
+                                                {t.smoke.finishedAt ? (
+                                                    <span className="ml-1 text-muted-foreground">
+                                                        {timeAgo(
+                                                            t.smoke.finishedAt,
+                                                        )}
+                                                    </span>
+                                                ) : null}
+                                            </span>
+                                        )}
                                     </td>
                                     <td className="px-3 py-2.5 text-right">
                                         <Button

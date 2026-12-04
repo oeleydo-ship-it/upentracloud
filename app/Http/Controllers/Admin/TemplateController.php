@@ -8,6 +8,7 @@ use App\Domains\Marketplace\Actions\ApplyTemplateFile;
 use App\Domains\Marketplace\Actions\SaveTemplate;
 use App\Domains\Marketplace\Enums\TemplateCategory;
 use App\Domains\Marketplace\Models\Template;
+use App\Domains\Marketplace\Models\TemplateSmokeRun;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,11 @@ class TemplateController extends Controller
 {
     public function index(): Response
     {
+        // Each template's latest finished smoke run, in one query.
+        $smoke = TemplateSmokeRun::query()
+            ->whereIn('id', TemplateSmokeRun::query()->whereNotNull('finished_at')->groupBy('template_id')->selectRaw('max(id)'))
+            ->get()->keyBy('template_id');
+
         return Inertia::render('admin/templates/index', [
             'templates' => Template::query()->withCount(['installs' => fn ($q) => $q->withoutGlobalScopes()])->orderBy('name')->get()
                 ->map(fn (Template $t) => [
@@ -31,6 +37,11 @@ class TemplateController extends Controller
                     'isActive' => $t->is_active,
                     'installs' => (int) $t->getAttribute('installs_count'),
                     'updateAvailable' => $t->update_available,
+                    'smoke' => ($run = $smoke->get($t->id)) === null ? null : [
+                        'status' => $run->status,
+                        'message' => $run->message,
+                        'finishedAt' => $run->finished_at?->toIso8601String(),
+                    ],
                 ])->values()->all(),
         ]);
     }
