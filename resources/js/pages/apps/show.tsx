@@ -174,6 +174,7 @@ export default function ShowApp({
     can,
     cron = null,
     deployQuota = null,
+    domainQuota = null,
 }: {
     app: AppDetail;
     latestDeployment: LatestDeployment | null;
@@ -183,6 +184,7 @@ export default function ShowApp({
     types: Option[];
     cron?: AppCron | null;
     deployQuota?: QuotaStatus | null;
+    domainQuota?: QuotaStatus | null;
     can: {
         update: boolean;
         deploy: boolean;
@@ -1671,6 +1673,7 @@ export default function ShowApp({
                                 domains={domains}
                                 serverIp={app.serverIp}
                                 canManage={can.manageDomains}
+                                quota={domainQuota}
                             />
                         ) : null}
 

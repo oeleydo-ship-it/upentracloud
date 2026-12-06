@@ -171,9 +171,10 @@ class ServerController extends Controller
         return Inertia::location($billing->checkoutUrl($server));
     }
 
-    public function show(Server $server, OperatePresenter $operate): Response
+    public function show(Server $server, OperatePresenter $operate, PlanLimitGuard $limits): Response
     {
         Gate::authorize('view', $server);
+        $manageDatabases = Gate::allows('create', [DatabaseInstance::class, $server]);
 
         return Inertia::render('servers/show', [
             'server' => [...$this->presenter->detail($server), ...$operate->serverState($server)],
@@ -207,8 +208,10 @@ class ServerController extends Controller
             'can' => [
                 'manage' => Gate::allows('manage', $server),
                 'operate' => Gate::allows('operate', $server),
-                'manageDatabases' => Gate::allows('create', [DatabaseInstance::class, $server]),
+                'manageDatabases' => $manageDatabases,
             ],
+            // Databases used and allowed on the team's plan, shown before an add is refused.
+            'databaseQuota' => $manageDatabases ? $limits->quota(Team::query()->findOrFail($server->team_id), 'databases') : null,
         ]);
     }
 

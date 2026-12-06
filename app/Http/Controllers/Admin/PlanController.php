@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Models\Plan;
+use App\Domains\Billing\Services\TeamPlan;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Http\Controllers\Controller;
@@ -24,12 +25,14 @@ class PlanController extends Controller
     /** Plan fields an update may leave out (kept as they are). */
     private const OPTIONAL = [
         'max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'max_api_tokens',
-        'api_requests_per_minute', 'api_access', 'ip_allowlist', 'hourly_backups',
+        'api_requests_per_minute', 'api_access', 'ip_allowlist', 'hourly_backups', 'priority_support',
         'trial_days', 'price_yearly', 'yearly_stripe_price_id', 'price_lifetime', 'lifetime_stripe_price_id',
     ];
 
     public function index(PlatformSettings $settings): Response
     {
+        $teams = TeamPlan::teamCounts();
+
         return Inertia::render('admin/plans', [
             'plans' => Plan::query()->orderBy('sort')->get()->map(fn (Plan $p) => [
                 'ulid' => $p->ulid, 'slug' => $p->slug, 'name' => $p->name,
@@ -39,6 +42,7 @@ class PlanController extends Controller
                 'maxBackupSchedules' => $p->max_backup_schedules, 'maxBackupRetentionDays' => $p->max_backup_retention_days,
                 'maxApiTokens' => $p->max_api_tokens, 'apiRequestsPerMinute' => $p->api_requests_per_minute,
                 'apiAccess' => $p->api_access, 'ipAllowlist' => $p->ip_allowlist, 'hourlyBackups' => $p->hourly_backups,
+                'prioritySupport' => $p->priority_support, 'teams' => $teams[$p->id] ?? 0,
                 'priceMonthly' => $p->price_monthly, 'stripePriceId' => $p->stripe_price_id,
                 'priceYearly' => $p->price_yearly, 'yearlyStripePriceId' => $p->yearly_stripe_price_id,
                 'priceLifetime' => $p->price_lifetime, 'lifetimeStripePriceId' => $p->lifetime_stripe_price_id,
@@ -71,6 +75,7 @@ class PlanController extends Controller
             'max_backup_retention_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:3650'],
             'api_requests_per_minute' => ['sometimes', 'integer', 'min:1', 'max:100000'],
             'api_access' => ['sometimes', 'boolean'], 'ip_allowlist' => ['sometimes', 'boolean'], 'hourly_backups' => ['sometimes', 'boolean'],
+            'priority_support' => ['sometimes', 'boolean'],
             // Trials and yearly billing, added on 2026-12-02.
             'trial_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
             'price_yearly' => ['sometimes', 'nullable', 'decimal:0,2', 'min:0', 'max:1000000'],

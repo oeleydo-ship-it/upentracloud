@@ -1,14 +1,26 @@
 import { Head, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { Check, Minus, Pencil } from 'lucide-react';
+import type { FormEvent, ReactNode } from 'react';
+import { useState } from 'react';
 import InputError from '@/components/input-error';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetFooter,
+    SheetHeader,
+    SheetTitle,
+} from '@/components/ui/sheet';
 import { ManagedPlansAdmin } from '@/components/upentra/managed-plans-admin';
 import type {
     ManagedPlan,
     ManagedSize,
 } from '@/components/upentra/managed-plans-admin';
+import { cn } from '@/lib/utils';
 
 type AdminPlan = {
     ulid: string;
@@ -27,6 +39,7 @@ type AdminPlan = {
     apiAccess: boolean;
     ipAllowlist: boolean;
     hourlyBackups: boolean;
+    prioritySupport: boolean;
     priceMonthly: string | null;
     stripePriceId: string | null;
     priceYearly: string | null;
@@ -38,31 +51,354 @@ type AdminPlan = {
     available: boolean;
     availableYearly: boolean;
     availableLifetime: boolean;
+    teams: number;
 };
 
-/** Which billing periods a plan is on sale for. */
-function saleStatus(plan: AdminPlan): string {
-    if (plan.available && plan.availableYearly) {
-        return 'On sale monthly and yearly';
+type LimitKey =
+    | 'max_servers'
+    | 'max_apps'
+    | 'max_deploys_per_month'
+    | 'max_members'
+    | 'max_databases'
+    | 'max_domains'
+    | 'max_backup_schedules'
+    | 'max_backup_retention_days'
+    | 'max_api_tokens';
+
+type FeatureKey =
+    | 'api_access'
+    | 'ip_allowlist'
+    | 'hourly_backups'
+    | 'priority_support'
+    | 'is_active';
+
+const money = (value: string | null): string | null =>
+    value === null || value === '' ? null : `$${Number(value).toFixed(2)}`;
+
+/** Where the plan is on sale, as one short badge. */
+function saleBadge(plan: AdminPlan): { label: string; tone: string } {
+    if (!plan.isActive) {
+        return {
+            label: 'Hidden',
+            tone: 'border-border text-muted-foreground',
+        };
     }
-    if (plan.available) {
-        return 'On sale monthly; yearly once its yearly Stripe price is set';
-    }
-    if (plan.availableYearly) {
-        return 'On sale yearly; monthly once its Stripe price is set';
+    const terms = [
+        plan.available ? 'monthly' : null,
+        plan.availableYearly ? 'yearly' : null,
+        plan.availableLifetime ? 'lifetime' : null,
+    ].filter(Boolean);
+
+    if (terms.length === 0) {
+        return plan.slug === 'free'
+            ? { label: 'Default', tone: 'border-border text-foreground' }
+            : {
+                  label: 'No Stripe price',
+                  tone: 'border-caution/50 bg-caution/10 text-caution',
+              };
     }
 
-    return 'Not on sale until its Stripe price is set';
+    return {
+        label: `On sale ${terms.join(', ')}`,
+        tone: 'border-live/40 bg-live/10 text-live',
+    };
 }
 
-function lifetimeStatus(plan: AdminPlan): string | null {
-    return plan.availableLifetime ? 'Also sold for life' : null;
+function Limit({ value, unit }: { value: number | null; unit?: string }) {
+    if (value === null) {
+        return <span className="text-muted-foreground">Unlimited</span>;
+    }
+
+    return (
+        <span className="tabular-nums">
+            {value.toLocaleString()}
+            {unit ? (
+                <span className="text-muted-foreground"> {unit}</span>
+            ) : null}
+        </span>
+    );
 }
 
-const limit = (value: string): number | null =>
+function Included({ on }: { on: boolean }) {
+    return on ? (
+        <Check className="size-4 text-live" aria-label="Included" />
+    ) : (
+        <Minus
+            className="size-4 text-muted-foreground/60"
+            aria-label="Not included"
+        />
+    );
+}
+
+type Row = { label: string; hint?: string; cell: (p: AdminPlan) => ReactNode };
+
+const GROUPS: { title: string; rows: Row[] }[] = [
+    {
+        title: 'Pricing',
+        rows: [
+            {
+                label: 'Monthly',
+                cell: (p) =>
+                    money(p.priceMonthly) ?? (p.slug === 'free' ? '$0' : '—'),
+            },
+            {
+                label: 'Yearly',
+                cell: (p) => money(p.priceYearly) ?? '—',
+            },
+            {
+                label: 'Lifetime',
+                cell: (p) => money(p.priceLifetime) ?? '—',
+            },
+            {
+                label: 'Free trial',
+                cell: (p) => (p.trialDays > 0 ? `${p.trialDays} days` : '—'),
+            },
+        ],
+    },
+    {
+        title: 'Resources',
+        rows: [
+            {
+                label: 'Own & connected servers',
+                hint: 'Managed servers are billed one by one',
+                cell: (p) => <Limit value={p.maxServers} />,
+            },
+            { label: 'Apps', cell: (p) => <Limit value={p.maxApps} /> },
+            { label: 'Members', cell: (p) => <Limit value={p.maxMembers} /> },
+            {
+                label: 'Databases',
+                cell: (p) => <Limit value={p.maxDatabases} />,
+            },
+            {
+                label: 'Custom domains',
+                cell: (p) => <Limit value={p.maxDomains} />,
+            },
+        ],
+    },
+    {
+        title: 'Each month',
+        rows: [
+            {
+                label: 'Deploys',
+                cell: (p) => <Limit value={p.maxDeploysPerMonth} />,
+            },
+        ],
+    },
+    {
+        title: 'Backups',
+        rows: [
+            {
+                label: 'Backup schedules',
+                cell: (p) => <Limit value={p.maxBackupSchedules} />,
+            },
+            {
+                label: 'Retention',
+                cell: (p) => (
+                    <Limit value={p.maxBackupRetentionDays} unit="days" />
+                ),
+            },
+            {
+                label: 'Hourly backups',
+                cell: (p) => <Included on={p.hourlyBackups} />,
+            },
+        ],
+    },
+    {
+        title: 'API',
+        rows: [
+            {
+                label: 'API access',
+                cell: (p) => <Included on={p.apiAccess} />,
+            },
+            {
+                label: 'API tokens',
+                cell: (p) =>
+                    p.apiAccess ? <Limit value={p.maxApiTokens} /> : '—',
+            },
+            {
+                label: 'Requests a minute',
+                hint: 'Per token',
+                cell: (p) => <Limit value={p.apiRequestsPerMinute} />,
+            },
+        ],
+    },
+    {
+        title: 'Features',
+        rows: [
+            {
+                label: 'IP allowlist',
+                cell: (p) => <Included on={p.ipAllowlist} />,
+            },
+            {
+                label: 'Priority support',
+                cell: (p) => <Included on={p.prioritySupport} />,
+            },
+        ],
+    },
+];
+
+function PlanTable({
+    plans,
+    onEdit,
+}: {
+    plans: AdminPlan[];
+    onEdit: (plan: AdminPlan) => void;
+}) {
+    return (
+        <div className="overflow-x-auto rounded-lg border bg-card">
+            <table className="w-full min-w-[46rem] text-sm">
+                <thead>
+                    <tr className="border-b align-top">
+                        <th className="w-56 p-4 text-left text-xs font-medium text-muted-foreground">
+                            Plan
+                        </th>
+                        {plans.map((plan) => {
+                            const badge = saleBadge(plan);
+
+                            return (
+                                <th
+                                    key={plan.ulid}
+                                    scope="col"
+                                    className="p-4 text-left font-normal"
+                                >
+                                    <div className="flex flex-col items-start gap-1.5">
+                                        <span className="text-base font-semibold">
+                                            {plan.name}
+                                        </span>
+                                        <Badge
+                                            variant="outline"
+                                            className={cn(
+                                                'font-normal',
+                                                badge.tone,
+                                            )}
+                                        >
+                                            {badge.label}
+                                        </Badge>
+                                        <span className="text-xs text-muted-foreground">
+                                            {plan.teams === 1
+                                                ? '1 team'
+                                                : `${plan.teams.toLocaleString()} teams`}
+                                        </span>
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="mt-1 h-7"
+                                            onClick={() => onEdit(plan)}
+                                        >
+                                            <Pencil className="size-3.5" />
+                                            Edit {plan.name}
+                                        </Button>
+                                    </div>
+                                </th>
+                            );
+                        })}
+                    </tr>
+                </thead>
+                {GROUPS.map((group) => (
+                    <tbody key={group.title} className="border-b last:border-0">
+                        <tr>
+                            <th
+                                colSpan={plans.length + 1}
+                                scope="colgroup"
+                                className="bg-muted/40 px-4 py-2 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                            >
+                                {group.title}
+                            </th>
+                        </tr>
+                        {group.rows.map((row) => (
+                            <tr
+                                key={row.label}
+                                className="border-t border-border/50 first:border-0"
+                            >
+                                <th
+                                    scope="row"
+                                    className="px-4 py-2 text-left font-normal"
+                                >
+                                    {row.label}
+                                    {row.hint ? (
+                                        <span className="block text-xs text-muted-foreground">
+                                            {row.hint}
+                                        </span>
+                                    ) : null}
+                                </th>
+                                {plans.map((plan) => (
+                                    <td key={plan.ulid} className="px-4 py-2">
+                                        {row.cell(plan)}
+                                    </td>
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                ))}
+            </table>
+        </div>
+    );
+}
+
+function Toggle({
+    id,
+    checked,
+    onChange,
+    label,
+}: {
+    id: string;
+    checked: boolean;
+    onChange: (on: boolean) => void;
+    label: string;
+}) {
+    return (
+        <button
+            id={id}
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            aria-label={label}
+            onClick={() => onChange(!checked)}
+            className={cn(
+                'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                checked ? 'border-signal bg-signal' : 'border-border bg-muted',
+            )}
+        >
+            <span
+                className={cn(
+                    'inline-block size-4 rounded-full bg-background shadow transition-transform',
+                    checked ? 'translate-x-4' : 'translate-x-0.5',
+                )}
+            />
+        </button>
+    );
+}
+
+function Section({
+    title,
+    description,
+    children,
+}: {
+    title: string;
+    description?: string;
+    children: ReactNode;
+}) {
+    return (
+        <section className="flex flex-col gap-3 border-t pt-5 first:border-0 first:pt-0">
+            <div>
+                <h3 className="text-sm font-semibold">{title}</h3>
+                {description ? (
+                    <p className="text-xs text-muted-foreground">
+                        {description}
+                    </p>
+                ) : null}
+            </div>
+            {children}
+        </section>
+    );
+}
+
+const toLimit = (value: string): number | null =>
     value.trim() === '' ? null : Number(value);
+const orNull = (value: string): string | null =>
+    value.trim() === '' ? null : value.trim();
 
-function PlanForm({ plan }: { plan: AdminPlan }) {
+function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
     const form = useForm({
         name: plan.name,
         max_servers: plan.maxServers?.toString() ?? '',
@@ -79,6 +415,7 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
         api_access: plan.apiAccess,
         ip_allowlist: plan.ipAllowlist,
         hourly_backups: plan.hourlyBackups,
+        priority_support: plan.prioritySupport,
         price_monthly: plan.priceMonthly ?? '',
         stripe_price_id: plan.stripePriceId ?? '',
         price_yearly: plan.priceYearly ?? '',
@@ -88,217 +425,293 @@ function PlanForm({ plan }: { plan: AdminPlan }) {
         trial_days: plan.trialDays.toString(),
         is_active: plan.isActive,
     });
+    // The number a limit goes back to when "Unlimited" is switched off.
+    const [lastNumber, setLastNumber] = useState<Record<string, string>>({});
 
     const save = (event: FormEvent) => {
         event.preventDefault();
         form.transform((data) => ({
             ...data,
-            max_servers: limit(data.max_servers),
-            max_apps: limit(data.max_apps),
-            max_deploys_per_month: limit(data.max_deploys_per_month),
-            max_members: limit(data.max_members),
-            max_databases: limit(data.max_databases),
-            max_domains: limit(data.max_domains),
-            max_backup_schedules: limit(data.max_backup_schedules),
-            max_backup_retention_days: limit(data.max_backup_retention_days),
-            max_api_tokens: limit(data.max_api_tokens),
+            max_servers: toLimit(data.max_servers),
+            max_apps: toLimit(data.max_apps),
+            max_deploys_per_month: toLimit(data.max_deploys_per_month),
+            max_members: toLimit(data.max_members),
+            max_databases: toLimit(data.max_databases),
+            max_domains: toLimit(data.max_domains),
+            max_backup_schedules: toLimit(data.max_backup_schedules),
+            max_backup_retention_days: toLimit(data.max_backup_retention_days),
+            max_api_tokens: toLimit(data.max_api_tokens),
             api_requests_per_minute: Number(data.api_requests_per_minute),
-            price_monthly:
-                data.price_monthly === '' ? null : data.price_monthly,
-            stripe_price_id:
-                data.stripe_price_id === '' ? null : data.stripe_price_id,
-            price_yearly: data.price_yearly === '' ? null : data.price_yearly,
-            yearly_stripe_price_id:
-                data.yearly_stripe_price_id === ''
-                    ? null
-                    : data.yearly_stripe_price_id,
-            price_lifetime:
-                data.price_lifetime === '' ? null : data.price_lifetime,
-            lifetime_stripe_price_id:
-                data.lifetime_stripe_price_id === ''
-                    ? null
-                    : data.lifetime_stripe_price_id,
+            price_monthly: orNull(data.price_monthly),
+            stripe_price_id: orNull(data.stripe_price_id),
+            price_yearly: orNull(data.price_yearly),
+            yearly_stripe_price_id: orNull(data.yearly_stripe_price_id),
+            price_lifetime: orNull(data.price_lifetime),
+            lifetime_stripe_price_id: orNull(data.lifetime_stripe_price_id),
             trial_days:
                 data.trial_days.trim() === '' ? 0 : Number(data.trial_days),
         }));
-        form.put(`/admin/plans/${plan.ulid}`, { preserveScroll: true });
+        form.put(`/admin/plans/${plan.ulid}`, {
+            preserveScroll: true,
+            onSuccess: onDone,
+        });
     };
 
-    const field = (
-        key:
-            | 'max_servers'
-            | 'max_apps'
-            | 'max_deploys_per_month'
-            | 'max_members'
-            | 'max_databases'
-            | 'max_domains'
-            | 'max_backup_schedules'
-            | 'max_backup_retention_days'
-            | 'max_api_tokens',
-        label: string,
-    ) => (
-        <div className="grid gap-1.5">
-            <Label htmlFor={`${plan.slug}-${key}`}>{label}</Label>
-            <Input
-                id={`${plan.slug}-${key}`}
-                inputMode="numeric"
-                value={form.data[key]}
-                placeholder="Unlimited"
-                onChange={(e) => form.setData(key, e.target.value)}
-            />
-            <InputError message={form.errors[key]} />
-        </div>
-    );
+    const id = (key: string) => `${plan.slug}-${key}`;
 
-    const feature = (
-        key: 'api_access' | 'ip_allowlist' | 'hourly_backups',
-        label: string,
-    ) => (
-        <label className="flex items-center gap-2 text-sm">
-            <input
-                type="checkbox"
+    const limit = (key: LimitKey, label: string, unit?: string) => {
+        const unlimited = form.data[key] === '';
+
+        return (
+            <div className="grid gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor={id(key)}>{label}</Label>
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                        Unlimited
+                        <Toggle
+                            id={id(`${key}-unlimited`)}
+                            label={`${label}: unlimited`}
+                            checked={unlimited}
+                            onChange={(on) => {
+                                if (on) {
+                                    setLastNumber((n) => ({
+                                        ...n,
+                                        [key]: form.data[key],
+                                    }));
+                                    form.setData(key, '');
+                                } else {
+                                    form.setData(
+                                        key,
+                                        lastNumber[key] ||
+                                            (key === 'max_backup_retention_days'
+                                                ? '7'
+                                                : '1'),
+                                    );
+                                }
+                            }}
+                        />
+                    </label>
+                </div>
+                <div className="relative">
+                    <Input
+                        id={id(key)}
+                        inputMode="numeric"
+                        disabled={unlimited}
+                        value={unlimited ? '' : form.data[key]}
+                        placeholder={unlimited ? 'Unlimited' : undefined}
+                        onChange={(e) => form.setData(key, e.target.value)}
+                        className={cn(unit && 'pr-14')}
+                    />
+                    {unit && !unlimited ? (
+                        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
+                            {unit}
+                        </span>
+                    ) : null}
+                </div>
+                <InputError message={form.errors[key]} />
+            </div>
+        );
+    };
+
+    const feature = (key: FeatureKey, label: string, hint: string) => (
+        <div className="flex items-start justify-between gap-4">
+            <div>
+                <Label htmlFor={id(key)}>{label}</Label>
+                <p className="text-xs text-muted-foreground">{hint}</p>
+            </div>
+            <Toggle
+                id={id(key)}
+                label={label}
                 checked={form.data[key]}
-                onChange={(e) => form.setData(key, e.target.checked)}
-                className="accent-[var(--signal)]"
+                onChange={(on) => form.setData(key, on)}
             />
-            {label}
-        </label>
+        </div>
     );
 
     const price = (
-        key: 'price_monthly' | 'price_yearly' | 'price_lifetime',
-        label: string,
-    ) => (
-        <div className="grid gap-1.5">
-            <Label htmlFor={`${plan.slug}-${key}`}>{label}</Label>
-            <Input
-                id={`${plan.slug}-${key}`}
-                inputMode="decimal"
-                value={form.data[key]}
-                onChange={(e) => form.setData(key, e.target.value)}
-            />
-            <InputError message={form.errors[key]} />
-        </div>
-    );
-
-    const stripePrice = (
-        key:
+        priceKey: 'price_monthly' | 'price_yearly' | 'price_lifetime',
+        stripeKey:
             | 'stripe_price_id'
             | 'yearly_stripe_price_id'
             | 'lifetime_stripe_price_id',
         label: string,
     ) => (
-        <div className="grid gap-1.5">
-            <Label htmlFor={`${plan.slug}-${key}`}>{label}</Label>
-            <Input
-                id={`${plan.slug}-${key}`}
-                className="font-mono text-sm"
-                value={form.data[key]}
-                placeholder="price_…"
-                onChange={(e) => form.setData(key, e.target.value)}
-            />
-            <InputError message={form.errors[key]} />
+        <div className="grid gap-1.5 sm:grid-cols-[8rem_1fr] sm:gap-3">
+            <div className="grid gap-1.5">
+                <Label htmlFor={id(priceKey)}>{label} ($)</Label>
+                <Input
+                    id={id(priceKey)}
+                    inputMode="decimal"
+                    value={form.data[priceKey]}
+                    placeholder="—"
+                    onChange={(e) => form.setData(priceKey, e.target.value)}
+                />
+                <InputError message={form.errors[priceKey]} />
+            </div>
+            <div className="grid gap-1.5">
+                <Label htmlFor={id(stripeKey)}>Stripe price ID</Label>
+                <Input
+                    id={id(stripeKey)}
+                    className="font-mono text-sm"
+                    value={form.data[stripeKey]}
+                    placeholder="price_…"
+                    onChange={(e) => form.setData(stripeKey, e.target.value)}
+                />
+                <InputError message={form.errors[stripeKey]} />
+            </div>
         </div>
     );
 
     return (
-        <form
-            onSubmit={save}
-            className="flex flex-col gap-4 rounded-lg border bg-card p-5"
-        >
-            <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base font-semibold">{plan.name}</h2>
-                <span className="text-xs text-muted-foreground">
-                    {[saleStatus(plan), lifetimeStatus(plan)]
-                        .filter(Boolean)
-                        .join(' · ')}
-                </span>
+        <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
+            <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
+                <Section title="Plan">
+                    <div className="grid gap-1.5">
+                        <Label htmlFor={id('name')}>Name</Label>
+                        <Input
+                            id={id('name')}
+                            value={form.data.name}
+                            onChange={(e) =>
+                                form.setData('name', e.target.value)
+                            }
+                        />
+                        <InputError message={form.errors.name} />
+                    </div>
+                    {feature(
+                        'is_active',
+                        'Offered to customers',
+                        plan.slug === 'free'
+                            ? 'Free is where teams without a subscription land, so it stays offered.'
+                            : 'Off hides the plan from new customers. Teams already on it keep it.',
+                    )}
+                    <InputError message={form.errors.is_active} />
+                </Section>
+
+                <Section
+                    title="Pricing"
+                    description="A term goes on sale once it has its Stripe price. Yearly needs a price billed every year; lifetime a one-time price."
+                >
+                    {price('price_monthly', 'stripe_price_id', 'Monthly')}
+                    {price('price_yearly', 'yearly_stripe_price_id', 'Yearly')}
+                    {price(
+                        'price_lifetime',
+                        'lifetime_stripe_price_id',
+                        'Lifetime',
+                    )}
+                    <div className="grid gap-1.5 sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-3">
+                        <div className="grid gap-1.5">
+                            <Label htmlFor={id('trial')}>Free trial</Label>
+                            <div className="relative">
+                                <Input
+                                    id={id('trial')}
+                                    inputMode="numeric"
+                                    value={form.data.trial_days}
+                                    placeholder="0"
+                                    className="pr-12"
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'trial_days',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
+                                    days
+                                </span>
+                            </div>
+                            <InputError message={form.errors.trial_days} />
+                        </div>
+                        <p className="text-xs text-muted-foreground sm:mt-7">
+                            Days before a team&apos;s first charge; 0 for none.
+                            Teams that subscribed before get no second trial.
+                        </p>
+                    </div>
+                </Section>
+
+                <Section
+                    title="Resources"
+                    description="How many a team can have at once."
+                >
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {limit('max_servers', 'Servers')}
+                        {limit('max_apps', 'Apps')}
+                        {limit('max_members', 'Members')}
+                        {limit('max_databases', 'Databases')}
+                        {limit('max_domains', 'Custom domains')}
+                        {limit('max_deploys_per_month', 'Deploys a month')}
+                    </div>
+                </Section>
+
+                <Section title="Backups">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {limit('max_backup_schedules', 'Backup schedules')}
+                        {limit(
+                            'max_backup_retention_days',
+                            'Longest retention',
+                            'days',
+                        )}
+                    </div>
+                    {feature(
+                        'hourly_backups',
+                        'Hourly backups',
+                        'Without it, schedules run daily or weekly.',
+                    )}
+                </Section>
+
+                <Section title="API">
+                    {feature(
+                        'api_access',
+                        'API access',
+                        'Lets the team create API tokens.',
+                    )}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {limit('max_api_tokens', 'API tokens')}
+                        <div className="grid gap-1.5">
+                            <Label htmlFor={id('api-rate')}>
+                                Requests a minute
+                            </Label>
+                            <Input
+                                id={id('api-rate')}
+                                inputMode="numeric"
+                                value={form.data.api_requests_per_minute}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'api_requests_per_minute',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                            <InputError
+                                message={form.errors.api_requests_per_minute}
+                            />
+                        </div>
+                    </div>
+                </Section>
+
+                <Section title="Features">
+                    {feature(
+                        'ip_allowlist',
+                        'IP allowlist',
+                        'Lets the team limit sign-ins to its own IP addresses.',
+                    )}
+                    {feature(
+                        'priority_support',
+                        'Priority support',
+                        'Shown to customers on the plan comparison.',
+                    )}
+                </Section>
             </div>
-            <div className="grid gap-4 sm:grid-cols-4">
-                {field('max_servers', 'Own & connected servers')}
-                {field('max_apps', 'Apps')}
-                {field('max_deploys_per_month', 'Deploys a month')}
-                {field('max_members', 'Members')}
-                {field('max_databases', 'Databases')}
-                {field('max_domains', 'Custom domains')}
-                {field('max_backup_schedules', 'Backup schedules')}
-                {field('max_backup_retention_days', 'Backup retention (days)')}
-                {field('max_api_tokens', 'API tokens')}
-                <div className="grid gap-1.5">
-                    <Label htmlFor={`${plan.slug}-api-rate`}>
-                        API requests a minute
-                    </Label>
-                    <Input
-                        id={`${plan.slug}-api-rate`}
-                        inputMode="numeric"
-                        value={form.data.api_requests_per_minute}
-                        onChange={(e) =>
-                            form.setData(
-                                'api_requests_per_minute',
-                                e.target.value,
-                            )
-                        }
-                    />
-                    <InputError message={form.errors.api_requests_per_minute} />
-                </div>
-            </div>
-            <fieldset className="flex flex-wrap gap-x-6 gap-y-2">
-                <legend className="mb-2 text-sm font-medium">Features</legend>
-                {feature('api_access', 'API access')}
-                {feature('ip_allowlist', 'IP allowlist')}
-                {feature('hourly_backups', 'Hourly backups')}
-            </fieldset>
-            <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
-                {price('price_monthly', 'Price a month ($)')}
-                {stripePrice('stripe_price_id', 'Stripe price ID')}
-                {price('price_yearly', 'Price a year ($)')}
-                {stripePrice(
-                    'yearly_stripe_price_id',
-                    'Yearly Stripe price ID',
-                )}
-                {price('price_lifetime', 'Lifetime price ($)')}
-                {stripePrice(
-                    'lifetime_stripe_price_id',
-                    'Lifetime Stripe price ID (one-time)',
-                )}
-                <div className="grid gap-1.5">
-                    <Label htmlFor={`${plan.slug}-trial`}>
-                        Free trial (days)
-                    </Label>
-                    <Input
-                        id={`${plan.slug}-trial`}
-                        inputMode="numeric"
-                        value={form.data.trial_days}
-                        placeholder="0"
-                        onChange={(e) =>
-                            form.setData('trial_days', e.target.value)
-                        }
-                    />
-                    <InputError message={form.errors.trial_days} />
-                </div>
-                <p className="self-center text-xs text-muted-foreground sm:mt-5">
-                    A team&apos;s first subscription gets this many days before
-                    the first charge; 0 for no trial. Teams that had a
-                    subscription before don&apos;t get another trial.
+            <SheetFooter className="border-t">
+                <p className="text-xs text-muted-foreground">
+                    Changes apply at once to the{' '}
+                    {plan.teams === 1 ? '1 team' : `${plan.teams} teams`} on{' '}
+                    {plan.name}. Teams over a new limit keep what they have but
+                    can&apos;t add more.
                 </p>
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-                <input
-                    type="checkbox"
-                    checked={form.data.is_active}
-                    onChange={(e) =>
-                        form.setData('is_active', e.target.checked)
-                    }
-                    className="accent-[var(--signal)]"
-                />
-                Offered to customers
-            </label>
-            <InputError message={form.errors.is_active} />
-            <div>
                 <Button disabled={form.processing || !form.isDirty}>
                     Save {plan.name}
                 </Button>
-            </div>
+            </SheetFooter>
         </form>
     );
 }
@@ -318,6 +731,10 @@ export default function AdminPlans({
     usagePriceProblem: string | null;
     managed: { plans: ManagedPlan[]; sizes: ManagedSize[] };
 }) {
+    const [editing, setEditing] = useState<string | null>(null);
+    // The plan shown in the panel: kept while it slides closed, so it doesn't empty first.
+    const [shown, setShown] = useState<string | null>(null);
+    const shownPlan = plans.find((p) => p.ulid === shown) ?? null;
     const form = useForm({
         grace_days: settings.graceDays,
         delete_after_days: settings.deleteAfterDays,
@@ -327,49 +744,57 @@ export default function AdminPlans({
     return (
         <>
             <Head title="Plans" />
-            <div className="flex flex-1 flex-col gap-8 p-6 lg:p-8">
+            <div className="flex flex-1 flex-col gap-10 p-6 lg:p-8">
                 <div>
                     <h1 className="text-3xl font-semibold tracking-tight">
                         Plans
                     </h1>
                     <p className="mt-1 max-w-prose text-muted-foreground">
-                        Limits and features apply at once to every team on the
-                        plan. Leave a limit empty for unlimited. Teams over a
-                        limit, or that lose a feature, keep what they have but
-                        can&apos;t add more. A plan goes on sale monthly once it
-                        has a Stripe price, and yearly once it has a yearly
-                        Stripe price (a price billed every year).
+                        What each plan includes and costs. Limits apply at once
+                        to every team on the plan; teams over a limit keep what
+                        they have but can&apos;t add more.
                     </p>
                 </div>
                 {usagePriceProblem ? (
                     <div
                         role="alert"
-                        className="max-w-3xl rounded-lg border border-caution/50 bg-caution/10 p-4"
+                        className="max-w-4xl rounded-lg border border-caution/50 bg-caution/10 p-4 text-sm"
                     >
-                        {usagePriceProblem} Nobody can check out until it&apos;s
-                        fixed: STRIPE_USAGE_PRICE must be a USD metered price of
-                        0.001 cents per unit on the usage meter.
+                        <p className="font-semibold text-caution">
+                            Checkout is blocked
+                        </p>
+                        <p className="mt-1">
+                            {usagePriceProblem} Set STRIPE_USAGE_PRICE to a USD
+                            metered price of 0.001 cents per unit on the usage
+                            meter.
+                        </p>
                     </div>
                 ) : null}
+
+                <section className="flex max-w-6xl flex-col gap-3">
+                    <div>
+                        <h2 className="text-xl font-semibold tracking-tight">
+                            Platform plans
+                        </h2>
+                        <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                            What a team pays for the platform: own-provider and
+                            connected servers, apps, members and features.
+                            Managed servers are billed separately, below.
+                        </p>
+                    </div>
+                    <PlanTable
+                        plans={plans}
+                        onEdit={(plan) => {
+                            setShown(plan.ulid);
+                            setEditing(plan.ulid);
+                        }}
+                    />
+                </section>
+
                 <ManagedPlansAdmin
                     plans={managed.plans}
                     sizes={managed.sizes}
                 />
-                <div className="flex max-w-4xl flex-col gap-1">
-                    <h2 className="text-xl font-semibold tracking-tight">
-                        Platform plans
-                    </h2>
-                    <p className="max-w-prose text-sm text-muted-foreground">
-                        What a team pays for the platform: own-provider and
-                        connected (BYO) servers, apps, members and features.
-                        Managed servers are billed separately, above.
-                    </p>
-                </div>
-                <div className="flex max-w-4xl flex-col gap-4">
-                    {plans.map((plan) => (
-                        <PlanForm key={plan.ulid} plan={plan} />
-                    ))}
-                </div>
 
                 <form
                     onSubmit={(e) => {
@@ -451,6 +876,29 @@ export default function AdminPlans({
                     </div>
                 </form>
             </div>
+
+            <Sheet
+                open={editing !== null}
+                onOpenChange={(open) => !open && setEditing(null)}
+            >
+                <SheetContent className="w-full gap-0 sm:max-w-xl">
+                    {shownPlan ? (
+                        <>
+                            <SheetHeader>
+                                <SheetTitle>Edit {shownPlan.name}</SheetTitle>
+                                <SheetDescription>
+                                    Leave a limit on Unlimited for no cap.
+                                </SheetDescription>
+                            </SheetHeader>
+                            <PlanEditor
+                                key={shownPlan.ulid}
+                                plan={shownPlan}
+                                onDone={() => setEditing(null)}
+                            />
+                        </>
+                    ) : null}
+                </SheetContent>
+            </Sheet>
         </>
     );
 }

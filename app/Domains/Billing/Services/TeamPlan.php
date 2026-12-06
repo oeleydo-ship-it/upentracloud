@@ -20,6 +20,28 @@ final class TeamPlan
         return self::match($team)[0] ?? Plan::free();
     }
 
+    /**
+     * How many teams are on each plan, keyed by plan id, for the admin plans page. Teams with
+     * no subscription and no lifetime plan are counted as Free without a plan lookup each.
+     *
+     * @return array<int, int>
+     */
+    public static function teamCounts(): array
+    {
+        $freeId = Plan::free()->id;
+        $counts = [];
+
+        Team::query()->with('subscriptions')->chunkById(500, function ($teams) use ($freeId, &$counts): void {
+            foreach ($teams as $team) {
+                /** @var Team $team */
+                $id = $team->lifetime_plan_id === null && $team->subscriptions->isEmpty() ? $freeId : self::for($team)->id;
+                $counts[$id] = ($counts[$id] ?? 0) + 1;
+            }
+        });
+
+        return $counts;
+    }
+
     /** How the team pays for its plan: month, year, lifetime, or null when it's on Free without one. */
     public static function interval(Team $team): ?string
     {

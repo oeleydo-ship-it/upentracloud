@@ -21,7 +21,11 @@ import {
     type ServerAppOption,
     verifyDatabaseOnServer,
 } from '@/components/upentra/database-connect-dialog';
-import { PlanLimitAlert } from '@/components/upentra/plan-limit-alert';
+import {
+    PlanLimitAlert,
+    QuotaUsage,
+} from '@/components/upentra/plan-limit-alert';
+import type { QuotaStatus } from '@/components/upentra/plan-limit-alert';
 import { useClipboard } from '@/hooks/use-clipboard';
 import type {
     DatabaseEngine,
@@ -153,6 +157,7 @@ export function DatabasesPanel({
     postgresInstalled,
     canManage,
     password,
+    quota = null,
 }: {
     serverUlid: string;
     serverName?: string;
@@ -164,6 +169,8 @@ export function DatabasesPanel({
     postgresInstalled: boolean;
     canManage: boolean;
     password: OneTimePassword | null;
+    /** Databases used and allowed on the team's plan. */
+    quota?: QuotaStatus | null;
 }) {
     const errors = usePage().props.errors as Record<string, string | undefined>;
     const engines: DatabaseEngine[] = postgresInstalled
@@ -366,6 +373,7 @@ export function DatabasesPanel({
                         className="flex flex-col gap-2"
                     >
                         <Label htmlFor="db-name">New database</Label>
+                        <QuotaUsage quota={quota} noun="databases" />
                         <div className="flex max-w-lg flex-wrap gap-2">
                             <Input
                                 id="db-name"
@@ -396,12 +404,16 @@ export function DatabasesPanel({
                                     </option>
                                 </select>
                             ) : null}
-                            <Button disabled={dbForm.processing}>
+                            <Button
+                                disabled={
+                                    dbForm.processing || quota?.reached === true
+                                }
+                            >
                                 Create database
                             </Button>
                         </div>
                         <InputError message={errors.name} />
-                        <PlanLimitAlert message={errors.plan} />
+                        <PlanLimitAlert message={errors.plan} quota={quota} />
                     </form>
                 ) : null}
 

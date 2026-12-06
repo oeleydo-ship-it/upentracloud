@@ -99,6 +99,7 @@ class AppController extends Controller
 
         $viewSecrets = $user->can('viewSecrets', $app);
         $canDeploy = $user->can('deploy', $app);
+        $canManageDomains = $user->can('manageDomains', $app);
 
         return Inertia::render('apps/show', [
             'app' => $this->presenter->detail($app, $viewSecrets),
@@ -110,10 +111,12 @@ class AppController extends Controller
             'types' => array_map(fn (AppType $t) => ['value' => $t->value, 'label' => $t->label()], AppType::cases()),
             // The monthly deploy quota, so the page can say why Deploy now is refused.
             'deployQuota' => $canDeploy ? $limits->quota(Team::query()->findOrFail($app->team_id), 'deploys') : null,
+            // Custom domains used and allowed, shown before an add is refused.
+            'domainQuota' => $canManageDomains ? $limits->quota(Team::query()->findOrFail($app->team_id), 'domains') : null,
             'can' => [
                 'update' => $user->can('update', $app),
                 'deploy' => $canDeploy,
-                'manageDomains' => $user->can('manageDomains', $app),
+                'manageDomains' => $canManageDomains,
                 'delete' => $user->can('delete', $app),
             ],
         ]);

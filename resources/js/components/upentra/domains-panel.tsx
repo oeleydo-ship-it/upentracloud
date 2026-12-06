@@ -4,7 +4,11 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PlanLimitAlert } from '@/components/upentra/plan-limit-alert';
+import {
+    PlanLimitAlert,
+    QuotaUsage,
+} from '@/components/upentra/plan-limit-alert';
+import type { QuotaStatus } from '@/components/upentra/plan-limit-alert';
 import { StatusDot } from '@/components/upentra/status-dot';
 import type { AppDomain } from '@/types/apps';
 
@@ -40,11 +44,14 @@ export function DomainsPanel({
     domains,
     serverIp,
     canManage,
+    quota = null,
 }: {
     appUlid: string;
     domains: AppDomain[];
     serverIp: string | null;
     canManage: boolean;
+    /** Custom domains used and allowed on the team's plan. */
+    quota?: QuotaStatus | null;
 }) {
     const errors = usePage().props.errors as Record<string, string | undefined>;
     const form = useForm({ hostname: '' });
@@ -148,11 +155,12 @@ export function DomainsPanel({
                 })}
             </ul>
             <InputError message={errors.hostname} />
-            <PlanLimitAlert message={errors.plan} />
+            <PlanLimitAlert message={errors.plan} quota={quota} />
 
             {canManage ? (
                 <form onSubmit={add} className="flex flex-col gap-2">
                     <Label htmlFor="hostname">Add your own domain</Label>
+                    <QuotaUsage quota={quota} noun="custom domains" />
                     <div className="flex max-w-lg gap-2">
                         <Input
                             id="hostname"
@@ -165,7 +173,13 @@ export function DomainsPanel({
                             autoComplete="off"
                             spellCheck={false}
                         />
-                        <Button disabled={form.processing}>Add domain</Button>
+                        <Button
+                            disabled={
+                                form.processing || quota?.reached === true
+                            }
+                        >
+                            Add domain
+                        </Button>
                     </div>
                 </form>
             ) : null}

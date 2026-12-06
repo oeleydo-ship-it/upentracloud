@@ -14,6 +14,36 @@ export type QuotaStatus = {
     message: string | null;
 };
 
+/** "1 of 2 custom domains used on Free", or "3 custom domains, unlimited on Business". */
+export function QuotaUsage({
+    quota,
+    noun,
+    className,
+}: {
+    quota?: QuotaStatus | null;
+    noun: string;
+    className?: string;
+}) {
+    if (!quota) {
+        return null;
+    }
+
+    return (
+        <p
+            className={cn(
+                'text-xs text-muted-foreground tabular-nums',
+                quota.reached && 'text-halt',
+                quota.nearing && 'text-caution',
+                className,
+            )}
+        >
+            {quota.limit === null
+                ? `${quota.used} ${noun}, unlimited on ${quota.plan}`
+                : `${quota.used} of ${quota.limit} ${noun} used on ${quota.plan}`}
+        </p>
+    );
+}
+
 /**
  * Banner for a plan quota: a caution note from 80%, a prominent one when the
  * limit is reached or the server refused something for the plan (`message`).

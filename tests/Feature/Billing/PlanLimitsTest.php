@@ -166,6 +166,7 @@ it('skips a pushed deploy over the monthly limit without a webhook error', funct
 
     $this->call('POST', "/webhooks/github/{$app->ulid}", [], [], [], [
         'HTTP_X_GITHUB_EVENT' => 'push',
+        'HTTP_X_GITHUB_DELIVERY' => 'delivery-over-limit',
         'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', (string) $payload, (string) $app->webhook_secret),
         'CONTENT_TYPE' => 'application/json',
     ], $payload)->assertStatus(202)->assertJsonPath('skipped', 'Your Free plan includes 50 deploys a month. Upgrade to add more.');

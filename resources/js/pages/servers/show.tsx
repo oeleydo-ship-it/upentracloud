@@ -57,6 +57,7 @@ import { StatusDot } from '@/components/upentra/status-dot';
 import { TaskLog } from '@/components/upentra/task-log';
 import { WorkersPanel } from '@/components/upentra/workers-panel';
 import { useClipboard } from '@/hooks/use-clipboard';
+import type { QuotaStatus } from '@/components/upentra/plan-limit-alert';
 import { useFavorites } from '@/hooks/use-favorites';
 import type {
     CronJobRow,
@@ -300,6 +301,7 @@ export default function ShowServer({
     cronPresets,
     snapshots = [],
     backupSchedules = [],
+    databaseQuota = null,
     can,
 }: {
     server: ServerDetail;
@@ -316,6 +318,7 @@ export default function ShowServer({
     cronPresets: Record<string, string>;
     snapshots?: ServerSnapshotRow[];
     backupSchedules?: ServerBackupScheduleRow[];
+    databaseQuota?: QuotaStatus | null;
     can: { manage: boolean; operate?: boolean; manageDatabases: boolean };
 }) {
     const page = usePage();
@@ -1425,6 +1428,7 @@ export default function ShowServer({
                                 can.manageDatabases && server.status === 'ready'
                             }
                             password={dbPassword}
+                            quota={databaseQuota}
                         />
                     </div>
                 ) : null}
