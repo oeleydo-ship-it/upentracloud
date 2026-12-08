@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Pipeline\Stages;
 
+use App\Domains\BuildBoost\Services\BoostedBuild;
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Services\LaravelAppSetup;
 use App\Domains\Deployments\Enums\DeploymentStatus;
@@ -25,6 +26,13 @@ final class InstallStage implements PipelineStage
 
     public function run(DeploymentContext $context): void
     {
+        $boosted = app(BoostedBuild::class);
+        if ($boosted->applies($context)) {
+            $boosted->install($context);
+
+            return;
+        }
+
         $data = ['appPath' => $context->app->path(), 'release' => $context->releasePath, 'packageManager' => $context->packageManager, 'nodeMajor' => $context->nodeMajor];
 
         if ($context->type === AppType::Laravel) {

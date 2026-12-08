@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Actions;
 
+use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Deployments\Enums\DeploymentStatus;
@@ -35,8 +36,9 @@ final class QueueDeployment
         ?string $sha = null,
         ?string $message = null,
         ?Deployment $rollbackOf = null,
+        ?BoostSize $boost = null,
     ): Deployment {
-        [$deployment, $cancelled] = DB::transaction(function () use ($app, $trigger, $by, $sha, $message, $rollbackOf): array {
+        [$deployment, $cancelled] = DB::transaction(function () use ($app, $trigger, $by, $sha, $message, $rollbackOf, $boost): array {
             Application::withoutTeamScope()->whereKey($app->id)->lockForUpdate()->first();
             app(PlanLimitGuard::class)->ensure(Team::query()->findOrFail($app->team_id), 'deploys');
 
@@ -62,6 +64,8 @@ final class QueueDeployment
                 'commit_message' => $message !== null ? Str::limit(strtok($message, "\n") ?: '', 490) : null,
                 'triggered_by' => $by?->id,
                 'rollback_of' => $rollbackOf?->id,
+                // A rollback re-activates a built release: nothing to build.
+                'build_boost' => $rollbackOf !== null ? null : ($boost ?? $app->build_boost),
             ]);
             $deployment->save();
 

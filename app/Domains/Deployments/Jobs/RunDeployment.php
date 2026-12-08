@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Jobs;
 
+use App\Domains\BuildBoost\Services\BoostedBuild;
 use App\Domains\Deployments\Support\SecretRedactor;
 use App\Domains\Applications\Services\EnvRenderer;
 use App\Domains\Deployments\Enums\DeploymentStatus;
@@ -128,9 +129,16 @@ final class RunDeployment implements ShouldQueue
             $this->checkMemory($context);
             $this->prepare($context, $ssh, $env);
 
-            foreach ($pipeline->stages() as $stage) {
-                $runner->run($context, $stage);
+            try {
+                foreach ($pipeline->stages() as $stage) {
+                    $runner->run($context, $stage);
+                }
+            } catch (Throwable $e) {
+                app(BoostedBuild::class)->finish($context, $e);
+
+                throw $e;
             }
+            app(BoostedBuild::class)->finish($context, null);
 
             $deployment->forceFill(['release_path' => $context->releasePath, 'color' => $context->color])->save();
             $deployment->transitionTo(DeploymentStatus::Completed);

@@ -17,32 +17,6 @@ use App\Models\User;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Date;
 
-/** Turns Build boost on for the platform: switch, Fake provider account, bucket. */
-function enableBuildBoost(): void
-{
-    $settings = app(PlatformSettings::class);
-    $admin = User::factory()->create();
-    $settings->set(PlatformSettingKey::BuildBoostEnabled, true, $admin);
-    $settings->set(PlatformSettingKey::BuildBoostProvider, ProviderType::Fake->value, $admin);
-    $settings->set(PlatformSettingKey::BuildBoostBucketEndpoint, 'https://acct.r2.cloudflarestorage.com', $admin);
-    $settings->set(PlatformSettingKey::BuildBoostBucketRegion, 'auto', $admin);
-    $settings->set(PlatformSettingKey::BuildBoostBucketName, 'upentra-builds', $admin);
-    $settings->set(PlatformSettingKey::BuildBoostBucketKey, Crypt::encryptString('key-id'), $admin);
-    $settings->set(PlatformSettingKey::BuildBoostBucketSecret, Crypt::encryptString('secret-key'), $admin);
-    ProviderAccount::query()->create(['team_id' => null, 'type' => ProviderType::Fake, 'name' => 'Platform', 'credentials' => ['token' => 't']]);
-}
-
-/** A Node app on an x86 Ubuntu 24.04 server, its team on a plan with boost and free minutes. */
-function boostableApp(int $freeMinutes = 0, bool $planHasBoost = true): Application
-{
-    $app = Application::factory()->type(AppType::Node)->create();
-    $app->server->forceFill(['os_version' => '24.04', 'arch' => 'x86_64'])->save();
-    Plan::query()->where('slug', 'business')->update(['stripe_price_id' => 'price_business_test', 'build_boost' => $planHasBoost, 'build_boost_free_minutes' => $freeMinutes]);
-    onPlan($app->team, 'price_business_test');
-
-    return $app->fresh();
-}
-
 beforeEach(function () {
     $this->billing = FakeBillingGateway::install();
 });

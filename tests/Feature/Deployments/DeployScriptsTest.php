@@ -315,3 +315,16 @@ it('prints the pm2 logs only for a pm2 app whose health check fails', function (
         ->and($plain)->not->toContain('pm2 logs')->not->toContain('pm2 describe');
     bashAccepts($pm2);
 });
+
+it('renders every build machine script as valid strict bash', function (string $view, array $data) {
+    $script = app(ScriptRenderer::class)->render($view, $data);
+
+    expect($script)->toStartWith("#!/usr/bin/env bash\nset -euo pipefail\n");
+    bashAccepts($script);
+})->with([
+    'cloud-init' => ['build-machine.cloud-init', ['publicKey' => 'ssh-ed25519 AAAA test', 'nodeMajor' => 22]],
+    'prepare' => ['build-machine.prepare', ['repositoryUrl' => 'git@github.com:a/b.git', 'branch' => 'main', 'commitSha' => 'abc1234', 'pin' => 'pnpm@9.12.0']],
+    'prepare bun' => ['build-machine.prepare', ['repositoryUrl' => 'git@github.com:a/b.git', 'branch' => 'main', 'commitSha' => null, 'pin' => 'bun@1.1.30']],
+    'pack' => ['build-machine.pack', ['putUrl' => 'https://x.r2.dev/k?X-Amz-Signature=1']],
+    'unpack' => ['deploy.unpack-boost', ['release' => '/home/upentra/apps/a/releases/1', 'appPath' => '/home/upentra/apps/a', 'getUrl' => 'https://x.r2.dev/k?a=1&b=2', 'sha256' => str_repeat('a', 64)]],
+]);

@@ -17,6 +17,8 @@ pest()->extend(TestCase::class)
 
 pest()->extend(TestCase::class)->in('Unit', 'Arch', 'Integration');
 
+require_once __DIR__.'/Support/BuildBoostHelpers.php';
+
 /**
  * Puts the team on the unlimited Business plan, for tests about something other than
  * plan limits (a Free team allows only one member).

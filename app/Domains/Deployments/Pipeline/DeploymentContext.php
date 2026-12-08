@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Pipeline;
 
+use App\Domains\BuildBoost\Models\BuildMachine;
+use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\Deployments\Support\SecretRedactor;
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
@@ -37,6 +39,12 @@ final class DeploymentContext
     /** @var array<string, string> package manager => version installed on the server, e.g. ['pnpm' => '9.12.0'] */
     public array $packageManagerVersions = [];
 
+    /** The build machine size when Install and Build run on a Build boost machine. */
+    public ?BoostSize $boost = null;
+
+    /** The machine this deployment builds on, once started. */
+    public ?BuildMachine $buildMachine = null;
+
     /** Color the new release starts on (proxied types). */
     public ?string $color = null;
 
@@ -60,6 +68,7 @@ final class DeploymentContext
         public string $releasePath,
     ) {
         $this->type = $app->type;
+        $this->boost = $deployment->build_boost;
     }
 
     public static function for(Deployment $deployment): self

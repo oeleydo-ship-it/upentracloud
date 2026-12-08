@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Pipeline\Stages;
 
+use App\Domains\BuildBoost\Services\BoostedBuild;
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
@@ -30,6 +31,13 @@ final class BuildStage implements PipelineStage
 
     public function run(DeploymentContext $context): void
     {
+        $boosted = app(BoostedBuild::class);
+        if ($boosted->applies($context)) {
+            $boosted->build($context);
+
+            return;
+        }
+
         $data = [
             'appPath' => $context->app->path(),
             'release' => $context->releasePath,
