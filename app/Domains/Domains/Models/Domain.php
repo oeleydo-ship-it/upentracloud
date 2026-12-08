@@ -24,6 +24,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $certificate_expires_at
  * @property string|null $failure_reason
  * @property Carbon|null $expiry_notified_at
+ * @property string|null $uptime_status up|down, or null before the first check
+ * @property Carbon|null $uptime_checked_at
+ * @property int $uptime_failures failed uptime checks in a row
  * @property-read Application $application
  */
 class Domain extends Model
@@ -39,6 +42,8 @@ class Domain extends Model
             'verified_at' => 'datetime',
             'certificate_expires_at' => 'datetime',
             'expiry_notified_at' => 'datetime',
+            'uptime_checked_at' => 'datetime',
+            'uptime_failures' => 'integer',
         ];
     }
 

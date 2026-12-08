@@ -59,6 +59,36 @@ export type AppSummary = {
     server: { ulid: string; name: string };
     latestStatus: DeploymentState | null;
     url: string | null;
+    uptime?: UptimeSummary;
+};
+
+export type UptimeStatus = 'up' | 'down' | 'pending';
+
+/** Website uptime from Upentra's checks of the app's addresses every 5 minutes. */
+export type UptimeSummary = {
+    status: UptimeStatus;
+    uptime30d: number | null;
+    responseMs: number | null;
+};
+
+export type UptimeReport = UptimeSummary & {
+    domains: {
+        hostname: string;
+        kind: string;
+        status: UptimeStatus;
+        checkedAt: string | null;
+        statusCode: number | null;
+        responseMs: number | null;
+        error: string | null;
+        uptime30d: number | null;
+    }[];
+    hours: { hour: string; checks: number; upPercent: number | null }[];
+    incidents: {
+        hostname: string | null;
+        openedAt: string;
+        resolvedAt: string | null;
+        message: string | null;
+    }[];
 };
 
 export type LaravelDashboardName = 'horizon' | 'pulse';

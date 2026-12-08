@@ -61,6 +61,9 @@ class Alert extends Model
     /** The server is up (its agent reports) but its SSH port doesn't accept connections. */
     public const TYPE_SSH_UNREACHABLE = 'ssh_unreachable';
 
+    /** An app's public address stopped answering (CheckDomainUptime). */
+    public const TYPE_APP_DOWN = 'app_down';
+
     protected $guarded = ['id'];
 
     protected function casts(): array

@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { DeploymentStatusDot } from '@/components/upentra/deployment-status';
 import { EmptyState } from '@/components/upentra/empty-state';
+import { UptimeBadge } from '@/components/upentra/uptime';
 import { useFavorites } from '@/hooks/use-favorites';
 import type { AppSummary } from '@/types/apps';
 
@@ -83,6 +84,9 @@ export default function AppsIndex({
                                         Status
                                     </th>
                                     <th className="px-4 py-3 font-medium">
+                                        Uptime
+                                    </th>
+                                    <th className="px-4 py-3 font-medium">
                                         Source
                                     </th>
                                     <th className="px-4 py-3 font-medium">
@@ -148,6 +152,11 @@ export default function AppsIndex({
                                             <td className="px-4 py-3.5">
                                                 <DeploymentStatusDot
                                                     status={app.latestStatus}
+                                                />
+                                            </td>
+                                            <td className="px-4 py-3.5">
+                                                <UptimeBadge
+                                                    uptime={app.uptime}
                                                 />
                                             </td>
                                             <td className="px-4 py-3.5 text-xs text-muted-foreground">

@@ -17,6 +17,7 @@ use App\Domains\Deployments\Services\ReleaseHistory;
 use App\Domains\Domains\Models\Domain;
 use App\Domains\Marketplace\Services\AdminLogin;
 use App\Domains\Marketplace\Services\ComposeRenderer;
+use App\Domains\Monitoring\Services\UptimeReport;
 use App\Models\User;
 use Closure;
 
@@ -51,7 +52,18 @@ final class ApplicationPresenter
             'server' => ['ulid' => $app->server->ulid, 'name' => $app->server->name],
             'latestStatus' => $latest?->status->value,
             'url' => $this->url($app),
+            'uptime' => app(UptimeReport::class)->summary($app),
         ];
+    }
+
+    /**
+     * Website uptime for the app page.
+     *
+     * @return array<string, mixed>
+     */
+    public function uptime(Application $app): array
+    {
+        return app(UptimeReport::class)->full($app);
     }
 
     /**

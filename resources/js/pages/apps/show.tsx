@@ -51,6 +51,7 @@ import { AdminLoginCard } from '@/components/upentra/admin-login-card';
 import { DeploymentLog } from '@/components/upentra/deployment-log';
 import { DeploymentStatusDot } from '@/components/upentra/deployment-status';
 import { DomainsPanel } from '@/components/upentra/domains-panel';
+import { UptimeCard } from '@/components/upentra/uptime';
 import { EnvEditor } from '@/components/upentra/env-editor';
 import { LaravelStackCard } from '@/components/upentra/laravel-stack-card';
 import { PlanLimitAlert } from '@/components/upentra/plan-limit-alert';
@@ -70,6 +71,7 @@ import type {
     LatestDeployment,
     Option,
     StageName,
+    UptimeReport,
 } from '@/types/apps';
 
 type Tab =
@@ -169,6 +171,7 @@ export default function ShowApp({
     latestDeployment,
     deployments,
     domains,
+    uptime = null,
     environment,
     types,
     can,
@@ -180,6 +183,7 @@ export default function ShowApp({
     latestDeployment: LatestDeployment | null;
     deployments: DeploymentSummary[];
     domains: AppDomain[];
+    uptime?: UptimeReport | null;
     environment: EnvVariable[];
     types: Option[];
     cron?: AppCron | null;
@@ -874,6 +878,7 @@ export default function ShowApp({
                         {/* OVERVIEW / DEPLOYMENTS TAB */}
                         {tab === 'deployments' ? (
                             <div className="flex flex-col gap-6">
+                                {uptime ? <UptimeCard uptime={uptime} /> : null}
                                 {isLive && latestDeployment ? (
                                     <div className="grid gap-6 lg:grid-cols-2">
                                         {/* LEFT: LIVE STATUS OVERVIEW */}

@@ -8,9 +8,11 @@ use App\Domains\Billing\Jobs\ReportUsage;
 use App\Domains\Billing\Jobs\WarnNearPlanLimits;
 use App\Domains\Monitoring\Jobs\CheckHeartbeats;
 use App\Domains\Monitoring\Jobs\CheckSshPorts;
+use App\Domains\Monitoring\Jobs\CheckUptime;
 use App\Domains\Monitoring\Jobs\EvaluateAlertRules;
 use App\Domains\Monitoring\Jobs\FlushMetrics;
 use App\Domains\Monitoring\Jobs\PruneMetrics;
+use App\Domains\Monitoring\Jobs\PruneUptimeChecks;
 use App\Domains\Monitoring\Jobs\RollupMetrics;
 use App\Domains\Notifications\Jobs\PruneInbox;
 use App\Domains\Platform\Health\Checks\SchedulerCheck;
@@ -47,6 +49,18 @@ Schedule::call(fn () => (new CheckHeartbeats)->handle())
 Schedule::call(fn () => (new CheckSshPorts)->handle())
     ->everyFiveMinutes()
     ->name('Check SSH reachability')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::call(fn () => (new CheckUptime)->handle())
+    ->everyFiveMinutes()
+    ->name('Check website uptime')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::call(fn () => (new PruneUptimeChecks)->handle())
+    ->dailyAt('04:15')
+    ->name('Prune old uptime checks')
     ->withoutOverlapping()
     ->onOneServer();
 

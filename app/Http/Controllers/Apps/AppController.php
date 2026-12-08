@@ -106,6 +106,7 @@ class AppController extends Controller
             'latestDeployment' => $this->presenter->latestDeployment($app),
             'deployments' => $this->presenter->deployments($app),
             'domains' => $this->presenter->domains($app),
+            'uptime' => $this->presenter->uptime($app),
             'environment' => $this->presenter->environment($app, $viewSecrets),
             'cron' => $this->cron($app, $user),
             'types' => array_map(fn (AppType $t) => ['value' => $t->value, 'label' => $t->label()], AppType::cases()),
