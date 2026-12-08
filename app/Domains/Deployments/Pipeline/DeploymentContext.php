@@ -30,6 +30,12 @@ final class DeploymentContext
     /** Node major the repository asks for, when it isn't the server's own (see NodeVersion). */
     public ?int $nodeMajor = null;
 
+    /** The server's own Node major (from the detect step), so a build machine can match it. */
+    public ?int $serverNodeMajor = null;
+
+    /** @var array<string, string> package manager => version installed on the server, e.g. ['pnpm' => '9.12.0'] */
+    public array $packageManagerVersions = [];
+
     /** Color the new release starts on (proxied types). */
     public ?string $color = null;
 
@@ -129,6 +135,32 @@ final class DeploymentContext
         $rendered = $asRoot ? $renderer->render($script, $data) : $renderer->renderAsUser($script, $data);
 
         return app(SshService::class)->runScript($this->server, $rendered, $this->output(...), $timeout);
+    }
+
+    /**
+     * The server facts the detect step prints: OS release, CPU, Node major and package manager
+     * versions. Missing markers come back null or empty.
+     *
+     * @return array{osVersion: string|null, arch: string|null, nodeMajor: int|null, packageManagers: array<string, string>}
+     */
+    public static function serverFacts(string $output): array
+    {
+        $text = fn (string $name): ?string => ($value = trim((string) self::marker($output, $name))) !== '' && preg_match('/^[A-Za-z0-9._-]{1,16}$/', $value) === 1 ? $value : null;
+        $node = $text('servernode');
+
+        $managers = [];
+        foreach (explode("\n", (string) base64_decode((string) self::marker($output, 'pm'), true)) as $line) {
+            if (preg_match('/^(pnpm|yarn|bun) (\d+\.\d+\.\d+)\s*$/', trim($line), $m) === 1) {
+                $managers[$m[1]] = $m[2];
+            }
+        }
+
+        return [
+            'osVersion' => $text('osversion'),
+            'arch' => $text('arch'),
+            'nodeMajor' => $node !== null && ctype_digit($node) ? (int) $node : null,
+            'packageManagers' => $managers,
+        ];
     }
 
     /** The value printed by a script as `::{name}:: value`. */

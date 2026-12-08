@@ -163,3 +163,46 @@ it('renders the node scripts as valid bash with a Node major and a hostile build
         expect($script)->toContain("-c 'x'\\''; rm -rf / # \$(id) `whoami`\nnext'");
     }
 })->with(['install-node', 'build-node', 'activate-node']);
+
+it('records the server OS, CPU and Node and package manager versions while cloning', function () {
+    $facts = "::osversion:: 24.04\n::arch:: x86_64\n::servernode:: 22\n::pm:: ".base64_encode("pnpm 9.12.0\nyarn 1.22.22\n")."\n";
+    $ssh = FakeSshService::install()
+        ->respondTo('/git clone/', new CommandResult(0, "::sha:: abc1234\n::message:: Go\n", false))
+        ->respondTo('/echo "::files::/', new CommandResult(0, '::files:: '.base64_encode("package.json\npnpm-lock.yaml\n")."\n".'::package:: '.base64_encode('{"scripts":{"start":"node server.js","build":"next build"}}')."\n".$facts, false))
+        ->respondTo('/http_code/', new CommandResult(0, "::http:: 200\n", false));
+    $app = nodeRepoApp();
+
+    app(QueueDeployment::class)->handle($app, 'manual');
+
+    $server = $app->server->fresh();
+    expect($server->os_version)->toBe('24.04')
+        ->and($server->arch)->toBe('x86_64');
+    $ssh->assertRanScriptContaining('::osversion::');
+});
+
+it('parses the server facts the detect step prints', function () {
+    $output = "::osversion:: 22.04\n::arch:: aarch64\n::servernode:: 20\n::pm:: ".base64_encode("pnpm 9.12.0\nbun 1.1.30\n")."\n";
+
+    expect(DeploymentContext::serverFacts($output))->toBe([
+        'osVersion' => '22.04',
+        'arch' => 'aarch64',
+        'nodeMajor' => 20,
+        'packageManagers' => ['pnpm' => '9.12.0', 'bun' => '1.1.30'],
+    ]);
+});
+
+it('leaves server facts empty when the detect output lacks them', function () {
+    expect(DeploymentContext::serverFacts("::files:: eA==\n"))->toBe([
+        'osVersion' => null,
+        'arch' => null,
+        'nodeMajor' => null,
+        'packageManagers' => [],
+    ]);
+
+    $ssh = nodeRepoServer(['scripts' => ['build' => 'next build']]);
+    $app = nodeRepoApp();
+    $deployment = app(QueueDeployment::class)->handle($app, 'manual');
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Completed)
+        ->and($app->server->fresh()->os_version)->toBeNull();
+});

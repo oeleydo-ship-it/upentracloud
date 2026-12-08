@@ -92,6 +92,7 @@ final class CloneStage implements PipelineStage
         $context->package = is_array($package) ? $package : null;
         $context->packageManager = $this->detector->packageManager($files);
         $this->nodeVersion($context, DeploymentContext::marker($detect->output, 'nodeversion'));
+        $this->serverFacts($context, $detect->output);
 
         $envExampleB64 = DeploymentContext::marker($detect->output, 'envexample');
         $envExample = $envExampleB64 !== null ? (string) base64_decode($envExampleB64, true) : '';
@@ -138,6 +139,21 @@ final class CloneStage implements PipelineStage
                 }
             } catch (Throwable $e) {
                 $context->output("Note: automatic database setup skipped ({$e->getMessage()}).\n");
+            }
+        }
+    }
+
+    private function serverFacts(DeploymentContext $context, string $output): void
+    {
+        $facts = DeploymentContext::serverFacts($output);
+        $context->serverNodeMajor = $facts['nodeMajor'];
+        $context->packageManagerVersions = $facts['packageManagers'];
+
+        $known = array_filter(['os_version' => $facts['osVersion'], 'arch' => $facts['arch']], fn (?string $v) => $v !== null);
+        if ($known !== []) {
+            $context->server->forceFill($known);
+            if ($context->server->isDirty()) {
+                $context->server->saveQuietly();
             }
         }
     }
