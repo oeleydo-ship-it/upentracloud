@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Admin\BuildBoostSettingsController;
+use App\Http\Controllers\Admin\BuildMachineController;
 use App\Http\Controllers\Admin\DeploymentController;
 use App\Http\Controllers\Admin\HealthController;
 use App\Http\Controllers\Admin\LogController;
@@ -32,6 +34,8 @@ Route::put('settings/github', [PlatformSettingsController::class, 'updateGitHub'
 Route::put('settings/provider-oauth', [PlatformSettingsController::class, 'updateProviderOAuth'])->name('settings.provider-oauth.update');
 Route::put('settings/cloudflare', [PlatformSettingsController::class, 'updateCloudflare'])->name('settings.cloudflare.update');
 Route::post('settings/cloudflare/test', [PlatformSettingsController::class, 'testCloudflare'])->middleware('throttle:10,1')->name('settings.cloudflare.test');
+Route::put('settings/build-boost', [BuildBoostSettingsController::class, 'update'])->name('settings.build-boost.update');
+Route::post('settings/build-boost/test', [BuildBoostSettingsController::class, 'test'])->middleware('throttle:10,1')->name('settings.build-boost.test');
 Route::post('settings/cloudflare/origin-certificate', [PlatformSettingsController::class, 'issueCloudflareOrigin'])->middleware('throttle:5,1')->name('settings.cloudflare.origin');
 
 Route::get('providers', [PlatformProviderController::class, 'index'])->name('providers.index');
@@ -68,6 +72,7 @@ Route::post('users/{user}/suspend', [UserController::class, 'suspend'])->name('u
 Route::post('users/{user}/unsuspend', [UserController::class, 'unsuspend'])->name('users.unsuspend');
 Route::get('servers', [ServerController::class, 'index'])->name('servers.index');
 Route::get('deployments', [DeploymentController::class, 'index'])->name('deployments.index');
+Route::get('build-machines', [BuildMachineController::class, 'index'])->name('build-machines.index');
 Route::get('subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');
 Route::get('logs', [LogController::class, 'index'])->name('logs.index');
 Route::get('health', HealthController::class)->name('health');

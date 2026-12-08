@@ -52,6 +52,7 @@ class PlatformSettingsController extends Controller
                 'logo_url' => app(Logo::class)->url(),
             ],
             'cloudflare' => $this->cloudflareProps(),
+            'buildBoost' => BuildBoostSettingsController::props($settings),
         ]);
     }
 

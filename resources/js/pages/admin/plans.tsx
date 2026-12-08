@@ -40,6 +40,8 @@ type AdminPlan = {
     ipAllowlist: boolean;
     hourlyBackups: boolean;
     prioritySupport: boolean;
+    buildBoost: boolean;
+    buildBoostFreeMinutes: number;
     priceMonthly: string | null;
     stripePriceId: string | null;
     priceYearly: string | null;
@@ -70,6 +72,7 @@ type FeatureKey =
     | 'ip_allowlist'
     | 'hourly_backups'
     | 'priority_support'
+    | 'build_boost'
     | 'is_active';
 
 const money = (value: string | null): string | null =>
@@ -232,6 +235,20 @@ const GROUPS: { title: string; rows: Row[] }[] = [
             {
                 label: 'Priority support',
                 cell: (p) => <Included on={p.prioritySupport} />,
+            },
+            {
+                label: 'Build boost',
+                cell: (p) => <Included on={p.buildBoost} />,
+            },
+            {
+                label: 'Free boost minutes',
+                hint: 'Each month',
+                cell: (p) =>
+                    p.buildBoost ? (
+                        <Limit value={p.buildBoostFreeMinutes} />
+                    ) : (
+                        '—'
+                    ),
             },
         ],
     },
@@ -416,6 +433,8 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
         ip_allowlist: plan.ipAllowlist,
         hourly_backups: plan.hourlyBackups,
         priority_support: plan.prioritySupport,
+        build_boost: plan.buildBoost,
+        build_boost_free_minutes: plan.buildBoostFreeMinutes.toString(),
         price_monthly: plan.priceMonthly ?? '',
         stripe_price_id: plan.stripePriceId ?? '',
         price_yearly: plan.priceYearly ?? '',
@@ -699,6 +718,32 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
                         'Priority support',
                         'Shown to customers on the plan comparison.',
                     )}
+                    {feature(
+                        'build_boost',
+                        'Build boost',
+                        'Lets the team build Node apps on a temporary machine, billed per minute.',
+                    )}
+                    {form.data.build_boost ? (
+                        <div className="grid gap-1.5 sm:max-w-xs">
+                            <Label htmlFor={id('boost-free')}>
+                                Free boost minutes a month
+                            </Label>
+                            <Input
+                                id={id('boost-free')}
+                                inputMode="numeric"
+                                value={form.data.build_boost_free_minutes}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'build_boost_free_minutes',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                            <InputError
+                                message={form.errors.build_boost_free_minutes}
+                            />
+                        </div>
+                    ) : null}
                 </Section>
             </div>
             <SheetFooter className="border-t">

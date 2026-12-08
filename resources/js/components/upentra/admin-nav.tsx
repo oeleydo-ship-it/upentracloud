@@ -6,6 +6,7 @@ const items: { title: string; href: string }[] = [
     { title: 'Users', href: '/admin/users' },
     { title: 'Servers', href: '/admin/servers' },
     { title: 'Deployments', href: '/admin/deployments' },
+    { title: 'Build machines', href: '/admin/build-machines' },
     { title: 'Subscriptions', href: '/admin/subscriptions' },
     { title: 'Revenue', href: '/admin/revenue' },
     { title: 'Logs', href: '/admin/logs' },

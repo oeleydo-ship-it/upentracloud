@@ -27,6 +27,7 @@ class PlanController extends Controller
         'max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'max_api_tokens',
         'api_requests_per_minute', 'api_access', 'ip_allowlist', 'hourly_backups', 'priority_support',
         'trial_days', 'price_yearly', 'yearly_stripe_price_id', 'price_lifetime', 'lifetime_stripe_price_id',
+        'build_boost', 'build_boost_free_minutes',
     ];
 
     public function index(PlatformSettings $settings): Response
@@ -47,6 +48,7 @@ class PlanController extends Controller
                 'priceYearly' => $p->price_yearly, 'yearlyStripePriceId' => $p->yearly_stripe_price_id,
                 'priceLifetime' => $p->price_lifetime, 'lifetimeStripePriceId' => $p->lifetime_stripe_price_id,
                 'trialDays' => $p->trial_days,
+                'buildBoost' => $p->build_boost, 'buildBoostFreeMinutes' => $p->build_boost_free_minutes,
                 'isActive' => $p->is_active, 'available' => $p->purchasable(), 'availableYearly' => $p->purchasable(Plan::YEAR),
                 'availableLifetime' => $p->purchasable(Plan::LIFETIME),
             ])->values()->all(),
@@ -83,6 +85,9 @@ class PlanController extends Controller
             // Lifetime plans, added on 2026-12-02: a one-time Stripe price.
             'price_lifetime' => ['sometimes', 'nullable', 'decimal:0,2', 'min:0', 'max:10000000'],
             'lifetime_stripe_price_id' => ['sometimes', 'nullable', 'string', 'regex:/^price_[A-Za-z0-9_]{1,90}$/', 'different:stripe_price_id', 'different:yearly_stripe_price_id'],
+            // Build boost, added on 2026-12-09.
+            'build_boost' => ['sometimes', 'boolean'],
+            'build_boost_free_minutes' => ['sometimes', 'integer', 'min:0', 'max:100000'],
         ], [
             'stripe_price_id.regex' => 'Use a Stripe price ID, like price_1Abc….',
             'yearly_stripe_price_id.regex' => 'Use a Stripe price ID, like price_1Abc….',

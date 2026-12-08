@@ -1,9 +1,13 @@
-import { Form, Head, Link, useForm } from "@inertiajs/react";
+import { Form, Head, Link, useForm, usePage } from "@inertiajs/react";
 import { Check, Copy, CreditCard, Eye, EyeOff } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+    BuildBoostSettingsPanel,
+    type BuildBoostSettings,
+} from "@/components/upentra/build-boost-settings";
 import {
     CloudflareSettingsPanel,
     type CloudflareSettings,
@@ -28,7 +32,8 @@ type TabKey =
     | "billing"
     | "cloudflare"
     | "github"
-    | "providers";
+    | "providers"
+    | "build-boost";
 
 function initialTab(available: TabKey[]): TabKey {
     if (typeof window === "undefined") {
@@ -116,8 +121,10 @@ export default function AdminSettings({
     general,
     cloudflare,
     github,
+    buildBoost,
 }: {
     github?: GitHubSettings;
+    buildBoost?: BuildBoostSettings;
     general?: {
         app_name: string;
         favicon_url: string | null;
@@ -129,6 +136,7 @@ export default function AdminSettings({
     billing?: BillingSettings;
     providerOAuth?: ProviderOAuthSettings;
 }) {
+    const errors = usePage().props.errors as Record<string, string | undefined>;
     const [showSecret, setShowSecret] = useState(false);
     const [showWebhookSecret, setShowWebhookSecret] = useState(false);
     const [copiedWebhook, setCopiedWebhook] = useState(false);
@@ -151,6 +159,7 @@ export default function AdminSettings({
                 label: "Provider sign-in",
                 shown: !!providerOAuth,
             },
+            { key: "build-boost", label: "Build boost", shown: !!buildBoost },
         ] as { key: TabKey; label: string; shown: boolean }[]
     ).filter((t) => t.shown);
     const [tab, setTab] = useState<TabKey>(() =>
@@ -760,6 +769,13 @@ export default function AdminSettings({
 
                     {tab === "providers" && providerOAuth ? (
                         <ProviderOAuthSettingsPanel settings={providerOAuth} />
+                    ) : null}
+
+                    {tab === "build-boost" && buildBoost ? (
+                        <BuildBoostSettingsPanel
+                            settings={buildBoost}
+                            errors={errors}
+                        />
                     ) : null}
                 </div>
             </div>
