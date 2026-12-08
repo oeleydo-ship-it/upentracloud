@@ -46,6 +46,7 @@ use InvalidArgumentException;
  * @property string|null $ipv4
  * @property string|null $ipv6
  * @property int $ssh_port
+ * @property list<int>|null $sshd_ports the ports sshd listens on, as the agent last reported them
  * @property string|null $host_key_fingerprint
  * @property string|null $agent_token_hash
  * @property string|null $byo_token_hash
@@ -61,6 +62,8 @@ use InvalidArgumentException;
  * @property Carbon|null $provisioned_at
  * @property Carbon|null $last_seen_at
  * @property Carbon|null $unreachable_since
+ * @property Carbon|null $ssh_unreachable_since set while the SSH port fails CheckSshPort (the server itself may be up)
+ * @property string|null $ssh_unreachable_reason
  * @property Carbon|null $postgres_installed_at
  * @property array<string, string>|null $service_status
  * @property Carbon|null $crontab_out_of_sync_at
@@ -100,9 +103,11 @@ class Server extends Model
             'provisioned_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'unreachable_since' => 'datetime',
+            'ssh_unreachable_since' => 'datetime',
             'postgres_installed_at' => 'datetime',
             'service_status' => 'array',
             'disk_partitions' => 'array',
+            'sshd_ports' => 'array',
             'tags' => 'array',
             'crontab_out_of_sync_at' => 'datetime',
             'workers_out_of_sync_at' => 'datetime',

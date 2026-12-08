@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Servers;
 
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Monitoring\Actions\UpdateAgent;
+use App\Domains\Monitoring\Jobs\CheckSshPort;
+use App\Domains\Monitoring\Jobs\ProbeServer;
 use App\Domains\Providers\Exceptions\ProviderServerNotFound;
 use App\Domains\Providers\ProviderManager;
 use App\Domains\Provisioning\ProvisioningPipeline;
@@ -22,6 +24,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -290,6 +293,28 @@ class ServerActionController extends Controller
         $audit->record('server.tags_updated', $server, ['tags' => $tags]);
 
         return $this->done("Tags updated for {$server->name}.");
+    }
+
+    /** The port Upentra connects to over SSH, for a server whose SSH moved off the one it was added with. */
+    public function updateSshPort(Request $request, Server $server, AuditLogger $audit): RedirectResponse
+    {
+        Gate::authorize('manage', $server);
+
+        $data = $request->validate([
+            'ssh_port' => ['required', 'integer', 'between:1,65535'],
+        ]);
+
+        $old = $server->ssh_port;
+        $port = (int) $data['ssh_port'];
+        $server->forceFill(['ssh_port' => $port])->save();
+        // A server marked down because the old port didn't answer gets checked again right away.
+        Cache::forget(ProbeServer::failuresKey($server->id));
+        Cache::forget(ProbeServer::nextAttemptKey($server->id));
+        Cache::forget(CheckSshPort::failuresKey($server->id));
+        CheckSshPort::dispatch($server->id);
+        $audit->record('server.ssh_port_updated', $server, ['from' => $old, 'to' => $port]);
+
+        return $this->done("{$server->name} now uses SSH port {$port}.");
     }
 
     public function moveProject(Request $request, Server $server, AuditLogger $audit): RedirectResponse

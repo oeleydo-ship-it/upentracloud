@@ -7,6 +7,7 @@ use App\Domains\Billing\Jobs\RecordBandwidth;
 use App\Domains\Billing\Jobs\ReportUsage;
 use App\Domains\Billing\Jobs\WarnNearPlanLimits;
 use App\Domains\Monitoring\Jobs\CheckHeartbeats;
+use App\Domains\Monitoring\Jobs\CheckSshPorts;
 use App\Domains\Monitoring\Jobs\EvaluateAlertRules;
 use App\Domains\Monitoring\Jobs\FlushMetrics;
 use App\Domains\Monitoring\Jobs\PruneMetrics;
@@ -40,6 +41,12 @@ Schedule::call(fn () => app()->call([new FlushMetrics, 'handle']))
 Schedule::call(fn () => (new CheckHeartbeats)->handle())
     ->everyMinute()
     ->name('Check server heartbeats')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::call(fn () => (new CheckSshPorts)->handle())
+    ->everyFiveMinutes()
+    ->name('Check SSH reachability')
     ->withoutOverlapping()
     ->onOneServer();
 

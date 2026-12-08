@@ -71,6 +71,27 @@ final class ServerHealthAlerts
         $this->safely(fn () => $this->alerts->resolve(self::unresponsiveKey($server)));
     }
 
+    public static function sshKey(Server $server): string
+    {
+        return "ssh:{$server->id}";
+    }
+
+    /** The server is up but Upentra can't open SSH to it, so deploys, the terminal and files fail. */
+    public function sshUnreachable(Server $server, string $reason): void
+    {
+        $this->safely(fn () => $this->alerts->trigger($server, self::sshKey($server), [
+            'type' => Alert::TYPE_SSH_UNREACHABLE,
+            'severity' => AlertSeverity::Critical,
+            'title' => "Upentra can't reach {$server->name} over SSH",
+            'message' => "{$reason} Deploys, the terminal and files won't work until it answers.",
+        ]));
+    }
+
+    public function sshReachable(Server $server): void
+    {
+        $this->safely(fn () => $this->alerts->resolve(self::sshKey($server)));
+    }
+
     /** An alert that can't be written must never change what happens to the server or deploy. */
     private function safely(callable $fn): void
     {

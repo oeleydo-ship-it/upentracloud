@@ -78,7 +78,8 @@ if ! command -v bun >/dev/null 2>&1; then
 fi
 
 echo '::step:: firewall'
-ufw allow 22/tcp
+# The server's own SSH port, so a server whose SSH isn't on 22 doesn't lock Upentra out.
+ufw allow {{ (int) ($sshPort ?? 22) }}/tcp
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw --force enable

@@ -15,8 +15,10 @@ use App\Domains\Deployments\Exceptions\StaleDeploymentState;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Models\DeploymentStage;
 use App\Domains\Servers\Events\LiveUpdate;
+use App\Domains\Servers\Services\SshTroubleshooter;
 use App\Domains\Shared\Support\LiveOutputBuffer;
 use App\Domains\Ssh\Exceptions\SshException;
+use App\Domains\Ssh\Exceptions\SshUnreachable;
 use Throwable;
 
 /**
@@ -73,7 +75,9 @@ final class StageRunner
         } catch (SshException $e) {
             $this->fail($context, $row, $output);
 
-            throw new DeploymentFailed("Lost the connection to the server: {$e->getMessage()}", previous: $e);
+            $why = $e instanceof SshUnreachable ? app(SshTroubleshooter::class)->explain($context->server, $e) : $e->getMessage();
+
+            throw new DeploymentFailed("Lost the connection to the server: {$why}", previous: $e);
         } catch (Throwable $e) {
             $this->fail($context, $row, $output);
 

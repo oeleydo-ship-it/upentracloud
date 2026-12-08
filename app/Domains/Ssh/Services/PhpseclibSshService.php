@@ -11,6 +11,7 @@ use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Exceptions\HostKeyMismatch;
 use App\Domains\Ssh\Exceptions\SshException;
+use App\Domains\Ssh\Exceptions\SshUnreachable;
 use App\Domains\Ssh\KeyGenerator;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -191,12 +192,12 @@ final class PhpseclibSshService implements SshService
         try {
             $connection = new SFTP($server->ipv4, $server->ssh_port, self::CONNECT_TIMEOUT);
             $hostKey = $connection->getServerPublicHostKey();
-        } catch (Throwable) {
-            throw new SshException("Couldn't reach {$server->ipv4} on port {$server->ssh_port}.");
+        } catch (Throwable $e) {
+            throw new SshUnreachable($server->ipv4, $server->ssh_port, SshUnreachable::classify($e->getMessage()));
         }
 
         if (! is_string($hostKey)) {
-            throw new SshException("Couldn't reach {$server->ipv4} on port {$server->ssh_port}.");
+            throw new SshUnreachable($server->ipv4, $server->ssh_port);
         }
 
         $this->verifyHostKey($server, $hostKey);

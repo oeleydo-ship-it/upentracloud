@@ -24,6 +24,7 @@ final class RunProvisioningScript extends ProvisioningStep
         $script = app(ScriptRenderer::class)->render('provision', [
             'serverName' => $server->name,
             'publicKey' => (string) $server->sshKey?->public_key,
+            'sshPort' => $server->ssh_port,
         ]);
 
         $task = app(TaskRunner::class)->run($server, 'Provision server', $script, timeout: 3500);

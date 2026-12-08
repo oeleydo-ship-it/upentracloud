@@ -53,6 +53,7 @@ import { ServerStatusDot } from '@/components/upentra/server-status';
 import { ServerTabs, tabFromUrl } from '@/components/upentra/server-tabs';
 import type { ServerTab } from '@/components/upentra/server-tabs';
 import { ServiceStatus } from '@/components/upentra/service-status';
+import { SshPortSetting } from '@/components/upentra/ssh-port-setting';
 import { StatusDot } from '@/components/upentra/status-dot';
 import { TaskLog } from '@/components/upentra/task-log';
 import { WorkersPanel } from '@/components/upentra/workers-panel';
@@ -623,18 +624,27 @@ export default function ShowServer({
                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             <span
                                 className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-medium ${
-                                    server.status === 'ready'
-                                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                                        : server.status === 'failed' ||
-                                            server.status === 'offline'
-                                          ? 'bg-destructive/15 text-destructive'
-                                          : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                                    server.status === 'ready' &&
+                                    server.sshUnreachable
+                                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                                        : server.status === 'ready'
+                                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                          : server.status === 'failed' ||
+                                              server.status === 'offline'
+                                            ? 'bg-destructive/15 text-destructive'
+                                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
                                 }`}
                             >
                                 <ServerStatusDot
-                                    status={server.status}
+                                    status={
+                                        server.status === 'ready' &&
+                                        server.sshUnreachable
+                                            ? 'connecting'
+                                            : server.status
+                                    }
                                     label={
-                                        server.status === 'ready'
+                                        server.status === 'ready' &&
+                                        !server.sshUnreachable
                                             ? 'Active'
                                             : server.statusLabel
                                     }
@@ -785,6 +795,23 @@ export default function ShowServer({
                 </header>
 
                 {errors.server ? <InputError message={errors.server} /> : null}
+
+                {server.status === 'ready' && server.sshUnreachable ? (
+                    <div
+                        role="alert"
+                        className="flex flex-col gap-1 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4"
+                    >
+                        <p className="font-medium text-amber-700 dark:text-amber-400">
+                            SSH unreachable
+                        </p>
+                        <p className="text-sm">
+                            The server is up, but Upentra can't connect to it
+                            over SSH on port {server.sshPort}, so deploys, the
+                            terminal and files won't work.{' '}
+                            {server.sshUnreachable.reason}
+                        </p>
+                    </div>
+                ) : null}
 
                 {server.status === 'failed' && server.failureReason ? (
                     <div
@@ -1067,8 +1094,13 @@ export default function ShowServer({
                                         <dt className="text-muted-foreground">
                                             SSH Port
                                         </dt>
-                                        <dd className="font-mono">
-                                            {server.sshPort}
+                                        <dd>
+                                            <SshPortSetting
+                                                serverUlid={server.ulid}
+                                                sshPort={server.sshPort}
+                                                sshdPorts={server.sshdPorts}
+                                                canManage={can.manage}
+                                            />
                                         </dd>
                                         <dt className="text-muted-foreground">
                                             Provisioned
@@ -1810,6 +1842,25 @@ export default function ShowServer({
                         aria-labelledby="tab-settings"
                         className="flex max-w-3xl flex-col gap-6"
                     >
+                        <section className="flex flex-wrap items-start justify-between gap-4 rounded-xl border bg-card p-6">
+                            <div>
+                                <h2 className="text-base font-semibold">
+                                    SSH port
+                                </h2>
+                                <p className="mt-1 max-w-md text-xs text-muted-foreground">
+                                    The port Upentra connects to for deploys,
+                                    the terminal and files. Change it here if
+                                    you move SSH to another port on the server.
+                                </p>
+                            </div>
+                            <SshPortSetting
+                                serverUlid={server.ulid}
+                                sshPort={server.sshPort}
+                                sshdPorts={server.sshdPorts}
+                                canManage={can.manage}
+                            />
+                        </section>
+
                         <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-6">
                             <div>
                                 <h2 className="text-base font-semibold">

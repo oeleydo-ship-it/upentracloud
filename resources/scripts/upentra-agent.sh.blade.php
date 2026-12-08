@@ -40,8 +40,11 @@ for unit in nginx php8.4-fpm mysql redis-server supervisor postgresql; do
     services="${services}${services:+,}\"${unit}\":\"${state}\""
 done
 
-payload=$(printf '{"recorded_at":"%s","cpu_percent":%s,"load1":%s,"load5":%s,"load15":%s,"memory_used_mb":%d,"memory_total_mb":%d,"swap_used_mb":%d,"swap_total_mb":%d,"disk_used_gb":%s,"disk_total_gb":%s,"disk_read_bytes":%d,"disk_write_bytes":%d,"net_rx_bytes":%d,"net_tx_bytes":%d,"processes":%d,"uptime_seconds":%d,"cpu_cores":%d,"os_name":"%s","kernel":"%s","partitions":[%s],"services":{%s}}' \
-    "$recorded_at" "$cpu" "$load1" "$load5" "$load15" "$mem_used" "$mem_total" "$swap_used" "$swap_total" "$disk_used" "$disk_total" "$disk_read" "$disk_write" "$net_rx" "$net_tx" "$processes" "$uptime_seconds" "$cpu_cores" "$os_name" "$kernel" "$partitions" "$services")
+# The ports sshd listens on, so Upentra notices when SSH moves to another port.
+ssh_ports=$(sshd -T 2>/dev/null | awk '$1 == "port" && $2 ~ /^[0-9]+$/ && n < 8 { printf "%s%s", (n++ ? "," : ""), $2 }' || true)
+
+payload=$(printf '{"recorded_at":"%s","cpu_percent":%s,"load1":%s,"load5":%s,"load15":%s,"memory_used_mb":%d,"memory_total_mb":%d,"swap_used_mb":%d,"swap_total_mb":%d,"disk_used_gb":%s,"disk_total_gb":%s,"disk_read_bytes":%d,"disk_write_bytes":%d,"net_rx_bytes":%d,"net_tx_bytes":%d,"processes":%d,"uptime_seconds":%d,"cpu_cores":%d,"os_name":"%s","kernel":"%s","partitions":[%s],"services":{%s},"ssh_ports":[%s]}' \
+    "$recorded_at" "$cpu" "$load1" "$load5" "$load15" "$mem_used" "$mem_total" "$swap_used" "$swap_total" "$disk_used" "$disk_total" "$disk_read" "$disk_write" "$net_rx" "$net_tx" "$processes" "$uptime_seconds" "$cpu_cores" "$os_name" "$kernel" "$partitions" "$services" "$ssh_ports")
 
 curl -fsS -m 10 -X POST \
     -H @/etc/upentra/agent-auth.header \

@@ -51,7 +51,13 @@ final class ServerPresenter
             'ulid' => $server->ulid,
             'name' => $server->name,
             'status' => $server->status->value,
-            'statusLabel' => $server->status->label(),
+            'statusLabel' => $server->status === ServerStatus::Ready && $server->ssh_unreachable_since !== null
+                ? 'SSH unreachable'
+                : $server->status->label(),
+            'sshUnreachable' => $server->ssh_unreachable_since === null ? null : [
+                'since' => $server->ssh_unreachable_since->toIso8601String(),
+                'reason' => $server->ssh_unreachable_reason,
+            ],
             'statusStepText' => $this->statusStepText($server),
             'mode' => $server->mode->value,
             'modeLabel' => $server->mode->label(),
@@ -96,6 +102,7 @@ final class ServerPresenter
             ...$this->summary($server),
             'ipv6' => $server->ipv6,
             'sshPort' => $server->ssh_port,
+            'sshdPorts' => $server->sshd_ports,
             'failedStep' => $server->failed_step,
             'failureReason' => $server->failure_reason,
             'provisionedAt' => $server->provisioned_at?->toIso8601String(),

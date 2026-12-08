@@ -25,6 +25,7 @@ use App\Domains\Notifications\Services\Notifier;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Events\LiveUpdate;
 use App\Domains\Servers\Services\MemoryProbe;
+use App\Domains\Servers\Services\SshTroubleshooter;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
 use App\Domains\Teams\Models\Team;
@@ -142,9 +143,7 @@ final class RunDeployment implements ShouldQueue
             return;
         } catch (SshException $e) {
             // The server is not marked offline for this: ProbeServer decides that after several checks.
-            $this->fail_($deployment, "Lost the connection to the server: {$e->getMessage()} "
-                .'A server that runs out of memory during an install often stops answering for a while. '
-                ."Upentra keeps checking it and will tell you when it's reachable; then deploy again.");
+            $this->fail_($deployment, 'Lost the connection to the server: '.app(SshTroubleshooter::class)->explain($context->server, $e));
             ProbeServer::dispatch($context->server->id);
 
             return;

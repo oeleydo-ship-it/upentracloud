@@ -60,6 +60,9 @@ final class AgentMetricsController
             'partitions.*.mount' => ['required', 'string', 'max:255'],
             'partitions.*.total_gb' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'partitions.*.used_gb' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            // Since agent v3: the ports sshd listens on (sshd -T).
+            'ssh_ports' => ['sometimes', 'array', 'max:8'],
+            'ssh_ports.*' => ['required', 'integer', 'between:1,65535'],
         ]);
 
         $optionalInt = fn (string $key): ?int => isset($data[$key]) ? (int) $data[$key] : null;
@@ -87,6 +90,10 @@ final class AgentMetricsController
         ]);
 
         self::systemInfo($server, $data);
+
+        if (isset($data['ssh_ports']) && is_array($data['ssh_ports'])) {
+            self::sshPorts($server, array_values(array_unique(array_map('intval', $data['ssh_ports']))));
+        }
 
         CheckHeartbeats::recordIngest();
 
@@ -141,6 +148,39 @@ final class AgentMetricsController
         if ($changed !== []) {
             $server->forceFill($changed)->saveQuietly();
         }
+    }
+
+    /**
+     * Keeps the port Upentra connects on in step with sshd: when SSH moved to another port
+     * (by hand or by a hardening script), Upentra follows it to the first port sshd reports.
+     * The host key is still pinned, so this can only ever lead back to the same machine.
+     *
+     * @param  list<int>  $ports
+     */
+    private static function sshPorts(Server $server, array $ports): void
+    {
+        if ($ports === []) {
+            return;
+        }
+
+        if ($server->sshd_ports !== $ports) {
+            $server->forceFill(['sshd_ports' => $ports])->saveQuietly();
+        }
+
+        // Several ports and none of them ours: leave the choice to the team (the deploy error names them).
+        if (in_array($server->ssh_port, $ports, true) || count($ports) > 1) {
+            return;
+        }
+
+        $old = $server->ssh_port;
+        $server->forceFill(['ssh_port' => $ports[0]])->saveQuietly();
+        Cache::forget(ProbeServer::failuresKey($server->id));
+        Cache::forget(ProbeServer::nextAttemptKey($server->id));
+        $server->events()->create([
+            'from_status' => $server->status->value,
+            'to_status' => $server->status->value,
+            'message' => "SSH port changed from {$old} to {$ports[0]}: the server reports sshd listening there",
+        ]);
     }
 
     /** The server owning this bearer token, or null. Team scope is bypassed: agents have no user. */

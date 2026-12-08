@@ -10,6 +10,7 @@ use App\Domains\Ssh\Contracts\InteractiveShell;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Exceptions\SshException;
+use App\Domains\Ssh\Exceptions\SshUnreachable;
 use PHPUnit\Framework\Assert;
 
 /**
@@ -30,7 +31,8 @@ final class FakeSshService implements SshService
     /** @var list<array{pattern: string, result: CommandResult}> */
     private array $responses = [];
 
-    private bool $unreachable = false;
+    /** Why connections fail, or null while they succeed. */
+    private ?string $unreachable = null;
 
     /** @var list<string> scripts matching these patterns lose the connection */
     private array $dropping = [];
@@ -66,9 +68,10 @@ final class FakeSshService implements SshService
         return $this;
     }
 
-    public function failConnections(): self
+    /** @param  SshUnreachable::*  $reason */
+    public function failConnections(string $reason = SshUnreachable::TIMEOUT): self
     {
-        $this->unreachable = true;
+        $this->unreachable = $reason;
 
         return $this;
     }
@@ -127,7 +130,7 @@ final class FakeSshService implements SshService
 
     public function checkConnection(Server $server): bool
     {
-        return ! $this->unreachable;
+        return $this->unreachable === null;
     }
 
     /** @var list<FakeShell> shells opened so far */
@@ -182,8 +185,8 @@ final class FakeSshService implements SshService
 
     private function guard(Server $server): void
     {
-        if ($this->unreachable) {
-            throw new SshException("Couldn't reach {$server->ipv4} on port {$server->ssh_port}.");
+        if ($this->unreachable !== null) {
+            throw new SshUnreachable((string) $server->ipv4, $server->ssh_port, $this->unreachable);
         }
     }
 

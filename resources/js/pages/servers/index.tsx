@@ -76,7 +76,11 @@ function isOffStatus(status: ServerStatus): boolean {
     );
 }
 
-function statusDotClass(status: ServerStatus): string {
+function statusDotClass(server: ServerSummary): string {
+    const status = server.status;
+    if (status === 'ready' && server.sshUnreachable) {
+        return 'bg-amber-500';
+    }
     if (status === 'ready') {
         return 'bg-emerald-500';
     }
@@ -90,6 +94,9 @@ function statusDotClass(status: ServerStatus): string {
 }
 
 function statusBadgeLabel(server: ServerSummary): string {
+    if (server.status === 'ready' && server.sshUnreachable) {
+        return 'SSH unreachable';
+    }
     if (server.status === 'ready') {
         return 'Active';
     }
@@ -938,7 +945,7 @@ export default function ServersIndex({
                                                             <div className="min-w-0">
                                                                 <div className="flex flex-wrap items-center gap-2">
                                                                     <span
-                                                                        className={`inline-block size-2 shrink-0 rounded-full ${statusDotClass(server.status)}`}
+                                                                        className={`inline-block size-2 shrink-0 rounded-full ${statusDotClass(server)}`}
                                                                         title={statusBadgeLabel(
                                                                             server,
                                                                         )}
@@ -951,7 +958,21 @@ export default function ServersIndex({
                                                                             server.name
                                                                         }
                                                                     </Link>
-                                                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                                                    <span
+                                                                        className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                                                            server.sshUnreachable &&
+                                                                            server.status ===
+                                                                                'ready'
+                                                                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                                                                                : 'bg-muted text-muted-foreground'
+                                                                        }`}
+                                                                        title={
+                                                                            server
+                                                                                .sshUnreachable
+                                                                                ?.reason ??
+                                                                            undefined
+                                                                        }
+                                                                    >
                                                                         {statusBadgeLabel(
                                                                             server,
                                                                         )}
@@ -1145,7 +1166,7 @@ export default function ServersIndex({
                                         <div className="flex items-start justify-between gap-2">
                                             <div className="flex items-center gap-2">
                                                 <span
-                                                    className={`inline-block size-2.5 rounded-full ${statusDotClass(server.status)}`}
+                                                    className={`inline-block size-2.5 rounded-full ${statusDotClass(server)}`}
                                                 />
                                                 <Link
                                                     href={`/servers/${server.ulid}`}

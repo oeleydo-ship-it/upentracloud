@@ -34,12 +34,16 @@ export type ServerSummary = {
     lastBackupAt?: string | null;
     hasBackupSchedule?: boolean;
     latestMetric?: ServerMetric | null;
+    /** Set while the server is up but its SSH port doesn't accept connections. */
+    sshUnreachable?: { since: string; reason: string | null } | null;
     createdAt: string | null;
 };
 
 export type ServerDetail = ServerSummary & {
     ipv6: string | null;
     sshPort: number;
+    /** Ports sshd listens on, as the server's agent last reported them. */
+    sshdPorts?: number[] | null;
     failedStep: string | null;
     failureReason: string | null;
     provisionedAt: string | null;

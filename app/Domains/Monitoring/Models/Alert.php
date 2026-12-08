@@ -58,6 +58,9 @@ class Alert extends Model
     /** The agent went quiet but the server isn't marked offline yet (busy, or mid-install). */
     public const TYPE_UNRESPONSIVE = 'unresponsive';
 
+    /** The server is up (its agent reports) but its SSH port doesn't accept connections. */
+    public const TYPE_SSH_UNREACHABLE = 'ssh_unreachable';
+
     protected $guarded = ['id'];
 
     protected function casts(): array
