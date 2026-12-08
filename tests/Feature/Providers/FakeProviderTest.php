@@ -76,3 +76,16 @@ it('refuses the fake provider in production', function () {
 it('carries a retry-after on rate limits', function () {
     expect((new ProviderRateLimited('x', 42))->retryAfter)->toBe(42);
 });
+
+it('lists fake servers by label with their creation time', function () {
+    \Illuminate\Support\Facades\Date::setTestNow('2026-12-09 10:00:00');
+    $fake = fakeProvider();
+    $fake->createServer(new \App\Domains\Providers\Data\CreateServerData('upentra-build-A', 'fake-1', 'fake-8gb', '', ['upentra' => 'build-boost']));
+    $fake->createServer(new \App\Domains\Providers\Data\CreateServerData('web-1', 'fake-1', 'small', ''));
+
+    $servers = $fake->listByLabel('upentra', 'build-boost');
+
+    expect($servers)->toHaveCount(1)
+        ->and($servers[0]->name)->toBe('upentra-build-A')
+        ->and($servers[0]->createdAt?->toDateTimeString())->toBe('2026-12-09 10:00:00');
+});

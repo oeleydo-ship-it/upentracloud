@@ -29,6 +29,15 @@ interface CloudProvider
      */
     public function findByLabel(string $key, string $value): ?ProviderServer;
 
+    /**
+     * Every server carrying this Upentra label/tag (build machines, for the reaper).
+     *
+     * @return Collection<int, ProviderServer>
+     *
+     * @throws ProviderException
+     */
+    public function listByLabel(string $key, string $value): Collection;
+
     /** @throws ProviderException */
     public function deleteServer(string $providerId): void;
 

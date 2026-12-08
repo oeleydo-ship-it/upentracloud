@@ -16,5 +16,7 @@ final readonly class CreateServerData
         public string $userData,
         public array $labels = [],
         public ?string $publicKey = null,
+        /** Provider image slug; null uses the driver's Ubuntu 24.04 image. */
+        public ?string $image = null,
     ) {}
 }

@@ -197,6 +197,12 @@ final class ContaboProvider extends HttpCloudProvider
         return null;
     }
 
+    /** Contabo bills monthly, so it never runs build machines; there is nothing to list. */
+    public function listByLabel(string $key, string $value): Collection
+    {
+        return collect();
+    }
+
     public function getServer(string $providerId): ProviderServer
     {
         /** @var array<string, mixed> $instance */

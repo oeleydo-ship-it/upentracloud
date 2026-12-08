@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Providers\Drivers;
 
+use Carbon\CarbonImmutable;
 use App\Domains\Providers\Contracts\CloudProvider;
 use App\Domains\Providers\Contracts\RestoresSnapshots;
 use App\Domains\Providers\Data\CreateServerData;
@@ -26,7 +27,7 @@ final class FakeProvider implements CloudProvider, RestoresSnapshots
 {
     public const IPV4 = '203.0.113.10';
 
-    /** @var array<string, array{status: ProviderServerStatus, polls: int, data: CreateServerData}> */
+    /** @var array<string, array{status: ProviderServerStatus, polls: int, data: CreateServerData, created: CarbonImmutable}> */
     private array $servers = [];
 
     private ?ProviderException $nextCreateFailure = null;
@@ -76,6 +77,30 @@ final class FakeProvider implements CloudProvider, RestoresSnapshots
         return null;
     }
 
+    public function listByLabel(string $key, string $value): Collection
+    {
+        return collect($this->servers)
+            ->filter(fn (array $server) => ($server['data']->labels[$key] ?? null) === $value)
+            ->map(fn (array $server, string $id) => new ProviderServer($id, $server['status'], name: $server['data']->name, createdAt: $server['created']))
+            ->values();
+    }
+
+    /** The image slug sent with the most recent create, or null for the default. */
+    public function lastImage(): ?string
+    {
+        $last = end($this->servers);
+
+        return $last === false ? null : $last['data']->image;
+    }
+
+    /** The create data of the most recent create (tests). */
+    public function lastCreate(): ?CreateServerData
+    {
+        $last = end($this->servers);
+
+        return $last === false ? null : $last['data'];
+    }
+
     public function serverCount(): int
     {
         return count($this->servers);
@@ -112,7 +137,7 @@ final class FakeProvider implements CloudProvider, RestoresSnapshots
         }
 
         $id = (string) Str::uuid();
-        $this->servers[$id] = ['status' => ProviderServerStatus::Provisioning, 'polls' => 0, 'data' => $data];
+        $this->servers[$id] = ['status' => ProviderServerStatus::Provisioning, 'polls' => 0, 'data' => $data, 'created' => CarbonImmutable::now()];
 
         if ($this->failAfterCreate !== null) {
             $failure = $this->failAfterCreate;

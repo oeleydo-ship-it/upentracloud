@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Providers\Drivers;
 
+use Carbon\CarbonImmutable;
 use App\Domains\Providers\Contracts\RestoresSnapshots;
 use App\Domains\Providers\Data\CreateServerData;
 use App\Domains\Providers\Data\ProviderMetrics;
@@ -35,7 +36,7 @@ final class HetznerProvider extends HttpCloudProvider implements RestoresSnapsho
             'name' => $data->name,
             'server_type' => $data->size,
             'location' => $data->region,
-            'image' => self::IMAGE,
+            'image' => $data->image ?? self::IMAGE,
             'user_data' => $data->userData,
             'labels' => ['managed_by' => 'upentra', ...$data->labels],
         ];
@@ -101,6 +102,14 @@ final class HetznerProvider extends HttpCloudProvider implements RestoresSnapsho
         $servers = $this->send('GET', '/servers', ['label_selector' => "{$key}=={$value}", 'per_page' => 1])['servers'] ?? [];
 
         return $servers === [] ? null : $this->toServer($servers[0]);
+    }
+
+    public function listByLabel(string $key, string $value): Collection
+    {
+        /** @var list<array<string, mixed>> $servers */
+        $servers = $this->send('GET', '/servers', ['label_selector' => "{$key}=={$value}", 'per_page' => 50])['servers'] ?? [];
+
+        return collect($servers)->map(fn (array $server) => $this->toServer($server))->values();
     }
 
     public function getServer(string $providerId): ProviderServer
@@ -237,6 +246,8 @@ final class HetznerProvider extends HttpCloudProvider implements RestoresSnapsho
             ipv4: $net['ipv4']['ip'] ?? null,
             // Hetzner assigns a /64; the server answers on the network's ::1.
             ipv6: is_string($v6Network) ? explode('/', $v6Network)[0].'1' : null,
+            name: isset($server['name']) ? (string) $server['name'] : null,
+            createdAt: isset($server['created']) ? CarbonImmutable::parse((string) $server['created']) : null,
         );
     }
 }

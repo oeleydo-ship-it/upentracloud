@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Providers\Drivers;
 
+use Carbon\CarbonImmutable;
 use App\Domains\Providers\Contracts\RestoresSnapshots;
 use App\Domains\Providers\Data\CreateServerData;
 use App\Domains\Providers\Data\ProviderMetrics;
@@ -40,7 +41,7 @@ final class DigitalOceanProvider extends HttpCloudProvider implements RestoresSn
             'name' => $data->name,
             'region' => $data->region,
             'size' => $data->size,
-            'image' => self::IMAGE,
+            'image' => $data->image ?? self::IMAGE,
             'user_data' => $data->userData,
             'tags' => ['upentra', ...array_map(fn (string $k, string $v) => "{$k}-{$v}", array_keys($data->labels), array_values($data->labels))],
             'ipv6' => true,
@@ -106,6 +107,14 @@ final class DigitalOceanProvider extends HttpCloudProvider implements RestoresSn
         $droplets = $this->send('GET', '/droplets', ['tag_name' => "{$key}-{$value}", 'per_page' => 1])['droplets'] ?? [];
 
         return $droplets === [] ? null : $this->toServer($droplets[0]);
+    }
+
+    public function listByLabel(string $key, string $value): Collection
+    {
+        /** @var list<array<string, mixed>> $droplets */
+        $droplets = $this->send('GET', '/droplets', ['tag_name' => "{$key}-{$value}", 'per_page' => 200])['droplets'] ?? [];
+
+        return collect($droplets)->map(fn (array $droplet) => $this->toServer($droplet))->values();
     }
 
     public function getServer(string $providerId): ProviderServer
@@ -258,6 +267,8 @@ final class DigitalOceanProvider extends HttpCloudProvider implements RestoresSn
             },
             ipv4: is_array($publicV4) ? (string) $publicV4['ip_address'] : null,
             ipv6: is_array($publicV6) ? (string) $publicV6['ip_address'] : null,
+            name: isset($droplet['name']) ? (string) $droplet['name'] : null,
+            createdAt: isset($droplet['created_at']) ? CarbonImmutable::parse((string) $droplet['created_at']) : null,
         );
     }
 }

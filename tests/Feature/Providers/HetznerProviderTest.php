@@ -112,3 +112,17 @@ it('validates credentials', function () {
     expect(hetzner()->validateCredentials())->toBeTrue()
         ->and(hetzner()->validateCredentials())->toBeFalse();
 });
+
+it('lists servers carrying an Upentra label, with name and creation time', function () {
+    Http::fake(['api.hetzner.cloud/v1/servers*' => Http::response(['servers' => [
+        ['id' => 7, 'name' => 'upentra-build-01ABC', 'status' => 'running', 'created' => '2026-12-09T10:00:00+00:00', 'public_net' => []],
+    ], 'meta' => ['pagination' => ['next_page' => null]]])]);
+
+    $servers = hetzner()->listByLabel('upentra', 'build-boost');
+
+    expect($servers)->toHaveCount(1)
+        ->and($servers[0]->id)->toBe('7')
+        ->and($servers[0]->name)->toBe('upentra-build-01ABC')
+        ->and($servers[0]->createdAt?->toIso8601String())->toBe('2026-12-09T10:00:00+00:00');
+    Http::assertSent(fn (Request $request) => str_contains(urldecode($request->url()), 'label_selector=upentra==build-boost'));
+});

@@ -296,3 +296,9 @@ it('syncs regions but leaves admin-entered sizes alone', function () {
     expect(ProviderRegion::query()->where('provider_type', ProviderType::Contabo)->pluck('slug')->all())->toBe(['EU'])
         ->and(ProviderSize::query()->where('provider_type', ProviderType::Contabo)->where('available', true)->count())->toBe(1);
 });
+
+it('lists no servers by label: Contabo never runs build machines', function () {
+    Http::preventStrayRequests();
+
+    expect(contabo()->listByLabel('upentra', 'build-boost'))->toHaveCount(0);
+});

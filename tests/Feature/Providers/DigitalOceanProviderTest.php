@@ -142,3 +142,26 @@ it('wraps server errors in a provider exception', function () {
     expect(fn () => digitalOcean()->getServer('1'))
         ->toThrow(ProviderException::class, 'DigitalOcean is having trouble (HTTP 503). Try again in a few minutes.');
 });
+
+it('lists droplets carrying an Upentra label, with name and creation time', function () {
+    Http::fake(['api.digitalocean.com/v2/droplets*' => Http::response(['droplets' => [
+        ['id' => 11, 'name' => 'upentra-build-01ABC', 'status' => 'active', 'created_at' => '2026-12-09T10:00:00Z', 'networks' => []],
+        ['id' => 12, 'name' => 'upentra-build-01DEF', 'status' => 'new', 'created_at' => '2026-12-09T10:05:00Z', 'networks' => []],
+    ], 'links' => []])]);
+
+    $servers = digitalOcean()->listByLabel('upentra', 'build-boost');
+
+    expect($servers)->toHaveCount(2)
+        ->and($servers[0]->id)->toBe('11')
+        ->and($servers[0]->name)->toBe('upentra-build-01ABC')
+        ->and($servers[0]->createdAt?->toIso8601String())->toBe('2026-12-09T10:00:00+00:00');
+    Http::assertSent(fn (Request $request) => str_contains($request->url(), 'tag_name=upentra-build-boost'));
+});
+
+it('creates a droplet from a given image', function () {
+    Http::fake(['api.digitalocean.com/v2/droplets' => Http::response(doFixture('droplet-create'), 202)]);
+
+    digitalOcean()->createServer(new CreateServerData('b-1', 'fra1', 's-4vcpu-8gb', "#!/bin/bash\n", image: 'ubuntu-22-04-x64'));
+
+    Http::assertSent(fn (Request $request) => $request['image'] === 'ubuntu-22-04-x64');
+});
