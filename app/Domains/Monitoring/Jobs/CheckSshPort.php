@@ -8,6 +8,7 @@ use App\Domains\Monitoring\Services\ServerHealthAlerts;
 use App\Domains\Servers\Contracts\PortProbe;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Services\ConnectionDoctor;
 use App\Domains\Ssh\Exceptions\SshUnreachable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -29,7 +30,7 @@ final class CheckSshPort implements ShouldBeUnique, ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 30;
+    public int $timeout = 60;
 
     public int $uniqueFor = 120;
 
@@ -49,7 +50,7 @@ final class CheckSshPort implements ShouldBeUnique, ShouldQueue
         return "ssh-port:failures:{$serverId}";
     }
 
-    public function handle(PortProbe $probe, ServerHealthAlerts $alerts): void
+    public function handle(PortProbe $probe, ServerHealthAlerts $alerts, ConnectionDoctor $doctor): void
     {
         $server = Server::withoutTeamScope()->find($this->serverId);
 
@@ -69,9 +70,20 @@ final class CheckSshPort implements ShouldBeUnique, ShouldQueue
         $failures = (int) Cache::get(self::failuresKey($server->id), 0) + 1;
         Cache::put(self::failuresKey($server->id), $failures, now()->addHour());
 
-        if ($failures >= self::FAILURES_BEFORE_FLAG) {
-            $this->unreachable($server, $failure, $alerts);
+        if ($failures < self::FAILURES_BEFORE_FLAG) {
+            return;
         }
+
+        // SSH may simply have moved: follow it when another port serves this server's own host key.
+        $moved = $doctor->findMovedPort($server);
+
+        if ($moved !== null && $moved['confirmed']) {
+            $doctor->switchPort($server, $moved['port']);
+
+            return;
+        }
+
+        $this->unreachable($server, $failure, $alerts);
     }
 
     private function unreachable(Server $server, string $failure, ServerHealthAlerts $alerts): void

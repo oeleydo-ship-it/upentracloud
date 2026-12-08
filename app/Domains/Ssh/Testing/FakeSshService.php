@@ -31,6 +31,9 @@ final class FakeSshService implements SshService
     /** @var list<array{pattern: string, result: CommandResult}> */
     private array $responses = [];
 
+    /** Thrown on every connection, e.g. a refused key. */
+    private ?SshException $connectFailure = null;
+
     /** Why connections fail, or null while they succeed. */
     private ?string $unreachable = null;
 
@@ -64,6 +67,13 @@ final class FakeSshService implements SshService
     public function failScriptsMatching(string $pattern): self
     {
         $this->dropping[] = $pattern;
+
+        return $this;
+    }
+
+    public function throwOnConnect(SshException $e): self
+    {
+        $this->connectFailure = $e;
 
         return $this;
     }
@@ -185,6 +195,10 @@ final class FakeSshService implements SshService
 
     private function guard(Server $server): void
     {
+        if ($this->connectFailure !== null) {
+            throw $this->connectFailure;
+        }
+
         if ($this->unreachable !== null) {
             throw new SshUnreachable((string) $server->ipv4, $server->ssh_port, $this->unreachable);
         }

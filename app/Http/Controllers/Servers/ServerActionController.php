@@ -17,6 +17,7 @@ use App\Domains\Servers\Enums\ServerMode;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerSnapshot;
+use App\Domains\Servers\Services\ConnectionDoctor;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
 use App\Http\Controllers\Controller;
@@ -315,6 +316,22 @@ class ServerActionController extends Controller
         $audit->record('server.ssh_port_updated', $server, ['from' => $old, 'to' => $port]);
 
         return $this->done("{$server->name} now uses SSH port {$port}.");
+    }
+
+    /** Works out why SSH fails (down, blocked, port moved) and switches to a moved port it can prove is this server. */
+    public function checkConnection(Server $server, ConnectionDoctor $doctor, AuditLogger $audit): JsonResponse
+    {
+        Gate::authorize('manage', $server);
+        abort_if($server->ipv4 === null, 422, 'This server has no address yet.');
+
+        $old = $server->ssh_port;
+        $report = $doctor->diagnose($server);
+
+        if ($report['repaired']) {
+            $audit->record('server.ssh_port_repaired', $server, ['from' => $old, 'to' => $report['port']]);
+        }
+
+        return response()->json($report);
     }
 
     public function moveProject(Request $request, Server $server, AuditLogger $audit): RedirectResponse

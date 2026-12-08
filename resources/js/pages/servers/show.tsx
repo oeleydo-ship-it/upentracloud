@@ -54,6 +54,7 @@ import { ServerTabs, tabFromUrl } from '@/components/upentra/server-tabs';
 import type { ServerTab } from '@/components/upentra/server-tabs';
 import { ServiceStatus } from '@/components/upentra/service-status';
 import { SshPortSetting } from '@/components/upentra/ssh-port-setting';
+import { ConnectionCheck } from '@/components/upentra/connection-check';
 import { StatusDot } from '@/components/upentra/status-dot';
 import { TaskLog } from '@/components/upentra/task-log';
 import { WorkersPanel } from '@/components/upentra/workers-panel';
@@ -810,6 +811,12 @@ export default function ShowServer({
                             terminal and files won't work.{' '}
                             {server.sshUnreachable.reason}
                         </p>
+                        <Link
+                            href={`/servers/${server.ulid}?tab=settings`}
+                            className="text-sm font-medium text-primary hover:underline"
+                        >
+                            Run a connection check
+                        </Link>
                     </div>
                 ) : null}
 
@@ -1860,6 +1867,11 @@ export default function ShowServer({
                                 canManage={can.manage}
                             />
                         </section>
+
+                        <ConnectionCheck
+                            serverUlid={server.ulid}
+                            canManage={can.manage}
+                        />
 
                         <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-6">
                             <div>

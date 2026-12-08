@@ -171,6 +171,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('servers/{server}/agent', [ServerActionController::class, 'updateAgent'])->middleware('throttle:10,1')->name('servers.agent.update');
     Route::patch('servers/{server}/tags', [ServerActionController::class, 'updateTags'])->middleware('throttle:30,1')->name('servers.tags.update');
     Route::patch('servers/{server}/ssh-port', [ServerActionController::class, 'updateSshPort'])->middleware('throttle:30,1')->name('servers.ssh-port.update');
+    Route::post('servers/{server}/connection-check', [ServerActionController::class, 'checkConnection'])->middleware('throttle:6,1')->name('servers.connection-check');
     Route::post('servers/{server}/move-project', [ServerActionController::class, 'moveProject'])->middleware('throttle:20,1')->name('servers.move-project');
     Route::delete('servers/{server}', [ServerActionController::class, 'destroy'])->middleware('step-up')->name('servers.destroy');
     Route::post('servers/{server}/databases', [DatabaseController::class, 'store'])->middleware('throttle:30,1')->name('servers.databases.store');
