@@ -33,6 +33,35 @@ export type DeploymentSummary = {
     startedAt: string | null;
     finishedAt: string | null;
     canRollback?: boolean;
+    /** The build machine a boosted deploy built on. */
+    buildBoost?: BuildBoostUsage | null;
+    /** Set when the build ran out of memory and a bigger machine is available. */
+    boostRetry?: BoostRetry | null;
+};
+
+export type BoostSizeValue = '8gb' | '16gb';
+
+export type BuildBoostUsage = {
+    size: string;
+    minutes: number;
+    cost: string | null;
+    outcome: string | null;
+};
+
+export type BoostRetry = {
+    size: BoostSizeValue;
+    estimate: string;
+};
+
+export type AppBuildBoost = {
+    setting: BoostSizeValue | null;
+    sizes: {
+        value: BoostSizeValue;
+        label: string;
+        price: string;
+        reason: string | null;
+    }[];
+    freeMinutesLeft: number;
 };
 
 export type LatestDeployment = DeploymentSummary & {

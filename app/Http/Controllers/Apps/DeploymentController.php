@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Apps;
 
+use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
+use App\Domains\BuildBoost\Enums\BoostSize;
+use App\Domains\BuildBoost\Services\BoostEligibility;
 use App\Domains\Deployments\Actions\CancelDeployment;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Deployments\Actions\Rollback;
@@ -17,6 +20,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class DeploymentController extends Controller
@@ -45,14 +50,26 @@ class DeploymentController extends Controller
         return $this->done($request, $app);
     }
 
-    public function redeploy(Request $request, Application $app, Deployment $deployment, QueueDeployment $queueDeployment): RedirectResponse
+    public function redeploy(Request $request, Application $app, Deployment $deployment, QueueDeployment $queueDeployment, BoostEligibility $eligibility): RedirectResponse
     {
         Gate::authorize('deploy', $app);
 
+        $input = $request->validate(['boost' => ['sometimes', 'nullable', Rule::in(array_column(BoostSize::cases(), 'value'))]]);
+        $boost = BoostSize::tryFrom((string) ($input['boost'] ?? ''));
+        if ($boost !== null) {
+            $type = $app->effectiveType() ?? $app->type;
+            $reason = $eligibility->reason($app, $boost, $type === AppType::Auto ? null : $type);
+            if ($reason !== null) {
+                throw ValidationException::withMessages(['boost' => $reason]);
+            }
+        }
+
         /** @var User $user */
         $user = $request->user();
-        $queueDeployment->handle($app, 'redeploy', $user, $deployment->commit_sha, $deployment->commit_message);
-        Inertia::flash('toast', ['type' => 'success', 'message' => "Redeploying {$app->name}."]);
+        $queueDeployment->handle($app, 'redeploy', $user, $deployment->commit_sha, $deployment->commit_message, boost: $boost);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $boost !== null
+            ? "Redeploying {$app->name} on a {$boost->label()} build machine."
+            : "Redeploying {$app->name}."]);
 
         return $this->done($request, $app);
     }

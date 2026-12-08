@@ -9,6 +9,7 @@ import {
     Receipt,
     Server as ServerIcon,
     Sparkles,
+    Zap,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -108,6 +109,10 @@ type Usage = {
     deploys: number;
     members: number;
     bandwidthBytes: number;
+    /** Build boost this month: dollars after free minutes, minutes used, free minutes left. */
+    boost: string;
+    boostMinutes: number;
+    boostFreeLeft: number;
 };
 
 /** How a plan is paid for: every month, every year, or once for good. */
@@ -454,6 +459,14 @@ export default function TeamBilling({
                         value={gigabytes(usage.bandwidthBytes)}
                         hint="Included; shown for your information."
                     />
+                    {usage.boostMinutes > 0 || usage.boostFreeLeft > 0 ? (
+                        <StatCard
+                            icon={<Zap className="size-4" />}
+                            label="Build boost"
+                            value={`$${usage.boost}`}
+                            hint={`${usage.boostMinutes} min this month${usage.boostFreeLeft > 0 ? `, ${usage.boostFreeLeft} free min left` : ''}. Billed by the minute with managed servers.`}
+                        />
+                    ) : null}
                 </section>
 
                 {/* Managed servers, each its own monthly subscription */}

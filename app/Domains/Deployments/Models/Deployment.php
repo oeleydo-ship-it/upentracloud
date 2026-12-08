@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Models;
 
-use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\Applications\Models\Application;
+use App\Domains\BuildBoost\Enums\BoostSize;
+use App\Domains\BuildBoost\Models\BuildMachine;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Exceptions\StaleDeploymentState;
 use App\Domains\Shared\Concerns\HasPublicUlid;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 
@@ -118,6 +120,16 @@ class Deployment extends Model
     public function stages(): HasMany
     {
         return $this->hasMany(DeploymentStage::class)->orderBy('id');
+    }
+
+    /**
+     * The build machine this deploy built on, when it was boosted.
+     *
+     * @return HasOne<BuildMachine, $this>
+     */
+    public function buildMachine(): HasOne
+    {
+        return $this->hasOne(BuildMachine::class)->withoutGlobalScopes()->latest('id');
     }
 
     protected static function newFactory(): DeploymentFactory

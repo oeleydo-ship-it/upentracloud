@@ -63,8 +63,11 @@ import { useFavorites } from '@/hooks/use-favorites';
 import { cn } from '@/lib/utils';
 import { RUNNING_STATES } from '@/types/apps';
 import type {
+    AppBuildBoost,
     AppContainerRow,
     AppDetail,
+    BoostRetry,
+    BuildBoostUsage,
     AppDomain,
     DeploymentSummary,
     EnvVariable,
@@ -178,6 +181,7 @@ export default function ShowApp({
     cron = null,
     deployQuota = null,
     domainQuota = null,
+    buildBoost = null,
 }: {
     app: AppDetail;
     latestDeployment: LatestDeployment | null;
@@ -189,6 +193,7 @@ export default function ShowApp({
     cron?: AppCron | null;
     deployQuota?: QuotaStatus | null;
     domainQuota?: QuotaStatus | null;
+    buildBoost?: AppBuildBoost | null;
     can: {
         update: boolean;
         deploy: boolean;
@@ -1226,6 +1231,20 @@ export default function ShowApp({
                                                         latestDeployment.failureReason
                                                     }
                                                 </p>
+                                                {can.deploy &&
+                                                latestDeployment.boostRetry ? (
+                                                    <BoostRetryActions
+                                                        app={app}
+                                                        deploymentUlid={
+                                                            latestDeployment.ulid
+                                                        }
+                                                        retry={
+                                                            latestDeployment.boostRetry
+                                                        }
+                                                        canUpdate={can.update}
+                                                        error={errors.boost}
+                                                    />
+                                                ) : null}
                                             </div>
                                         ) : null}
                                         {latestDeployment.status ===
@@ -1721,6 +1740,7 @@ export default function ShowApp({
                             <SettingsPanel
                                 app={app}
                                 types={types}
+                                buildBoost={buildBoost}
                                 canUpdate={can.update}
                                 canDelete={can.delete}
                             />
@@ -1786,6 +1806,11 @@ function DeploymentsTable({
                                         {triggerLabel[d.trigger]}
                                         {d.by ? ` by ${d.by}` : ''}
                                     </div>
+                                    {d.buildBoost ? (
+                                        <div className="text-xs text-muted-foreground">
+                                            {boostLine(d.buildBoost)}
+                                        </div>
+                                    ) : null}
                                 </td>
                                 <td className="px-4 py-3">
                                     <DeploymentStatusDot
@@ -1857,11 +1882,13 @@ function DeploymentsTable({
 function SettingsPanel({
     app,
     types,
+    buildBoost,
     canUpdate,
     canDelete,
 }: {
     app: AppDetail;
     types: Option[];
+    buildBoost: AppBuildBoost | null;
     canUpdate: boolean;
     canDelete: boolean;
 }) {
@@ -1876,6 +1903,7 @@ function SettingsPanel({
         health_check_path: app.healthCheckPath,
         deploy_script: app.deployScript ?? '',
         build_command: app.buildCommand ?? '',
+        build_boost: buildBoost?.setting ?? '',
         client_max_body_size: app.clientMaxBodySize || '64m',
         proxy_read_timeout: app.proxyReadTimeout || 300,
         force_https: app.forceHttps,
@@ -2231,6 +2259,18 @@ function SettingsPanel({
                                         message={form.errors.build_command}
                                     />
                                 </div>
+
+                                {buildBoost ? (
+                                    <BuildBoostField
+                                        boost={buildBoost}
+                                        value={form.data.build_boost}
+                                        onChange={(value) =>
+                                            form.setData('build_boost', value)
+                                        }
+                                        disabled={!canUpdate}
+                                        error={form.errors.build_boost}
+                                    />
+                                ) : null}
 
                                 <div className="grid gap-2 sm:col-span-2">
                                     <Label htmlFor="settings-deploy-script">
@@ -2588,3 +2628,127 @@ function SettingsPanel({
 ShowApp.layout = {
     breadcrumbs: [{ title: 'Apps', href: '/apps' }],
 };
+
+/** "Built on Boost 8 GB · 6 min · $0.06" for a boosted deploy's row. */
+function boostLine(usage: BuildBoostUsage): string {
+    const parts = [`Built on Boost ${usage.size}`, `${usage.minutes} min`];
+    parts.push(usage.cost ?? 'not charged');
+
+    return parts.join(' · ');
+}
+
+function BuildBoostField({
+    boost,
+    value,
+    onChange,
+    disabled,
+    error,
+}: {
+    boost: AppBuildBoost;
+    value: string;
+    onChange: (value: string) => void;
+    disabled: boolean;
+    error?: string;
+}) {
+    const reasons = [
+        ...new Set(
+            boost.sizes
+                .map((size) => size.reason)
+                .filter((reason): reason is string => reason !== null),
+        ),
+    ];
+
+    return (
+        <div className="grid gap-2 sm:col-span-2">
+            <Label htmlFor="settings-build-boost">Build boost</Label>
+            <select
+                id="settings-build-boost"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                disabled={disabled}
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm sm:max-w-xs"
+            >
+                <option value="">Off</option>
+                {boost.sizes.map((size) => (
+                    <option
+                        key={size.value}
+                        value={size.value}
+                        disabled={size.reason !== null && value !== size.value}
+                    >
+                        {size.label}, ${size.price}/min
+                    </option>
+                ))}
+            </select>
+            {reasons.map((reason) => (
+                <p key={reason} className="text-xs text-muted-foreground">
+                    {reason}
+                </p>
+            ))}
+            <p className="text-xs text-muted-foreground">
+                Builds on a temporary machine and ships the result to this
+                server. Typical Next.js build: 4–8 minutes.
+                {boost.freeMinutesLeft > 0
+                    ? ` ${boost.freeMinutesLeft} free minutes left this month.`
+                    : ''}
+            </p>
+            <InputError message={error} />
+        </div>
+    );
+}
+
+/** Under an out-of-memory failure: retry once on a bigger machine, or keep using one. */
+function BoostRetryActions({
+    app,
+    deploymentUlid,
+    retry,
+    canUpdate,
+    error,
+}: {
+    app: AppDetail;
+    deploymentUlid: string;
+    retry: BoostRetry;
+    canUpdate: boolean;
+    error?: string;
+}) {
+    const label = retry.size === '8gb' ? '8 GB' : '16 GB';
+
+    return (
+        <div className="mt-3 flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+                <Button
+                    size="sm"
+                    onClick={() =>
+                        router.post(
+                            `/apps/${app.ulid}/deployments/${deploymentUlid}/redeploy`,
+                            { boost: retry.size },
+                            { preserveScroll: true },
+                        )
+                    }
+                >
+                    Retry with Build boost {label} (about {retry.estimate})
+                </Button>
+                {canUpdate ? (
+                    <button
+                        type="button"
+                        className="text-sm text-primary underline-offset-4 hover:underline"
+                        onClick={() =>
+                            router.patch(
+                                `/apps/${app.ulid}`,
+                                {
+                                    branch: app.branch,
+                                    auto_deploy: app.autoDeploy,
+                                    type: app.type,
+                                    build_boost: retry.size,
+                                },
+                                { preserveScroll: true },
+                            )
+                        }
+                    >
+                        Always use Build boost for this app
+                    </button>
+                ) : null}
+            </div>
+            <InputError message={error} />
+        </div>
+    );
+}

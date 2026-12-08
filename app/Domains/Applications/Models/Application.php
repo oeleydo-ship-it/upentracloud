@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Applications\Models;
 
-use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\Applications\Enums\AppType;
+use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Domains\Models\Domain;
 use App\Domains\Marketplace\Models\TemplateInstall;

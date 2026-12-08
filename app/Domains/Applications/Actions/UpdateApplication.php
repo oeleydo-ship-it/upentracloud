@@ -8,6 +8,7 @@ use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Services\PortAllocator;
 use App\Domains\Audit\Services\AuditLogger;
+use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Services\SiteConfig;
 use App\Domains\Provisioning\ScriptRenderer;
@@ -104,6 +105,10 @@ final class UpdateApplication
             if (array_key_exists('deploy_script', $input)) {
                 $script = trim((string) ($input['deploy_script'] ?? ''));
                 $attributes['deploy_script'] = $script !== '' ? $script : null;
+            }
+
+            if (array_key_exists('build_boost', $input)) {
+                $attributes['build_boost'] = BoostSize::tryFrom((string) ($input['build_boost'] ?? ''));
             }
 
             if (array_key_exists('build_command', $input)) {

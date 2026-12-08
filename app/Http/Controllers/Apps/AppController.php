@@ -11,6 +11,8 @@ use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Presenters\ApplicationPresenter;
 use App\Domains\Billing\Services\PlanLimitGuard;
+use App\Domains\BuildBoost\Enums\BoostSize;
+use App\Domains\BuildBoost\Presenters\BuildBoostPresenter;
 use App\Domains\Scheduling\Models\CronJob;
 use App\Domains\Scheduling\Services\CronSchedule;
 use App\Domains\Servers\Enums\ServerStatus;
@@ -109,6 +111,7 @@ class AppController extends Controller
             'uptime' => $this->presenter->uptime($app),
             'environment' => $this->presenter->environment($app, $viewSecrets),
             'cron' => $this->cron($app, $user),
+            'buildBoost' => app(BuildBoostPresenter::class)->forApp($app),
             'types' => array_map(fn (AppType $t) => ['value' => $t->value, 'label' => $t->label()], AppType::cases()),
             // The monthly deploy quota, so the page can say why Deploy now is refused.
             'deployQuota' => $canDeploy ? $limits->quota(Team::query()->findOrFail($app->team_id), 'deploys') : null,
@@ -172,6 +175,7 @@ class AppController extends Controller
             'web_directory' => ['sometimes', 'nullable', 'string', 'max:100', 'regex:/^(?!.*\.\.)[A-Za-z0-9_.\/-]*$/'],
             'deploy_script' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'build_command' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'build_boost' => ['sometimes', 'nullable', Rule::in(array_column(BoostSize::cases(), 'value'))],
             'client_max_body_size' => ['sometimes', 'string', Rule::in(['16m', '32m', '64m', '128m', '256m', '512m', '1024m'])],
             'proxy_read_timeout' => ['sometimes', 'integer', 'min:30', 'max:900'],
             'force_https' => ['sometimes', 'boolean'],

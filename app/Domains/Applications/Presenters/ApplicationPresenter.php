@@ -9,6 +9,7 @@ use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Models\EnvironmentVariable;
 use App\Domains\Applications\Services\AppDashboards;
 use App\Domains\Applications\Services\LaravelAppSetup;
+use App\Domains\BuildBoost\Presenters\BuildBoostPresenter;
 use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Models\Deployment;
@@ -24,7 +25,10 @@ use Closure;
 /** Public fields only: never the webhook secret, the deploy private key, or env values for Viewers. */
 final class ApplicationPresenter
 {
-    public function __construct(private readonly ReleaseHistory $releases) {}
+    public function __construct(
+        private readonly ReleaseHistory $releases,
+        private readonly BuildBoostPresenter $boost,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -199,7 +203,7 @@ final class ApplicationPresenter
         $deployment = $app->deployments()->latest('id')->first();
 
         return $deployment === null ? null : [
-            ...$this->deployment($deployment),
+            ...$this->deployment($deployment, $app),
             'stages' => $deployment->stages()->get()->map(fn (DeploymentStage $stage) => [
                 'stage' => $stage->stage->value,
                 'status' => $stage->status->value,
@@ -211,7 +215,7 @@ final class ApplicationPresenter
     /** @return list<array<string, mixed>> the last 20 deployments, newest first */
     public function deployments(Application $app): array
     {
-        return array_values($app->deployments()->latest('id')->limit(20)->get()
+        return array_values($app->deployments()->with('buildMachine')->latest('id')->limit(20)->get()
             ->map($this->deploymentRow($app))->all());
     }
 
@@ -227,7 +231,7 @@ final class ApplicationPresenter
         $live = $this->releases->live($app)?->release_path;
 
         return fn (Deployment $d): array => [
-            ...$this->deployment($d),
+            ...$this->deployment($d, $app),
             'canRollback' => ! $app->isTemplate() && $d->status === DeploymentStatus::Completed
                 && $d->release_path !== null && $d->release_path !== $live && in_array($d->release_path, $kept, true),
         ];
@@ -262,7 +266,7 @@ final class ApplicationPresenter
     }
 
     /** @return array<string, mixed> */
-    private function deployment(Deployment $deployment): array
+    private function deployment(Deployment $deployment, Application $app): array
     {
         return [
             'ulid' => $deployment->ulid,
@@ -276,6 +280,8 @@ final class ApplicationPresenter
             'createdAt' => $deployment->created_at?->toIso8601String(),
             'startedAt' => $deployment->started_at?->toIso8601String(),
             'finishedAt' => $deployment->finished_at?->toIso8601String(),
+            'buildBoost' => $this->boost->machine($deployment->buildMachine),
+            'boostRetry' => $this->boost->retry($app, $deployment),
         ];
     }
 
