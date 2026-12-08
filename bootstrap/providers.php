@@ -3,6 +3,7 @@
 use App\Domains\Applications\ApplicationsServiceProvider;
 use App\Domains\Audit\AuditServiceProvider;
 use App\Domains\Billing\BillingServiceProvider;
+use App\Domains\BuildBoost\BuildBoostServiceProvider;
 use App\Domains\Databases\DatabasesServiceProvider;
 use App\Domains\Domains\DomainsServiceProvider;
 use App\Domains\Marketplace\MarketplaceServiceProvider;
@@ -26,6 +27,7 @@ return [
     ApplicationsServiceProvider::class,
     AuditServiceProvider::class,
     BillingServiceProvider::class,
+    BuildBoostServiceProvider::class,
     DatabasesServiceProvider::class,
     DomainsServiceProvider::class,
     SourceControlServiceProvider::class,
