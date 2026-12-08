@@ -6,6 +6,7 @@ namespace App\Domains\Billing\Services;
 
 use App\Domains\Applications\Models\Application;
 use App\Domains\Billing\Models\UsageRecord;
+use App\Domains\BuildBoost\Services\BoostEligibility;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Servers\Enums\ServerStatus;
@@ -16,7 +17,7 @@ use App\Domains\Teams\Models\Team;
 final class UsageMeter
 {
     /**
-     * @return array{managed: string, servers: int, apps: int, deploys: int, members: int, bandwidthBytes: int}
+     * @return array{managed: string, servers: int, apps: int, deploys: int, members: int, bandwidthBytes: int, boost: string, boostMinutes: int, boostFreeLeft: int}
      */
     public function currentMonth(Team $team): array
     {
@@ -32,6 +33,9 @@ final class UsageMeter
                 ->where('status', '!=', DeploymentStatus::Cancelled)->where('created_at', '>=', now()->startOfMonth())->count(),
             'members' => $team->members()->count(),
             'bandwidthBytes' => $usage(UsageRecord::BANDWIDTH, 'quantity'),
+            'boost' => number_format($usage(UsageRecord::BUILD_BOOST, 'amount') / UsageRecord::UNITS_PER_DOLLAR, 2, '.', ''),
+            'boostMinutes' => $usage(UsageRecord::BUILD_BOOST, 'quantity'),
+            'boostFreeLeft' => app(BoostEligibility::class)->freeMinutesLeft($team, $period),
         ];
     }
 }

@@ -84,11 +84,11 @@ final class BoostEligibility
         return in_array($provider, [ProviderType::DigitalOcean, ProviderType::Hetzner, ProviderType::Fake], true) ? $provider : null;
     }
 
-    /** The plan's free minutes minus boost minutes already used this calendar month (UTC). */
-    public function freeMinutesLeft(Team $team): int
+    /** The plan's free minutes minus boost minutes already used in $period (YYYY-MM, default this UTC month). */
+    public function freeMinutesLeft(Team $team, ?string $period = null): int
     {
         $used = (int) UsageRecord::withoutTeamScope()
-            ->where('team_id', $team->id)->where('kind', UsageRecord::BUILD_BOOST)->where('period', now()->utc()->format('Y-m'))
+            ->where('team_id', $team->id)->where('kind', UsageRecord::BUILD_BOOST)->where('period', $period ?? now()->utc()->format('Y-m'))
             ->sum('quantity');
 
         return max(0, TeamPlan::for($team)->build_boost_free_minutes - $used);

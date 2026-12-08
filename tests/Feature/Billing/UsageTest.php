@@ -149,6 +149,7 @@ it('summarises this month for the billing page', function () {
 
     expect(app(UsageMeter::class)->currentMonth($this->team))->toBe([
         'managed' => '0.02', 'servers' => 1, 'apps' => 1, 'deploys' => 0, 'members' => 1, 'bandwidthBytes' => 0,
+        'boost' => '0.00', 'boostMinutes' => 0, 'boostFreeLeft' => 0,
     ]);
 });
 
@@ -185,4 +186,22 @@ it('starts the catch-up after the last hour it finished', function () {
     (new AccrueManagedUsage)->handle();
 
     expect(units($server))->toBe([822, 822]);
+});
+
+it('reports Build boost minutes with their ulid', function () {
+    $record = UsageRecord::withoutTeamScope()->forceCreate(['team_id' => $this->team->id, 'kind' => UsageRecord::BUILD_BOOST, 'period' => '2026-11', 'hour_at' => '2026-11-23 14:00:00', 'quantity' => 6, 'amount' => 6000]);
+
+    (new ReportUsage)->handle(app(BillingGateway::class));
+
+    expect($this->billing->reported)->toBe([['team' => $this->team->id, 'units' => 6000, 'identifier' => $record->ulid, 'at' => '2026-11-23 14:00:00']])
+        ->and($record->fresh()->reported_at)->not->toBeNull();
+});
+
+it('shows this month\'s Build boost minutes and cost', function () {
+    Date::setTestNow('2026-11-23 15:00:00');
+    UsageRecord::withoutTeamScope()->forceCreate(['team_id' => $this->team->id, 'kind' => UsageRecord::BUILD_BOOST, 'period' => '2026-11', 'hour_at' => '2026-11-23 14:00:00', 'quantity' => 6, 'amount' => 6000]);
+
+    $usage = app(UsageMeter::class)->currentMonth($this->team);
+
+    expect($usage['boostMinutes'])->toBe(6)->and($usage['boost'])->toBe('0.06');
 });

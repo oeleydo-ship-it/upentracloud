@@ -6,6 +6,7 @@ use App\Domains\Billing\Jobs\EnforceDunning;
 use App\Domains\Billing\Jobs\RecordBandwidth;
 use App\Domains\Billing\Jobs\ReportUsage;
 use App\Domains\Billing\Jobs\WarnNearPlanLimits;
+use App\Domains\BuildBoost\Jobs\ReapBuildMachines;
 use App\Domains\Monitoring\Jobs\CheckHeartbeats;
 use App\Domains\Monitoring\Jobs\CheckSshPorts;
 use App\Domains\Monitoring\Jobs\CheckUptime;
@@ -140,4 +141,11 @@ Schedule::call(fn () => SchedulerCheck::beat())
 Schedule::command('upentra:smoke-templates')
     ->dailyAt('02:30')
     ->name('Smoke test marketplace templates')
+    ->onOneServer();
+
+// Deletes build machines a killed worker left behind, and labelled servers with no row at the provider.
+Schedule::call(fn () => app()->call([new ReapBuildMachines, 'handle']))
+    ->everyFiveMinutes()
+    ->name('Reap leftover build machines')
+    ->withoutOverlapping()
     ->onOneServer();

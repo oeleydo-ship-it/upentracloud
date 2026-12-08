@@ -3,18 +3,14 @@
 declare(strict_types=1);
 
 use App\Domains\Applications\Enums\AppType;
-use App\Domains\Applications\Models\Application;
 use App\Domains\Billing\Gateways\FakeBillingGateway;
-use App\Domains\Billing\Models\Plan;
 use App\Domains\Billing\Models\UsageRecord;
 use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\BuildBoost\Services\BoostEligibility;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
-use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Models\ProviderAccount;
 use App\Models\User;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Date;
 
 beforeEach(function () {

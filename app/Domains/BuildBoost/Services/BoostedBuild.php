@@ -36,7 +36,7 @@ final class BoostedBuild
     /** In a failure reason, marks a boosted step killed for memory (the retry button looks for it). */
     public const OUT_OF_MEMORY = 'build machine ran out of memory during this step';
 
-    public const TIMED_OUT ='The build took more than 45 minutes on the boost machine.';
+    public const TIMED_OUT = 'The build took more than 45 minutes on the boost machine.';
 
     public const TRANSFER_FAILED = "Couldn't move the build to your server. Nothing was charged. Deploy again.";
 
@@ -160,9 +160,7 @@ final class BoostedBuild
     private function bill(BuildMachine $machine): void
     {
         try {
-            if (class_exists(BuildBoostBilling::class)) {
-                app(BuildBoostBilling::class)->record($machine);
-            }
+            app(BuildBoostBilling::class)->record($machine);
         } catch (Throwable $e) {
             report($e);
         }
