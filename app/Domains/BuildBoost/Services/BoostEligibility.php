@@ -15,6 +15,7 @@ use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Repositories\ProviderAccountRepository;
 use App\Domains\Teams\Models\Team;
+use LogicException;
 
 /** Whether an app may build on a boost machine, and if not, the one reason to show. */
 final class BoostEligibility
@@ -36,7 +37,8 @@ final class BoostEligibility
             return "Build boost isn't available right now.";
         }
 
-        if (! TeamPlan::for($app->team)->build_boost) {
+        $team = $app->team ?? throw new LogicException('An app always belongs to a team.');
+        if (! TeamPlan::for($team)->build_boost) {
             return 'Not included in your plan';
         }
 
@@ -58,7 +60,7 @@ final class BoostEligibility
             return 'Build boost needs Ubuntu 22.04 or 24.04 on the server.';
         }
 
-        if (! $this->billing->hasPaymentMethod($app->team) && $this->freeMinutesLeft($app->team) === 0) {
+        if (! $this->billing->hasPaymentMethod($team) && $this->freeMinutesLeft($team) === 0) {
             return "You've used this month's free Build boost minutes. Subscribe to keep using it.";
         }
 

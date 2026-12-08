@@ -119,7 +119,7 @@ final class PhpseclibBuildMachineShell implements BuildMachineShell
         }
 
         try {
-            $key = PublicKeyLoader::load($machine->private_key);
+            $key = PublicKeyLoader::load($machine->private_key ?? throw new BuildMachineLost);
             $loggedIn = $key instanceof PrivateKey && $connection->login('root', $key);
         } catch (Throwable) {
             $loggedIn = false;

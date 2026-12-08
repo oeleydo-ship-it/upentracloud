@@ -56,6 +56,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $basic_auth_password_hash
  * @property string|null $deploy_script
  * @property string|null $build_command replaces `<package manager> run build` when set
+ * @property BoostSize|null $build_boost build every deploy on a Build boost machine of this size
  * @property array{queue?: bool, horizon?: bool, reverb?: bool, reverb_port?: int|null}|null $laravel_services
  * @property array<int, string>|null $laravel_plugins
  * @property string|null $horizon_user

@@ -11,6 +11,7 @@ use App\Domains\Billing\BillingServiceProvider;
 use App\Domains\BuildBoost\Models\BuildMachine;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
+use LogicException;
 
 /**
  * The platform's S3-compatible bucket that boosted builds travel through: the build machine
@@ -34,7 +35,9 @@ final class ArtifactStore
 
     public function keyFor(BuildMachine $machine): string
     {
-        return "build-boost/{$machine->team->ulid}/{$machine->ulid}.tar.gz";
+        $team = $machine->team ?? throw new LogicException('A build machine always belongs to a team.');
+
+        return "build-boost/{$team->ulid}/{$machine->ulid}.tar.gz";
     }
 
     /** @throws StorageException */

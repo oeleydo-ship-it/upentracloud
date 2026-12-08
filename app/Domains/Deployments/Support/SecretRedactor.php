@@ -20,13 +20,12 @@ final class SecretRedactor
 
     public static function for(Application $app): self
     {
-        $secrets = $app->production()->variables()->get()
+        $secrets = array_values($app->production()->variables()->get()
             ->map(fn (EnvironmentVariable $v) => (string) $v->value)
             ->filter(fn (string $value) => strlen($value) >= self::MIN_LENGTH)
             ->unique()
             ->sortByDesc(fn (string $value) => strlen($value))
-            ->values()
-            ->all();
+            ->all());
 
         return new self($secrets);
     }

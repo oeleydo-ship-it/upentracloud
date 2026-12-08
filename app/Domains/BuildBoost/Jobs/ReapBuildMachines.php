@@ -106,13 +106,15 @@ final class ReapBuildMachines
      */
     private function providerTypes(BoostEligibility $eligibility): array
     {
-        $types = BuildMachine::withoutTeamScope()->where('created_at', '>=', now()->subDays(2))
-            ->get(['provider_type'])->pluck('provider_type')->keyBy(fn (ProviderType $type) => $type->value);
+        $types = [];
+        foreach (BuildMachine::withoutTeamScope()->where('created_at', '>=', now()->subDays(2))->get(['provider_type']) as $machine) {
+            $types[$machine->provider_type->value] = $machine->provider_type;
+        }
         $current = $eligibility->provider();
         if ($current !== null) {
-            $types->put($current->value, $current);
+            $types[$current->value] = $current;
         }
 
-        return $types->values()->all();
+        return array_values($types);
     }
 }

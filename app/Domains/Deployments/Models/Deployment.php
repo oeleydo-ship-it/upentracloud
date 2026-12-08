@@ -35,6 +35,7 @@ use InvalidArgumentException;
  * @property int|null $rollback_of
  * @property string|null $release_path
  * @property string|null $color
+ * @property BoostSize|null $build_boost the Build boost machine size this deploy builds on
  * @property string|null $failure_reason
  * @property Carbon|null $started_at
  * @property Carbon|null $finished_at

@@ -8,6 +8,7 @@ use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Servers\Models\Server;
+use InvalidArgumentException;
 
 /** Where a build machine runs: near the customer's server, so the archive moves quickly. */
 final class BoostRegion
@@ -38,6 +39,7 @@ final class BoostRegion
 
     public function for(Server $server, ProviderType $boost): string
     {
+        $nearest = self::NEAREST[$boost->value] ?? throw new InvalidArgumentException("Build boost doesn't run on {$boost->label()}.");
         if ($server->provider_type === $boost && $server->region !== null) {
             return $server->region;
         }
@@ -47,7 +49,7 @@ final class BoostRegion
             : null;
 
         if ($continent !== null) {
-            return self::NEAREST[$boost->value][$continent] ?? self::NEAREST[$boost->value]['eu'];
+            return $nearest[$continent];
         }
 
         $default = $this->settings->get(PlatformSettingKey::DefaultManagedRegion);
@@ -55,6 +57,6 @@ final class BoostRegion
             return $default;
         }
 
-        return self::NEAREST[$boost->value]['eu'];
+        return $nearest['eu'];
     }
 }

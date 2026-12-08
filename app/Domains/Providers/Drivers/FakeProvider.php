@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domains\Providers\Drivers;
 
-use Carbon\CarbonImmutable;
 use App\Domains\Providers\Contracts\CloudProvider;
 use App\Domains\Providers\Contracts\RestoresSnapshots;
 use App\Domains\Providers\Data\CreateServerData;
@@ -15,6 +14,7 @@ use App\Domains\Providers\Data\ProviderSize;
 use App\Domains\Providers\Enums\ProviderServerStatus;
 use App\Domains\Providers\Exceptions\ProviderException;
 use App\Domains\Providers\Exceptions\ProviderServerNotFound;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -248,7 +248,7 @@ final class FakeProvider implements CloudProvider, RestoresSnapshots
     }
 
     /**
-     * @return array{status: ProviderServerStatus, polls: int, data: CreateServerData}
+     * @return array{status: ProviderServerStatus, polls: int, data: CreateServerData, created: CarbonImmutable}
      */
     private function find(string $providerId): array
     {
