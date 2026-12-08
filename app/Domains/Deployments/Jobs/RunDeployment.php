@@ -191,6 +191,16 @@ final class RunDeployment implements ShouldQueue
             return;
         }
 
+        // Small servers get swap up to their RAM, once a day: builds that briefly need more than
+        // RAM then slow down instead of being killed for memory.
+        if (! $context->isRollback()
+            && $memory['total'] < MemoryProbe::GROW_SWAP_BELOW_MB
+            && $memory['swapTotal'] < $memory['total']
+            && Cache::add("swap-grown:{$server->id}", true, now()->addDay())
+            && $probe->growSwap($server, $memory['total'], $memory['swapTotal'])) {
+            $memory = $probe->read($server) ?? $memory;
+        }
+
         if ($memory['free'] < MemoryProbe::BUILD_HEADROOM_MB && $memory['swapTotal'] === 0 && ! $context->isRollback() && $probe->addSwap($server)) {
             $memory = $probe->read($server) ?? $memory;
         }

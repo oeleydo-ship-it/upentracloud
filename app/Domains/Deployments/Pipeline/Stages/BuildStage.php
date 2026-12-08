@@ -25,7 +25,8 @@ final class BuildStage implements PipelineStage
     /** What to try when a build is killed for memory; most often a monorepo building many packages at once. */
     public const OUT_OF_MEMORY_HELP = 'To build with less memory, set a Build command in the app\'s Settings that builds one package at a time, '
         .'such as `turbo run build --concurrency=1` (add `--filter=<your app>...` to skip packages the app doesn\'t use), '
-        .'or resize the server to one with more RAM. Then deploy again.';
+        .'or resize the server to one with more RAM, then deploy again. '
+        .'Or turn on Build boost in the app\'s Settings to build on a temporary larger machine.';
 
     public function run(DeploymentContext $context): void
     {

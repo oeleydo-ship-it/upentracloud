@@ -229,3 +229,72 @@ it('parses meminfo into megabytes', function () {
         ->toBe(['total' => 2048, 'available' => 512, 'swapTotal' => 1024, 'swapFree' => 256, 'free' => 768])
         ->and(MemoryProbe::parse('garbage'))->toBeNull();
 });
+
+it('grows swap to RAM size before a deploy on a 2 GB server with no swap', function () {
+    $ssh = FakeSshService::install()
+        ->respondTo('/df -BM --output=avail/', new CommandResult(0, "20000\n", false))
+        ->respondTo('/meminfo/', meminfo(2048, 1100, 0, 0));
+    $app = Application::factory()->type(AppType::Laravel)->create();
+
+    app(QueueDeployment::class)->handle($app, 'manual');
+
+    $ssh->assertRan('GROW=2048');
+    $ssh->assertRan('vm.swappiness=10');
+});
+
+it('caps grown swap at a quarter of the free disk', function () {
+    $ssh = FakeSshService::install()
+        ->respondTo('/df -BM --output=avail/', new CommandResult(0, "4000\n", false))
+        ->respondTo('/meminfo/', meminfo(2048, 1100, 0, 0));
+    $app = Application::factory()->type(AppType::Laravel)->create();
+
+    app(QueueDeployment::class)->handle($app, 'manual');
+
+    $ssh->assertRan('GROW=1000');
+});
+
+it('only adds the swap that is missing', function () {
+    $ssh = FakeSshService::install()
+        ->respondTo('/df -BM --output=avail/', new CommandResult(0, "20000\n", false))
+        ->respondTo('/meminfo/', meminfo(2048, 1100, 512, 512));
+    $app = Application::factory()->type(AppType::Laravel)->create();
+
+    app(QueueDeployment::class)->handle($app, 'manual');
+
+    $ssh->assertRan('GROW=1536');
+});
+
+it('does not grow swap on a 4 GB server', function () {
+    $ssh = FakeSshService::install()
+        ->respondTo('/df -BM --output=avail/', new CommandResult(0, "20000\n", false))
+        ->respondTo('/meminfo/', meminfo(4096, 3000, 0, 0));
+    $app = Application::factory()->type(AppType::Laravel)->create();
+
+    app(QueueDeployment::class)->handle($app, 'manual');
+
+    expect(collect($ssh->commands)->contains(fn (array $c) => str_contains($c['command'], 'GROW=')))->toBeFalse();
+});
+
+it('grows swap at most once a day per server', function () {
+    $ssh = FakeSshService::install()
+        ->respondTo('/df -BM --output=avail/', new CommandResult(0, "20000\n", false))
+        ->respondTo('/meminfo/', meminfo(2048, 1100, 0, 0));
+    $app = Application::factory()->type(AppType::Laravel)->create();
+
+    app(QueueDeployment::class)->handle($app, 'manual');
+    app(QueueDeployment::class)->handle($app, 'manual');
+
+    expect(collect($ssh->commands)->filter(fn (array $c) => str_contains($c['command'], 'GROW='))->count())->toBe(1);
+});
+
+it('does not grow swap for a rollback', function () {
+    $ssh = FakeSshService::install()
+        ->respondTo('/df -BM --output=avail/', new CommandResult(0, "20000\n", false))
+        ->respondTo('/meminfo/', meminfo(2048, 1100, 0, 0));
+    $app = Application::factory()->type(AppType::Laravel)->create();
+    $previous = Deployment::factory()->for($app, 'application')->create(['status' => DeploymentStatus::Completed, 'release_path' => '/home/upentra/x/releases/old']);
+
+    app(QueueDeployment::class)->handle($app, 'rollback', rollbackOf: $previous);
+
+    expect(collect($ssh->commands)->contains(fn (array $c) => str_contains($c['command'], 'GROW=')))->toBeFalse();
+});

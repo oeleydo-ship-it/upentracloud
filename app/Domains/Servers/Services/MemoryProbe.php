@@ -94,6 +94,47 @@ BASH;
         return $result->successful() && preg_match('/::swap:: (added|exists)/', $result->output) === 1;
     }
 
+    /** Servers with less RAM than this get swap grown to match their RAM before a deploy. */
+    public const GROW_SWAP_BELOW_MB = 4096;
+
+    /**
+     * Grow swap toward the server's RAM (at most 4 GB, at most a quarter of the free disk) so a
+     * build that briefly needs more than RAM slows down instead of being killed. Existing swap
+     * is never turned off (that can push a busy box into the OOM killer); the missing amount
+     * goes into its own file. Returns whether swap was added.
+     *
+     * @throws SshException
+     */
+    public function growSwap(Server $server, int $ramMb, int $swapMb): bool
+    {
+        $disk = $this->ssh->execute($server, "df -BM --output=avail / | tail -1 | tr -dc '0-9'", timeout: 30);
+        $freeDiskMb = (int) preg_replace('/\D/', '', $disk->output);
+        $target = min($ramMb, self::GROW_SWAP_BELOW_MB, intdiv($freeDiskMb, 4));
+        $grow = $target - $swapMb;
+
+        if (! $disk->successful() || $grow < 256) {
+            return false;
+        }
+
+        $script = <<<BASH
+set -e
+GROW={$grow}
+FILE=/swapfile.upentra
+if swapon --show=NAME --noheadings | grep -qx "\$FILE"; then echo '::swap:: exists'; exit 0; fi
+rm -f "\$FILE"
+fallocate -l "\${GROW}M" "\$FILE" || dd if=/dev/zero of="\$FILE" bs=1M count="\$GROW" status=none
+chmod 600 "\$FILE" && mkswap "\$FILE" >/dev/null && swapon "\$FILE"
+grep -q "\$FILE" /etc/fstab || echo "\$FILE none swap sw 0 0" >> /etc/fstab
+sysctl -q vm.swappiness=10 || true
+echo 'vm.swappiness=10' > /etc/sysctl.d/99-upentra-swap.conf
+echo '::swap:: added'
+BASH;
+
+        $result = $this->ssh->execute($server, 'bash -c '.Shell::quote($script), timeout: 300);
+
+        return $result->successful() && preg_match('/::swap:: added/', $result->output) === 1;
+    }
+
     public static function mb(int $megabytes): string
     {
         return $megabytes >= 1024 ? round($megabytes / 1024, 1).' GB' : "{$megabytes} MB";
