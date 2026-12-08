@@ -62,7 +62,7 @@ class Plan extends Model
     protected $fillable = [
         'slug', 'name', 'max_servers', 'max_apps', 'max_deploys_per_month', 'max_members',
         'max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'hourly_backups',
-        'api_access', 'max_api_tokens', 'api_requests_per_minute', 'ip_allowlist', 'priority_support', 'price_monthly', 'stripe_price_id',
+        'api_access', 'max_api_tokens', 'api_requests_per_minute', 'ip_allowlist', 'priority_support', 'build_boost', 'build_boost_free_minutes', 'price_monthly', 'stripe_price_id',
         'price_yearly', 'yearly_stripe_price_id', 'price_lifetime', 'lifetime_stripe_price_id', 'trial_days', 'is_active', 'sort',
     ];
 
@@ -83,6 +83,8 @@ class Plan extends Model
             'api_requests_per_minute' => 'integer',
             'ip_allowlist' => 'boolean',
             'priority_support' => 'boolean',
+            'build_boost' => 'boolean',
+            'build_boost_free_minutes' => 'integer',
             'price_monthly' => 'decimal:2',
             'price_yearly' => 'decimal:2',
             'price_lifetime' => 'decimal:2',

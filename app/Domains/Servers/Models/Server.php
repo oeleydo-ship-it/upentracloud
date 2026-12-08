@@ -85,7 +85,7 @@ class Server extends Model
     protected $fillable = [
         'team_id', 'provider_account_id', 'mode', 'provider_type', 'provider_server_id', 'name',
         'region', 'size', 'tags', 'status', 'ipv4', 'ipv6', 'ssh_port', 'hourly_cost', 'monthly_cost', 'hourly_price', 'monthly_cap',
-        'managed_plan_id', 'payment_pending_at',
+        'managed_plan_id', 'payment_pending_at', 'os_version', 'arch',
     ];
 
     protected $hidden = ['agent_token_hash', 'byo_token_hash', 'host_key_fingerprint'];

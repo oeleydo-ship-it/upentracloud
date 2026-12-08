@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Models;
 
+use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Exceptions\StaleDeploymentState;
@@ -48,7 +49,7 @@ class Deployment extends Model
 
     protected $fillable = [
         'team_id', 'application_id', 'status', 'trigger', 'commit_sha', 'commit_message', 'branch',
-        'triggered_by', 'rollback_of', 'release_path', 'color',
+        'triggered_by', 'rollback_of', 'release_path', 'color', 'build_boost',
     ];
 
     protected function casts(): array
@@ -58,6 +59,7 @@ class Deployment extends Model
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
             'cancel_requested_at' => 'datetime',
+            'build_boost' => BoostSize::class,
         ];
     }
 

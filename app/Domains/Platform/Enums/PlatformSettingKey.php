@@ -36,6 +36,19 @@ enum PlatformSettingKey: string
     case Favicon = 'branding.favicon';
     case Logo = 'branding.logo';
     case InstallCompletedAt = 'install.completed_at';
+    case BuildBoostEnabled = 'build_boost.enabled';
+    case BuildBoostProvider = 'build_boost.provider';
+    case BuildBoostPrice8gb = 'build_boost.price_8gb';
+    case BuildBoostPrice16gb = 'build_boost.price_16gb';
+    case BuildBoostTeamLimit = 'build_boost.team_limit';
+    case BuildBoostPlatformLimit = 'build_boost.platform_limit';
+    case BuildBoostBucketEndpoint = 'build_boost.bucket.endpoint';
+    case BuildBoostBucketRegion = 'build_boost.bucket.region';
+    case BuildBoostBucketName = 'build_boost.bucket.name';
+    /** Stored with Crypt::encryptString, like StripeSecret. */
+    case BuildBoostBucketKey = 'build_boost.bucket.key';
+    /** Stored with Crypt::encryptString, like StripeSecret. */
+    case BuildBoostBucketSecret = 'build_boost.bucket.secret';
 
     public function default(): mixed
     {
@@ -47,7 +60,18 @@ enum PlatformSettingKey: string
             self::WafEnabled,
             self::CloudflareProxied,
             self::GitHubRepositoriesEnabled => true,
-            self::GitHubSignInEnabled => false,
+            self::GitHubSignInEnabled,
+            self::BuildBoostEnabled => false,
+            self::BuildBoostProvider => 'digitalocean',
+            self::BuildBoostPrice8gb => '0.01',
+            self::BuildBoostPrice16gb => '0.02',
+            self::BuildBoostTeamLimit => 2,
+            self::BuildBoostPlatformLimit => 10,
+            self::BuildBoostBucketEndpoint,
+            self::BuildBoostBucketRegion,
+            self::BuildBoostBucketName,
+            self::BuildBoostBucketKey,
+            self::BuildBoostBucketSecret => null,
             self::EmailVerificationEnabled => ! app()->isLocal(),
             self::DefaultManagedProvider,
             self::DefaultManagedRegion,

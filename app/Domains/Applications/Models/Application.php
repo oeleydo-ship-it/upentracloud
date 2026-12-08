@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Applications\Models;
 
+use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Domains\Models\Domain;
@@ -75,7 +76,7 @@ class Application extends Model
         'team_id', 'server_id', 'name', 'slug', 'type', 'source', 'detected_type', 'repository_url', 'repository_provider',
         'repository_full_name', 'branch', 'auto_deploy', 'port_blue', 'port_green', 'web_directory', 'health_check_path',
         'client_max_body_size', 'proxy_read_timeout', 'force_https', 'security_headers', 'maintenance_mode',
-        'basic_auth_enabled', 'basic_auth_user', 'basic_auth_password_hash', 'deploy_script', 'build_command',
+        'basic_auth_enabled', 'basic_auth_user', 'basic_auth_password_hash', 'deploy_script', 'build_command', 'build_boost',
         'laravel_services', 'laravel_plugins',
     ];
 
@@ -96,6 +97,7 @@ class Application extends Model
         return [
             'type' => AppType::class,
             'detected_type' => AppType::class,
+            'build_boost' => BoostSize::class,
             'auto_deploy' => 'boolean',
             'proxy_read_timeout' => 'integer',
             'force_https' => 'boolean',

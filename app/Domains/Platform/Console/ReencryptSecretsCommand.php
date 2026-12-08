@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Platform\Console;
 
+use App\Domains\BuildBoost\Models\BuildMachine;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Models\EnvironmentVariable;
 use App\Domains\Backups\Models\BackupDestination;
@@ -37,6 +38,7 @@ final class ReencryptSecretsCommand extends Command
     public const COLUMNS = [
         Application::class => ['webhook_secret' => 'string', 'deploy_key_private' => 'string', 'horizon_password' => 'string', 'pulse_password' => 'string'],
         EnvironmentVariable::class => ['value' => 'string'],
+        BuildMachine::class => ['private_key' => 'string'],
         BackupDestination::class => ['credentials' => 'string', 'encryption_key' => 'string'],
         DatabaseUser::class => ['password' => 'string'],
         TemplateInstall::class => ['admin_login' => 'string'],
