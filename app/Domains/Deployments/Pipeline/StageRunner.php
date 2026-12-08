@@ -84,6 +84,7 @@ final class StageRunner
             throw $e;
         }
 
+        $context->flushOutput();
         $output->close();
         $context->useOutput(null);
         $row->forceFill(['finished_at' => now()])->save();
@@ -92,6 +93,7 @@ final class StageRunner
 
     private function fail(DeploymentContext $context, DeploymentStage $row, LiveOutputBuffer $output): void
     {
+        $context->flushOutput();
         $output->close();
         $context->useOutput(null);
         $row->forceFill(['finished_at' => now()])->save();

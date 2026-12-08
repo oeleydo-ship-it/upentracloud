@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Jobs;
 
+use App\Domains\Deployments\Support\SecretRedactor;
 use App\Domains\Applications\Services\EnvRenderer;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Enums\StageStatus;
@@ -121,6 +122,7 @@ final class RunDeployment implements ShouldQueue
         }
 
         $context = DeploymentContext::for($deployment);
+        $context->useRedactor(SecretRedactor::for($app));
 
         try {
             $this->checkMemory($context);

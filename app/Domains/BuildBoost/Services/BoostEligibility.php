@@ -19,6 +19,9 @@ use App\Domains\Teams\Models\Team;
 /** Whether an app may build on a boost machine, and if not, the one reason to show. */
 final class BoostEligibility
 {
+    /** Ubuntu releases a build machine can be created with, matching the server's. */
+    public const UBUNTU_RELEASES = ['22.04', '24.04'];
+
     public function __construct(
         private readonly PlatformSettings $settings,
         private readonly ArtifactStore $artifacts,
@@ -49,6 +52,10 @@ final class BoostEligibility
 
         if ($server->os_version === null || $server->arch === null) {
             return "Build boost needs the server's OS version. Deploy once without it first.";
+        }
+
+        if (! in_array($server->os_version, self::UBUNTU_RELEASES, true)) {
+            return 'Build boost needs Ubuntu 22.04 or 24.04 on the server.';
         }
 
         if (! $this->billing->hasPaymentMethod($app->team) && $this->freeMinutesLeft($app->team) === 0) {

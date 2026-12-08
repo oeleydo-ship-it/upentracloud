@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Pipeline;
 
+use App\Domains\Deployments\Support\SecretRedactor;
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
@@ -44,6 +45,11 @@ final class DeploymentContext
 
     private ?LiveOutputBuffer $output = null;
 
+    private ?SecretRedactor $redactor = null;
+
+    /** Output held back until its line completes, so a secret split across chunks is still masked. */
+    private string $pendingLine = '';
+
     /** Added to a failure reason when the step was killed for memory. */
     public const OUT_OF_MEMORY = 'The server ran out of memory during this step';
 
@@ -79,7 +85,45 @@ final class DeploymentContext
 
     public function output(string $text): void
     {
-        $this->output?->write($text);
+        if ($this->redactor === null) {
+            $this->output?->write($text);
+
+            return;
+        }
+
+        $text = $this->pendingLine.$text;
+        $cut = strrpos($text, "\n");
+
+        if ($cut === false) {
+            $this->pendingLine = $text;
+
+            return;
+        }
+
+        $this->pendingLine = substr($text, $cut + 1);
+        $this->output?->write($this->redactor->redact(substr($text, 0, $cut + 1)));
+    }
+
+    public function useRedactor(?SecretRedactor $redactor): void
+    {
+        $this->redactor = $redactor;
+    }
+
+    public function redactor(): ?SecretRedactor
+    {
+        return $this->redactor;
+    }
+
+    /** Write any held-back partial line (redacted) and push buffered output out. */
+    public function flushOutput(): void
+    {
+        if ($this->pendingLine !== '') {
+            $pending = $this->pendingLine;
+            $this->pendingLine = '';
+            $this->output?->write($this->redactor?->redact($pending) ?? $pending);
+        }
+
+        $this->output?->flush();
     }
 
     /**

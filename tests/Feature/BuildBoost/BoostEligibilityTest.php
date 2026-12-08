@@ -126,3 +126,11 @@ it('ignores last month\'s minutes and never goes below zero', function () {
     UsageRecord::withoutTeamScope()->create(['team_id' => $app->team_id, 'kind' => UsageRecord::BUILD_BOOST, 'period' => '2026-12', 'quantity' => 40, 'amount' => 0]);
     expect(app(BoostEligibility::class)->freeMinutesLeft($app->team))->toBe(0);
 });
+
+it('needs Ubuntu 22.04 or 24.04 on the server', function () {
+    enableBuildBoost();
+    $app = boostableApp();
+    $app->server->forceFill(['os_version' => '20.04'])->save();
+
+    expect(app(BoostEligibility::class)->reason($app->fresh(), BoostSize::Gb8))->toBe('Build boost needs Ubuntu 22.04 or 24.04 on the server.');
+});
