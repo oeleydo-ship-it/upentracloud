@@ -33,6 +33,9 @@ class UsageRecord extends Model
 
     public const BANDWIDTH = 'bandwidth';
 
+    /** One row per boosted build: quantity = minutes, amount = billed units after free minutes. */
+    public const BUILD_BOOST = 'build_boost';
+
     /** Usage amounts are in hundred-thousandths of a dollar. */
     public const UNITS_PER_DOLLAR = 100000;
 
