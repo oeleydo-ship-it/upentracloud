@@ -1,29 +1,31 @@
-import { Form, Head } from "@inertiajs/react";
-import { ArrowRight, CircleCheck } from "lucide-react";
-import GitHubSignIn, { passkeysSupported } from "@/components/github-sign-in";
-import InputError from "@/components/input-error";
-import PasswordInput from "@/components/password-input";
-import TextLink from "@/components/text-link";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Spinner } from "@/components/ui/spinner";
-import { register } from "@/routes";
-import { store } from "@/routes/login";
-import { request } from "@/routes/password";
-import PasskeyVerify from "@/components/passkey-verify";
+import { Form, Head } from '@inertiajs/react';
+import { ArrowRight, CircleCheck } from 'lucide-react';
+import GitHubSignIn, { passkeysSupported } from '@/components/github-sign-in';
+import InputError from '@/components/input-error';
+import PasswordInput from '@/components/password-input';
+import TextLink from '@/components/text-link';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
+import { register } from '@/routes';
+import { store } from '@/routes/login';
+import { request } from '@/routes/password';
+import PasskeyVerify from '@/components/passkey-verify';
 
 type Props = {
     status?: string;
     canResetPassword: boolean;
     githubSignIn?: boolean;
+    canRegister?: boolean;
 };
 
 export default function Login({
     status,
     canResetPassword,
     githubSignIn,
+    canRegister = true,
 }: Props) {
     return (
         <>
@@ -50,7 +52,7 @@ export default function Login({
 
             <Form
                 {...store.form()}
-                resetOnSuccess={["password"]}
+                resetOnSuccess={['password']}
                 className="flex flex-col gap-8"
             >
                 {({ processing, errors }) => (
@@ -125,16 +127,18 @@ export default function Login({
                             </Button>
                         </div>
 
-                        <div className="border-t pt-6 text-center text-sm text-muted-foreground">
-                            Don't have an account?{" "}
-                            <TextLink
-                                href={register()}
-                                tabIndex={5}
-                                className="font-medium text-primary no-underline hover:underline"
-                            >
-                                Create an account
-                            </TextLink>
-                        </div>
+                        {canRegister && (
+                            <div className="border-t pt-6 text-center text-sm text-muted-foreground">
+                                Don't have an account?{' '}
+                                <TextLink
+                                    href={register()}
+                                    tabIndex={5}
+                                    className="font-medium text-primary no-underline hover:underline"
+                                >
+                                    Create an account
+                                </TextLink>
+                            </div>
+                        )}
                     </>
                 )}
             </Form>
@@ -143,6 +147,6 @@ export default function Login({
 }
 
 Login.layout = {
-    title: "Welcome back",
-    description: "Log in to manage your servers, apps and sites.",
+    title: 'Welcome back',
+    description: 'Log in to manage your servers, apps and sites.',
 };

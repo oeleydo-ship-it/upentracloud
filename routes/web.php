@@ -47,10 +47,14 @@ use App\Http\Controllers\Teams\TeamController;
 use App\Http\Controllers\Teams\TeamInvitationController;
 use App\Http\Controllers\Teams\TeamMemberController;
 use App\Http\Middleware\RequireStripeWebhookSecret;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Laravel\Cashier\Http\Controllers\WebhookController as CashierWebhookController;
 
-Route::inertia('/', 'welcome')->name('home');
+// No public landing page: guests go to log in, signed-in users to their dashboard.
+// EnsureInstalled still sends this to the first-run wizard before install.
+Route::get('/', fn (Request $request): RedirectResponse => redirect()->route($request->user() !== null ? 'dashboard' : 'login'))->name('home');
 Route::get('docs/api', [ApiDocsController::class, 'show'])->name('docs.api');
 Route::get('docs/api.json', [ApiDocsController::class, 'spec'])->name('docs.api.spec');
 

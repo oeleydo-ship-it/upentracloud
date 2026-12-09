@@ -94,6 +94,7 @@ class FortifyServiceProvider extends ServiceProvider
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'status' => $request->session()->get('status'),
             'githubSignIn' => app(GitHubOAuth::class)->signInEnabled(),
+            'canRegister' => Features::enabled(Features::registration()),
         ]));
 
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/reset-password', [
