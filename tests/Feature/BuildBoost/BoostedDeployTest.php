@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Billing\Models\UsageRecord;
 use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\BuildBoost\Enums\BuildMachineOutcome;
 use App\Domains\BuildBoost\Enums\BuildMachineStatus;
@@ -12,10 +13,15 @@ use App\Domains\BuildBoost\Testing\FakeBuildMachineShell;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Models\Deployment;
+use App\Domains\Platform\Enums\PlatformSettingKey;
+use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Providers\Drivers\FakeProvider;
+use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Testing\FakeSshService;
+use App\Models\User;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 
@@ -241,4 +247,115 @@ it('queues a deploy with the app setting unless a size is passed', function () {
     expect($plain->fresh()->build_boost)->toBeNull()
         ->and($boosted->fresh()->build_boost)->toBe(BoostSize::Gb16)
         ->and($app->fresh()->build_boost)->toBeNull();
+});
+
+/* ---------------------------------------------------------- final review fixes */
+
+it('deletes the build machine before the server downloads the build, then bills it', function () {
+    boostServer();
+    boostMachine();
+
+    $deployment = app(QueueDeployment::class)->handle(boostedApp(), 'manual');
+
+    $out = (string) $deployment->stages()->where('stage', 'building')->value('output');
+    expect(strpos($out, 'Build machine: deleted.'))->toBeInt()
+        ->and(strpos($out, 'Build machine: deleted.'))->toBeLessThan((int) strpos($out, 'Moving the build to'))
+        ->and(UsageRecord::withoutTeamScope()->where('kind', UsageRecord::BUILD_BOOST)->count())->toBe(1);
+});
+
+it('signs the download link after packing, so a slow upload does not expire it', function () {
+    Date::setTestNow('2026-12-09 10:00:00');
+    FakeBuildMachineShell::install()->respondTo('/tar -czf/', function () {
+        Date::setTestNow(now()->addMinutes(20));
+
+        return new CommandResult(0, '::sha256:: '.BOOST_SHA."\n", false);
+    });
+    $server = boostServer();
+
+    app(QueueDeployment::class)->handle(boostedApp(), 'manual');
+
+    $server->assertRanScriptContaining('X-Amz-Date=20261209T102');
+});
+
+it('caps the pack step at the time the machine has left', function () {
+    boostServer();
+    $machine = FakeBuildMachineShell::install()
+        ->respondTo('/run build/', function () {
+            Date::setTestNow(now()->addMinutes(40));
+
+            return new CommandResult(0, '', false);
+        })
+        ->respondTo('/tar -czf/', new CommandResult(0, '::sha256:: '.BOOST_SHA."\n", false));
+
+    app(QueueDeployment::class)->handle(boostedApp(), 'manual');
+
+    $pack = collect($machine->scripts)->search(fn (string $s) => str_contains($s, 'tar -czf'));
+    expect($machine->timeouts[$pack])->toBeLessThanOrEqual(5 * 60 + 5);
+});
+
+it('charges nothing when the build machine cannot clone', function () {
+    boostServer();
+    boostMachine()->respondTo('/git clone --depth 50/', new CommandResult(128, "fatal: unable to access\n", false));
+
+    $deployment = app(QueueDeployment::class)->handle(boostedApp(), 'manual');
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed)
+        ->and($deployment->fresh()->failure_reason)->toContain('Nothing was charged')
+        ->and(BuildMachine::withoutTeamScope()->sole()->outcome)->toBe(BuildMachineOutcome::SetupFailed)
+        ->and(UsageRecord::withoutTeamScope()->where('kind', UsageRecord::BUILD_BOOST)->count())->toBe(0);
+});
+
+it('charges nothing when cancelled while waiting for a free machine', function () {
+    boostServer();
+    boostMachine();
+    $app = boostedApp();
+    app(PlatformSettings::class)->set(PlatformSettingKey::BuildBoostTeamLimit, 1, User::factory()->create());
+    BuildMachine::withoutTeamScope()->forceCreate([
+        'team_id' => $app->team_id, 'provider_type' => ProviderType::Fake, 'region' => 'fake-1', 'size' => BoostSize::Gb8,
+        'status' => BuildMachineStatus::Ready, 'price_units_per_minute' => 1000,
+    ]);
+    Sleep::whenFakingSleep(function () {
+        Deployment::withoutTeamScope()->where('status', DeploymentStatus::Installing)->update(['cancel_requested_at' => now()]);
+    });
+
+    $deployment = app(QueueDeployment::class)->handle($app, 'manual');
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Cancelled)
+        ->and(BuildMachine::withoutTeamScope()->where('deployment_id', $deployment->id)->count())->toBe(0)
+        ->and(UsageRecord::withoutTeamScope()->where('kind', UsageRecord::BUILD_BOOST)->count())->toBe(0);
+});
+
+it('charges nothing when cancelled before the machine is ready', function () {
+    boostServer();
+    boostMachine()->ready = false;
+    Sleep::whenFakingSleep(function () {
+        if (BuildMachine::withoutTeamScope()->where('status', BuildMachineStatus::Creating)->exists()) {
+            Deployment::withoutTeamScope()->update(['cancel_requested_at' => now()]);
+        }
+    });
+
+    $deployment = app(QueueDeployment::class)->handle(boostedApp(), 'manual');
+
+    $machine = BuildMachine::withoutTeamScope()->sole();
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Cancelled)
+        ->and($machine->outcome)->toBe(BuildMachineOutcome::CancelledEarly)
+        ->and($machine->status)->toBe(BuildMachineStatus::Destroyed)
+        ->and(UsageRecord::withoutTeamScope()->where('kind', UsageRecord::BUILD_BOOST)->count())->toBe(0);
+});
+
+it('masks env values added during the deploy in later output', function () {
+    boostServer();
+    $app = boostedApp();
+    boostMachine()
+        ->respondTo('/git clone --depth 50/', function () use ($app) {
+            $app->production()->variables()->create(['key' => 'DB_PASSWORD', 'value' => 'fresh-db-password-123']);
+
+            return new CommandResult(0, '', false);
+        })
+        ->respondTo('/run build/', new CommandResult(0, "connecting with fresh-db-password-123\n", false));
+
+    $deployment = app(QueueDeployment::class)->handle($app, 'manual');
+
+    $out = (string) $deployment->stages()->where('stage', 'building')->value('output');
+    expect($out)->toContain('connecting with')->not->toContain('fresh-db-password-123');
 });

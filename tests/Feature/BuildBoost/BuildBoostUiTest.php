@@ -94,8 +94,8 @@ it('offers the next size up after running out of memory', function (?BoostSize $
         ->where('deployments.0.boostRetry', $retry)
         ->etc());
 })->with([
-    'server ran out' => [null, 'The build failed. '.DeploymentContext::OUT_OF_MEMORY.' (the process was killed).', ['size' => '8gb', 'estimate' => '$0.05']],
-    '8 GB ran out' => [BoostSize::Gb8, 'The build failed. The 8 GB '.BoostedBuild::OUT_OF_MEMORY.' (the process was killed). Try Build boost 16 GB.', ['size' => '16gb', 'estimate' => '$0.10']],
+    'server ran out' => [null, 'The build failed. '.DeploymentContext::OUT_OF_MEMORY.' (the process was killed).', ['size' => '8gb', 'estimate' => '$0.05', 'reason' => null]],
+    '8 GB ran out' => [BoostSize::Gb8, 'The build failed. The 8 GB '.BoostedBuild::OUT_OF_MEMORY.' (the process was killed). Try Build boost 16 GB.', ['size' => '16gb', 'estimate' => '$0.10', 'reason' => null]],
     '16 GB ran out' => [BoostSize::Gb16, 'The build failed. The 16 GB '.BoostedBuild::OUT_OF_MEMORY.' (the process was killed).', null],
     'type error' => [null, 'The build failed. See the Building output.', null],
 ]);
@@ -121,4 +121,36 @@ it('shows Build boost minutes on the billing page', function () {
         ->where('usage.boostMinutes', 0)
         ->has('usage.boostFreeLeft')
         ->etc());
+});
+
+it('says why a boost retry is not possible instead of offering a button that errors', function () {
+    $app = boostableApp(planHasBoost: false);
+    failedDeploy($app, 'The build failed. '.DeploymentContext::OUT_OF_MEMORY.' (the process was killed).');
+
+    $this->actingAs(boostOwner($app))->get(route('apps.show', $app))->assertInertia(fn (Assert $page) => $page
+        ->where('deployments.0.boostRetry.reason', 'Not included in your plan')
+        ->etc());
+});
+
+it('refuses to turn Build boost on for an app that cannot use it', function () {
+    $app = boostableApp(planHasBoost: false);
+
+    $this->actingAs(boostOwner($app))->put(route('apps.build-boost.update', $app), ['build_boost' => '8gb'])
+        ->assertSessionHasErrors(['build_boost' => 'Not included in your plan']);
+    $this->actingAs(boostOwner($app))->patch(route('apps.update', $app), ['branch' => 'main', 'auto_deploy' => true, 'type' => $app->type->value, 'build_boost' => '8gb'])
+        ->assertSessionHasErrors(['build_boost' => 'Not included in your plan']);
+
+    expect($app->fresh()->build_boost)->toBeNull();
+});
+
+it('turns Build boost on from the retry panel without touching other settings', function () {
+    $app = boostableApp();
+    $app->forceFill(['branch' => 'release'])->save();
+
+    $this->actingAs(boostOwner($app))->put(route('apps.build-boost.update', $app), ['build_boost' => '16gb'])->assertSessionHasNoErrors();
+
+    expect($app->fresh()->build_boost)->toBe(BoostSize::Gb16)->and($app->fresh()->branch)->toBe('release');
+
+    $this->actingAs(boostOwner($app))->put(route('apps.build-boost.update', $app), ['build_boost' => null])->assertSessionHasNoErrors();
+    expect($app->fresh()->build_boost)->toBeNull();
 });

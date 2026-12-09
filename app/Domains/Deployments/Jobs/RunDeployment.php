@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Jobs;
 
-use App\Domains\BuildBoost\Services\BoostedBuild;
-use App\Domains\Deployments\Support\SecretRedactor;
 use App\Domains\Applications\Services\EnvRenderer;
+use App\Domains\BuildBoost\Services\BoostedBuild;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Enums\StageStatus;
 use App\Domains\Deployments\Events\DeploymentStatusChanged;
@@ -18,6 +17,7 @@ use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineFactory;
 use App\Domains\Deployments\Pipeline\StageRunner;
 use App\Domains\Deployments\Services\ReleaseHistory;
+use App\Domains\Deployments\Support\SecretRedactor;
 use App\Domains\Domains\Jobs\IssueCertificate;
 use App\Domains\Marketplace\Services\ComposeRenderer;
 use App\Domains\Monitoring\Jobs\ProbeServer;
@@ -131,6 +131,8 @@ final class RunDeployment implements ShouldQueue
 
             try {
                 foreach ($pipeline->stages() as $stage) {
+                    // Cloning can add env values (an auto-provisioned database), so re-read them per stage.
+                    $context->useRedactor(SecretRedactor::for($app));
                     $runner->run($context, $stage);
                 }
             } catch (Throwable $e) {

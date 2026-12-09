@@ -75,7 +75,7 @@ final class BuildBoostPresenter
      * After a Node build ran out of memory: the size to retry on (8 GB when the deploy
      * wasn't boosted, the next size up when it was) and a five-minute estimate.
      *
-     * @return array{size: string, estimate: string}|null
+     * @return array{size: string, estimate: string, reason: string|null}|null
      */
     public function retry(Application $app, Deployment $deployment): ?array
     {
@@ -93,7 +93,11 @@ final class BuildBoostPresenter
 
         $units = (int) round((float) $this->price($size) * UsageRecord::UNITS_PER_DOLLAR) * self::ESTIMATE_MINUTES;
 
-        return ['size' => $size->value, 'estimate' => self::dollars($units)];
+        return [
+            'size' => $size->value,
+            'estimate' => self::dollars($units),
+            'reason' => $this->eligibility->reason($app, $size, $type === AppType::Auto ? null : $type),
+        ];
     }
 
     public function price(BoostSize $size): string

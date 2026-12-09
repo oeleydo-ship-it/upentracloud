@@ -13,6 +13,7 @@ use App\Domains\Applications\Presenters\ApplicationPresenter;
 use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\BuildBoost\Presenters\BuildBoostPresenter;
+use App\Domains\BuildBoost\Services\BoostEligibility;
 use App\Domains\Scheduling\Models\CronJob;
 use App\Domains\Scheduling\Services\CronSchedule;
 use App\Domains\Servers\Enums\ServerStatus;
@@ -29,6 +30,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -191,6 +193,8 @@ class AppController extends Controller
             'basic_auth_user.regex' => 'Use letters, numbers, dots, dashes or underscores.',
         ]);
 
+        $this->refuseIneligibleBoost($app, $input['build_boost'] ?? null);
+
         $reloadedLive = $updateApplication->handle($app, $input);
 
         Inertia::flash('toast', [
@@ -201,6 +205,37 @@ class AppController extends Controller
         ]);
 
         return back();
+    }
+
+    /** Just the Build boost setting, for "Always use Build boost" under a failed deploy. */
+    public function updateBuildBoost(Request $request, Application $app): RedirectResponse
+    {
+        Gate::authorize('update', $app);
+
+        $input = $request->validate(['build_boost' => ['present', 'nullable', Rule::in(array_column(BoostSize::cases(), 'value'))]]);
+        $this->refuseIneligibleBoost($app, $input['build_boost']);
+        $app->forceFill(['build_boost' => BoostSize::tryFrom((string) ($input['build_boost'] ?? ''))])->save();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $app->build_boost !== null
+            ? "Every deploy of {$app->name} now builds on a {$app->build_boost->label()} build machine."
+            : 'Build boost turned off.']);
+
+        return back();
+    }
+
+    /** Turning boost on (or changing its size) must be possible now, or every deploy would fail. */
+    private function refuseIneligibleBoost(Application $app, mixed $value): void
+    {
+        $size = BoostSize::tryFrom((string) ($value ?? ''));
+        if ($size === null || $size === $app->build_boost) {
+            return;
+        }
+
+        $type = $app->effectiveType() ?? $app->type;
+        $reason = app(BoostEligibility::class)->reason($app, $size, $type === AppType::Auto ? null : $type);
+        if ($reason !== null) {
+            throw ValidationException::withMessages(['build_boost' => $reason]);
+        }
     }
 
     public function destroy(Request $request, Application $app, DeleteApplication $deleteApplication): RedirectResponse

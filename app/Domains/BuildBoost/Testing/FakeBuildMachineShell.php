@@ -21,6 +21,9 @@ final class FakeBuildMachineShell implements BuildMachineShell
 
     public bool $ready = true;
 
+    /** @var list<int> each runScript's timeout, in order */
+    public array $timeouts = [];
+
     /** @var list<array{pattern: string, result: CommandResult|\Closure}> */
     private array $responses = [];
 
@@ -60,6 +63,7 @@ final class FakeBuildMachineShell implements BuildMachineShell
     {
         $this->guard();
         $this->scripts[] = $script;
+        $this->timeouts[] = $timeout;
 
         foreach ($this->losing as $pattern) {
             if (preg_match($pattern, $script) === 1) {

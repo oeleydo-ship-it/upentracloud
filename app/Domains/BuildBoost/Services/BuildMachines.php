@@ -9,7 +9,9 @@ use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\BuildBoost\Enums\BuildMachineOutcome;
 use App\Domains\BuildBoost\Enums\BuildMachineStatus;
 use App\Domains\BuildBoost\Models\BuildMachine;
+use App\Domains\Deployments\Exceptions\DeploymentCancelled;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
+use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Services\NodeVersion;
 use App\Domains\Platform\Enums\PlatformSettingKey;
@@ -101,7 +103,14 @@ final class BuildMachines
 
         $machine->forceFill(['provider_server_id' => $created->id])->save();
 
-        if (! $this->waitUntilReady($provider, $machine)) {
+        if (! $this->waitUntilReady($provider, $machine, $context)) {
+            if (self::cancelRequested($context)) {
+                $machine->forceFill(['outcome' => BuildMachineOutcome::CancelledEarly])->save();
+                $this->destroy($machine);
+
+                throw new DeploymentCancelled;
+            }
+
             $machine->forceFill(['outcome' => BuildMachineOutcome::BootFailed])->save();
             $this->destroy($machine);
 
@@ -167,6 +176,10 @@ final class BuildMachines
         $announced = false;
 
         for ($poll = 0; $poll <= self::SLOT_POLLS; $poll++) {
+            if (self::cancelRequested($context)) {
+                throw new DeploymentCancelled;
+            }
+
             $machine = Cache::lock('build-boost:slots', 30)->block(30, function () use ($context, $type, $accountId, $region, $size, $price, $teamLimit, $platformLimit): ?BuildMachine {
                 $live = BuildMachine::withoutTeamScope()->live();
                 if ((clone $live)->count() >= $platformLimit || (clone $live)->where('team_id', $context->app->team_id)->count() >= $teamLimit) {
@@ -204,9 +217,13 @@ final class BuildMachines
         throw new DeploymentFailed(self::BUSY);
     }
 
-    private function waitUntilReady(CloudProvider $provider, BuildMachine $machine): bool
+    private function waitUntilReady(CloudProvider $provider, BuildMachine $machine, DeploymentContext $context): bool
     {
         for ($poll = 0; $poll < self::READY_POLLS; $poll++) {
+            if (self::cancelRequested($context)) {
+                return false;
+            }
+
             try {
                 if ($machine->ipv4 === null) {
                     $ip = $provider->getServer((string) $machine->provider_server_id)->ipv4;
@@ -226,6 +243,12 @@ final class BuildMachines
         }
 
         return false;
+    }
+
+    /** Whether someone asked to cancel this deploy (it stops at the next safe point). */
+    public static function cancelRequested(DeploymentContext $context): bool
+    {
+        return Deployment::withoutTeamScope()->whereKey($context->deployment->id)->whereNotNull('cancel_requested_at')->exists();
     }
 
     private function finishWithoutMachine(BuildMachine $machine): void

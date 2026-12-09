@@ -51,6 +51,7 @@ export type BuildBoostUsage = {
 export type BoostRetry = {
     size: BoostSizeValue;
     estimate: string;
+    reason: string | null;
 };
 
 export type AppBuildBoost = {

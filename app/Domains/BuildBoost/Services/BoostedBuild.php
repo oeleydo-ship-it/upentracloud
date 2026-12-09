@@ -14,7 +14,6 @@ use App\Domains\BuildBoost\Models\BuildMachine;
 use App\Domains\Deployments\Exceptions\DeploymentCancelled;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
-use App\Domains\Deployments\Pipeline\Stages\BuildStage;
 use App\Domains\Provisioning\ScriptRenderer;
 use App\Domains\Ssh\Data\CommandResult;
 use Throwable;
@@ -69,6 +68,7 @@ final class BoostedBuild
 
         $machine = $this->machines->acquire($context, $size);
         $context->buildMachine = $machine;
+        $this->stopIfCancelled($context);
 
         $this->onMachine($context, function () use ($context, $machine): void {
             $this->shell->upload($machine, $this->env->formats($context->app)['node'], self::ROOT.'/shared/.env.node');
@@ -80,7 +80,8 @@ final class BoostedBuild
             'branch' => $context->deployment->branch,
             'commitSha' => $context->deployment->commit_sha,
             'pin' => $this->packageManagerPin($context),
-        ], "Couldn't clone {$context->deployment->branch} on the build machine. See the Installing output.");
+        ], "Couldn't clone {$context->deployment->branch} on the build machine. Nothing was charged. Deploy again.", BuildMachineOutcome::SetupFailed);
+        $this->stopIfCancelled($context);
 
         $this->runOnMachine($context, 'deploy.install-node', $this->nodeData($context), "{$context->packageManager} install failed. See the Installing output.");
     }
@@ -90,22 +91,40 @@ final class BoostedBuild
     {
         $machine = $context->buildMachine ?? throw new DeploymentFailed(BuildMachineLost::MESSAGE);
 
-        $this->runOnMachine($context, 'deploy.build-node', $this->nodeData($context), 'The build failed. See the Building output.', BuildStage::OUT_OF_MEMORY_HELP);
+        $this->runOnMachine($context, 'deploy.build-node', $this->nodeData($context), 'The build failed. See the Building output.');
 
         $key = $this->artifacts->keyFor($machine);
         $machine->forceFill(['artifact_key' => $key])->save();
 
         try {
             $putUrl = $this->artifacts->putUrl($key);
-            $getUrl = $this->artifacts->getUrl($key);
         } catch (StorageException $e) {
             report($e);
             $this->transferFailed($machine);
         }
 
-        $pack = $this->machineResult($context, 'build-machine.pack', ['putUrl' => $putUrl], 900);
+        // Packing counts against the machine's time cap like the build itself.
+        $pack = $this->machineResult($context, 'build-machine.pack', ['putUrl' => $putUrl], min(900, $this->secondsLeft($machine)));
         $sha = DeploymentContext::marker($pack->output, 'sha256');
         if (! $pack->successful() || $sha === null || preg_match('/^[0-9a-f]{64}$/', $sha) !== 1) {
+            $this->transferFailed($machine);
+        }
+
+        // The build is in the bucket: the machine's work is done, so it stops costing anything now
+        // rather than idling through the download, activation and health check.
+        $machine->forceFill(['outcome' => BuildMachineOutcome::Succeeded])->save();
+        try {
+            $this->machines->destroy($machine);
+            $context->output("Build machine: deleted.\n");
+        } catch (Throwable $e) {
+            report($e); // finish() and the reaper try again.
+        }
+
+        // Signed only now, so a slow pack and upload can't use up its lifetime.
+        try {
+            $getUrl = $this->artifacts->getUrl($key);
+        } catch (StorageException $e) {
+            report($e);
             $this->transferFailed($machine);
         }
 
@@ -120,8 +139,6 @@ final class BoostedBuild
         if (! $unpack->successful()) {
             $this->transferFailed($machine);
         }
-
-        $machine->forceFill(['outcome' => BuildMachineOutcome::Succeeded])->save();
     }
 
     /**
@@ -173,7 +190,7 @@ final class BoostedBuild
      *
      * @throws DeploymentFailed
      */
-    private function runOnMachine(DeploymentContext $context, string $script, array $data, string $failure, ?string $outOfMemoryHelp = null): void
+    private function runOnMachine(DeploymentContext $context, string $script, array $data, string $failure, BuildMachineOutcome $failedAs = BuildMachineOutcome::BuildFailed): void
     {
         /** @var BuildMachine $machine */
         $machine = $context->buildMachine;
@@ -189,7 +206,10 @@ final class BoostedBuild
             return;
         }
 
-        $machine->forceFill(['outcome' => BuildMachineOutcome::BuildFailed])->save();
+        $machine->forceFill(['outcome' => $failedAs])->save();
+        if ($failedAs !== BuildMachineOutcome::BuildFailed) {
+            throw new DeploymentFailed($failure);
+        }
 
         if (preg_match(self::DATABASE_PATTERN, $result->output) === 1) {
             throw new DeploymentFailed(self::NEEDS_DATABASE);
@@ -235,6 +255,14 @@ final class BoostedBuild
             $context->buildMachine?->forceFill(['outcome' => BuildMachineOutcome::MachineLost])->save();
 
             throw new DeploymentFailed(BuildMachineLost::MESSAGE, previous: $e);
+        }
+    }
+
+    /** A cancel requested while the machine was being set up stops the deploy before the next step. */
+    private function stopIfCancelled(DeploymentContext $context): void
+    {
+        if (BuildMachines::cancelRequested($context)) {
+            throw new DeploymentCancelled;
         }
     }
 

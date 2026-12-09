@@ -15,6 +15,10 @@ enum BuildMachineOutcome: string
     case MachineLost = 'machine_lost';
     case TransferFailed = 'transfer_failed';
     case Reaped = 'reaped';
+    /** Cloning on the machine failed: the server already cloned this commit, so it's on our side. */
+    case SetupFailed = 'setup_failed';
+    /** Cancelled before the machine was ready. */
+    case CancelledEarly = 'cancelled_early';
 
     /** The machine did the customer's work; anything else failed on our side and is free. */
     public function charged(): bool

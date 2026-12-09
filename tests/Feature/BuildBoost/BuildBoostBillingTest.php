@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Billing\Gateways\FakeBillingGateway;
 use App\Domains\Billing\Models\UsageRecord;
 use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\BuildBoost\Enums\BuildMachineOutcome;
@@ -71,4 +72,14 @@ it('does not bill a machine that never booted, but marks it settled', function (
     expect(app(BuildBoostBilling::class)->record($machine))->toBeNull()
         ->and(UsageRecord::withoutTeamScope()->where('kind', UsageRecord::BUILD_BOOST)->count())->toBe(0)
         ->and($machine->fresh()->billed_at)->not->toBeNull();
+});
+
+it('never bills minutes past the free allowance to a team without a payment method', function () {
+    $app = boostableApp(freeMinutes: 30);
+    FakeBillingGateway::install()->paymentMethod = false;
+    UsageRecord::withoutTeamScope()->forceCreate(['team_id' => $app->team_id, 'kind' => UsageRecord::BUILD_BOOST, 'period' => '2026-11', 'hour_at' => '2026-11-20 10:00:00', 'quantity' => 29, 'amount' => 0]);
+
+    $record = app(BuildBoostBilling::class)->record(usedMachine($app, 30));
+
+    expect($record->quantity)->toBe(30)->and($record->amount)->toBe(0);
 });

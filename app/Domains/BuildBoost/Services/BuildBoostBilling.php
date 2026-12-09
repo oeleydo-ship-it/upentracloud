@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\BuildBoost\Services;
 
+use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Models\UsageRecord;
 use App\Domains\BuildBoost\Models\BuildMachine;
 use App\Domains\Teams\Models\Team;
@@ -16,7 +17,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class BuildBoostBilling
 {
-    public function __construct(private readonly BoostEligibility $eligibility) {}
+    public function __construct(
+        private readonly BoostEligibility $eligibility,
+        private readonly BillingGateway $billing,
+    ) {}
 
     /**
      * Records the machine's usage once. Returns null, only marking it settled, when the
@@ -42,7 +46,10 @@ final class BuildBoostBilling
             $ended = ($locked->destroyed_at ?? now())->copy()->utc();
             $period = $ended->format('Y-m');
             $minutes = $locked->minutesUsed();
-            $billable = max(0, $minutes - $this->eligibility->freeMinutesLeft($team, $period));
+            // A team that can't pay is never billed past its free minutes: the platform absorbs the rest.
+            $billable = $this->billing->hasPaymentMethod($team)
+                ? max(0, $minutes - $this->eligibility->freeMinutesLeft($team, $period))
+                : 0;
 
             return UsageRecord::withoutTeamScope()->forceCreate([
                 'team_id' => $team->id,

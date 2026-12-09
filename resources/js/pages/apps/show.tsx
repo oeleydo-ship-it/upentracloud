@@ -2717,6 +2717,7 @@ function BoostRetryActions({
             <div className="flex flex-wrap items-center gap-3">
                 <Button
                     size="sm"
+                    disabled={retry.reason !== null}
                     onClick={() =>
                         router.post(
                             `/apps/${app.ulid}/deployments/${deploymentUlid}/redeploy`,
@@ -2727,19 +2728,14 @@ function BoostRetryActions({
                 >
                     Retry with Build boost {label} (about {retry.estimate})
                 </Button>
-                {canUpdate ? (
+                {canUpdate && retry.reason === null ? (
                     <button
                         type="button"
                         className="text-sm text-primary underline-offset-4 hover:underline"
                         onClick={() =>
-                            router.patch(
-                                `/apps/${app.ulid}`,
-                                {
-                                    branch: app.branch,
-                                    auto_deploy: app.autoDeploy,
-                                    type: app.type,
-                                    build_boost: retry.size,
-                                },
+                            router.put(
+                                `/apps/${app.ulid}/build-boost`,
+                                { build_boost: retry.size },
                                 { preserveScroll: true },
                             )
                         }
@@ -2748,6 +2744,9 @@ function BoostRetryActions({
                     </button>
                 ) : null}
             </div>
+            {retry.reason !== null ? (
+                <p className="text-xs text-muted-foreground">{retry.reason}</p>
+            ) : null}
             <InputError message={error} />
         </div>
     );
