@@ -53,7 +53,7 @@ it('refuses slugs that are not plain plugin names', function (string $slug) {
 })->with(['x; rm -rf /', '../etc', '', '--activate', 'UPPER', str_repeat('a', 101)])->throws(InvalidArgumentException::class);
 
 it('splits the output into one result per command', function () {
-    $this->ssh->respondTo('/wp-cli|docker run/', new CommandResult(0, "@@UPENTRA_CMD 0\n6.7.1\n@@UPENTRA_EXIT 0 0\n@@UPENTRA_CMD 1\nError: nope\n@@UPENTRA_EXIT 1 1\n", false));
+    $this->ssh->respondTo('/wp-cli|docker run/', new CommandResult(0, "##UPENTRA_CMD 0\n6.7.1\n##UPENTRA_EXIT 0 0\n##UPENTRA_CMD 1\nError: nope\n##UPENTRA_EXIT 1 1\n", false));
 
     $result = app(WpCli::class)->run(templateApp(), [WpCliCommand::coreVersion(), WpCliCommand::isInstalled()]);
 
@@ -63,9 +63,20 @@ it('splits the output into one result per command', function () {
 });
 
 it('says when the WordPress container is not running', function () {
-    $this->ssh->respondTo('/docker run/', new CommandResult(0, "@@UPENTRA_NOT_RUNNING\n", false));
+    $this->ssh->respondTo('/docker run/', new CommandResult(0, "##UPENTRA_NOT_RUNNING\n", false));
 
     $result = app(WpCli::class)->run(templateApp(), [WpCliCommand::coreVersion()]);
 
     expect($result->running)->toBeFalse()->and($result->results)->toBe([]);
+});
+
+it('prints exactly the markers the parser reads', function () {
+    app(WpCli::class)->run(templateApp(), [WpCliCommand::coreVersion()], checkSite: true);
+
+    // The rendered script, after Blade, is what the server runs and prints.
+    expect($this->ssh->scripts[0]['script'])
+        ->toContain("echo '".WpCli::NOT_RUNNING."'")
+        ->toContain("echo '".WpCli::CMD." 0'")
+        ->toContain('echo "'.WpCli::EXIT.' 0 $code"')
+        ->toContain('echo "'.WpCli::HTTP.' $(curl');
 });

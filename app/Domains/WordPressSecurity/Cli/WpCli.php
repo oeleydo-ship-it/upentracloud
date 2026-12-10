@@ -19,6 +19,18 @@ final class WpCli
 {
     public const OUTPUT_LIMIT = 65536;
 
+    /*
+     * Markers the wp-cli script prints around each command's output. "#" because Blade turns
+     * "@@" into "@"; WpCliTest checks the rendered script prints exactly these.
+     */
+    public const NOT_RUNNING = '##UPENTRA_NOT_RUNNING';
+
+    public const CMD = '##UPENTRA_CMD';
+
+    public const EXIT = '##UPENTRA_EXIT';
+
+    public const HTTP = '##UPENTRA_HTTP';
+
     public function __construct(
         private readonly SshService $ssh,
         private readonly ScriptRenderer $scripts,
@@ -44,7 +56,7 @@ final class WpCli
 
     public static function parse(string $output): WpCliResult
     {
-        if (str_contains($output, '@@UPENTRA_NOT_RUNNING')) {
+        if (str_contains($output, self::NOT_RUNNING)) {
             return new WpCliResult(false, []);
         }
 
@@ -54,13 +66,13 @@ final class WpCli
         $buffer = [];
 
         foreach (preg_split('/\r?\n/', $output) ?: [] as $line) {
-            if (preg_match('/^@@UPENTRA_CMD (\d+)$/', $line, $m) === 1) {
+            if (preg_match('/^'.self::CMD.' (\d+)$/', $line, $m) === 1) {
                 $current = (int) $m[1];
                 $buffer = [];
-            } elseif (preg_match('/^@@UPENTRA_EXIT (\d+) (\d+)$/', $line, $m) === 1 && $current === (int) $m[1]) {
+            } elseif (preg_match('/^'.self::EXIT.' (\d+) (\d+)$/', $line, $m) === 1 && $current === (int) $m[1]) {
                 $results[$current] = ['exit' => (int) $m[2], 'output' => trim(implode("\n", $buffer))];
                 $current = null;
-            } elseif (preg_match('/^@@UPENTRA_HTTP (\d{3})$/', $line, $m) === 1) {
+            } elseif (preg_match('/^'.self::HTTP.' (\d{3})$/', $line, $m) === 1) {
                 $http = $m[1];
             } elseif ($current !== null) {
                 $buffer[] = $line;

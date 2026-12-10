@@ -1,5 +1,7 @@
 export type ReadinessState =
     | 'ready'
+    | 'checking'
+    | 'server_busy'
     | 'deploying'
     | 'server_unavailable'
     | 'not_running'

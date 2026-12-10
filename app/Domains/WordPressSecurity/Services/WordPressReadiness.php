@@ -11,6 +11,7 @@ use App\Domains\WordPressSecurity\Cli\WpCli;
 use App\Domains\WordPressSecurity\Cli\WpCliCommand;
 use App\Domains\WordPressSecurity\Cli\WpCliResult;
 use App\Domains\WordPressSecurity\Models\WpSecurityState;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 
@@ -25,12 +26,45 @@ final class WordPressReadiness
 {
     public const READY = 'ready';
 
+    public const CHECKING = 'checking';
+
     public const DEPLOYING_MESSAGE = 'Security monitoring will become available after WordPress deployment is completed.';
 
     public function __construct(private readonly WpCli $cli) {}
 
     /** @return Readiness */
     public function check(Application $app, bool $fresh = false): array
+    {
+        $blocked = $this->blocked($app);
+        if ($blocked !== null) {
+            return $blocked;
+        }
+
+        $key = self::cacheKey($app);
+        if ($fresh) {
+            Cache::forget($key);
+        }
+
+        /** @var Readiness */
+        return Cache::remember($key, (int) config('wordpress_security.readiness_ttl', 60), fn (): array => $this->probe($app));
+    }
+
+    /**
+     * The last answer without asking the server, so a page can load at once. "checking"
+     * means there is no recent answer and the caller should ask for a fresh check.
+     *
+     * @return Readiness
+     */
+    public function current(Application $app): array
+    {
+        /** @var Readiness|null $cached */
+        $cached = Cache::get(self::cacheKey($app));
+
+        return $this->blocked($app) ?? $cached ?? ['state' => self::CHECKING, 'message' => 'Checking WordPress…', 'checks' => []];
+    }
+
+    /** @return Readiness|null the reason no check can run now (deploying, server down) */
+    private function blocked(Application $app): ?array
     {
         $latest = $app->deployments()->latest('id')->first();
         if ($latest !== null && ! $latest->status->isFinished()) {
@@ -42,13 +76,7 @@ final class WordPressReadiness
             return $this->save($app, 'server_unavailable', "Server {$server->name} isn't reachable right now, so Upentra can't check WordPress.", []);
         }
 
-        $key = self::cacheKey($app);
-        if ($fresh) {
-            Cache::forget($key);
-        }
-
-        /** @var Readiness */
-        return Cache::remember($key, (int) config('wordpress_security.readiness_ttl', 60), fn (): array => $this->probe($app));
+        return null;
     }
 
     public static function forget(Application $app): void
@@ -61,7 +89,11 @@ final class WordPressReadiness
     {
         try {
             $result = $this->cli->run($app, [WpCliCommand::isInstalled(), WpCliCommand::siteUrl()], timeout: 90, checkSite: true);
-        } catch (SshException) {
+        } catch (SshException $e) {
+            if ($e->getPrevious() instanceof LockTimeoutException) {
+                return $this->save($app, 'server_busy', "Another task is running on {$app->server->name} (such as a deploy). Check again when it finishes.", []);
+            }
+
             return $this->save($app, 'server_unavailable', "Upentra couldn't connect to {$app->server->name} to check WordPress.", []);
         }
 

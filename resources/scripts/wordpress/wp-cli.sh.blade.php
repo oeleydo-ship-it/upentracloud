@@ -6,7 +6,7 @@ set -uo pipefail
 
 cid=$(docker ps --filter @sh('label=com.docker.compose.project='.$project) --filter label=com.docker.compose.service=wordpress -q | head -n1)
 if [ -z "$cid" ]; then
-    echo '@@UPENTRA_NOT_RUNNING'
+    echo '##UPENTRA_NOT_RUNNING'
     exit 0
 fi
 
@@ -28,13 +28,13 @@ wpcli() {
 }
 
 @foreach ($commands as $i => $args)
-echo '@@UPENTRA_CMD {{ (int) $i }}'
+echo '##UPENTRA_CMD {{ (int) $i }}'
 wpcli @foreach ($args as $arg)@sh($arg) @endforeach > "$out" 2>&1
 code=$?
 head -c {{ (int) $limit }} "$out"
 echo
-echo "@@UPENTRA_EXIT {{ (int) $i }} $code"
+echo "##UPENTRA_EXIT {{ (int) $i }} $code"
 @endforeach
 @if ($port !== null)
-echo "@@UPENTRA_HTTP $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:{{ (int) $port }}/ 2>/dev/null)"
+echo "##UPENTRA_HTTP $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:{{ (int) $port }}/ 2>/dev/null)"
 @endif

@@ -25,7 +25,7 @@ function pluginListOutput(array $plugins, int $index = 0): string
 {
     $rows = array_map(fn ($slug, $status) => ['name' => $slug, 'title' => ucfirst($slug), 'status' => $status, 'version' => '1.0', 'update_version' => ''], array_keys($plugins), $plugins);
 
-    return "@@UPENTRA_CMD {$index}\n".json_encode($rows)."\n@@UPENTRA_EXIT {$index} 0\n";
+    return "##UPENTRA_CMD {$index}\n".json_encode($rows)."\n##UPENTRA_EXIT {$index} 0\n";
 }
 
 /** Fakes the site's plugins now, and what an action prints and leaves behind. */
@@ -33,7 +33,7 @@ function fakePlugins(FakeSshService $ssh, array $before, string $actionPattern =
 {
     fakeWordPress($ssh);
     if ($actionPattern !== '') {
-        $ssh->respondTo($actionPattern, new CommandResult(0, "@@UPENTRA_CMD 0\n{$actionOutput}\n@@UPENTRA_EXIT 0 {$actionExit}\n".pluginListOutput($after, 1), false));
+        $ssh->respondTo($actionPattern, new CommandResult(0, "##UPENTRA_CMD 0\n{$actionOutput}\n##UPENTRA_EXIT 0 {$actionExit}\n".pluginListOutput($after, 1), false));
     }
     $ssh->respondTo("/'plugin' 'list'/", new CommandResult(0, pluginListOutput($before), false));
 }
@@ -131,7 +131,7 @@ it('only accepts catalog plugins and known actions', function (string $slug, str
 
 it('fails the action with the readiness message when WordPress is not ready', function () {
     $app = templateApp();
-    $this->ssh->respondTo('/docker run/', new CommandResult(0, "@@UPENTRA_NOT_RUNNING\n", false));
+    $this->ssh->respondTo('/docker run/', new CommandResult(0, "##UPENTRA_NOT_RUNNING\n", false));
 
     $action = runPluginAction($app, 'wordfence', 'install');
 
@@ -155,4 +155,20 @@ it('looks up the latest version on WordPress.org and says unknown when it cannot
 
     expect(app(PluginDirectory::class)->latestVersion('wordfence'))->toBe('8.1.0')
         ->and(app(PluginDirectory::class)->latestVersion('two-factor'))->toBeNull();
+});
+
+it('looks up several plugins at once and remembers the answers', function () {
+    Http::fake([
+        'api.wordpress.org/plugins/info/1.2/*wordfence*' => Http::response(['version' => '8.1.0']),
+        'api.wordpress.org/plugins/info/1.2/*sucuri-scanner*' => Http::response(['version' => '1.9']),
+        'api.wordpress.org/*' => Http::response('', 500),
+    ]);
+
+    $versions = app(PluginDirectory::class)->latestVersions(['wordfence', 'sucuri-scanner', 'two-factor']);
+
+    expect($versions)->toBe(['wordfence' => '8.1.0', 'sucuri-scanner' => '1.9', 'two-factor' => null]);
+    Http::assertSentCount(3);
+
+    app(PluginDirectory::class)->latestVersions(['wordfence', 'sucuri-scanner']);
+    Http::assertSentCount(3);
 });

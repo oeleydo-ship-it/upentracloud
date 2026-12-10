@@ -63,6 +63,26 @@ export function SecurityPanel({ appUlid }: { appUlid: string }) {
         void load();
     }, [load]);
 
+    // The overview answers from the last check; ask the server once when there isn't one.
+    // Not while a scan or plugin change runs: it checks readiness itself and holds the server.
+    const needsCheck =
+        overview?.readiness.state === 'checking' &&
+        overview.runningScan === null &&
+        overview.runningAction === null;
+    useEffect(() => {
+        if (!needsCheck) {
+            return;
+        }
+        setChecking(true);
+        jsonRequest<{ readiness: Readiness }>(
+            'POST',
+            securityUrl(appUlid, '/readiness'),
+        )
+            .then(() => load(true))
+            .catch((e: Error) => toast.error(e.message))
+            .finally(() => setChecking(false));
+    }, [needsCheck, appUlid, load]);
+
     // Poll while a scan or plugin change runs.
     const busy =
         overview?.runningScan != null || overview?.runningAction != null;
@@ -168,13 +188,14 @@ export function SecurityPanel({ appUlid }: { appUlid: string }) {
                 ) : null}
             </div>
 
-            {!ready ? (
+            {!ready && !running ? (
                 <div
                     role="status"
                     className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-caution/40 bg-caution/10 p-4 text-sm"
                 >
                     <span>{overview.readiness.message}</span>
-                    {overview.readiness.state !== 'deploying' ? (
+                    {overview.readiness.state !== 'deploying' &&
+                    overview.readiness.state !== 'checking' ? (
                         <Button
                             size="sm"
                             variant="outline"

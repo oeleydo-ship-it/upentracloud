@@ -54,8 +54,11 @@ function openFinding(Application $app, string $type = 'plugin', string $slug = '
 it('shows the overview as Not Scanned before any scan', function () {
     $app = templateApp();
     fakeWordPress($this->ssh);
+    $owner = appOwner($app);
 
-    $this->actingAs(appOwner($app))->getJson("/apps/{$app->ulid}/security")
+    $this->actingAs($owner)->postJson("/apps/{$app->ulid}/security/readiness")->assertOk()->assertJsonPath('readiness.state', 'ready');
+
+    $this->actingAs($owner)->getJson("/apps/{$app->ulid}/security")
         ->assertOk()
         ->assertJsonPath('score.value', null)
         ->assertJsonPath('cards.lastScan', null)
@@ -243,4 +246,14 @@ it('rate-limits scans', function () {
     }
 
     $this->actingAs($owner)->postJson("/apps/{$app->ulid}/security/scans")->assertStatus(429);
+});
+
+it('loads the overview without waiting for the server', function () {
+    $app = templateApp();
+
+    $this->actingAs(appOwner($app))->getJson("/apps/{$app->ulid}/security")
+        ->assertOk()
+        ->assertJsonPath('readiness.state', 'checking');
+
+    expect($this->ssh->scripts)->toBeEmpty();
 });

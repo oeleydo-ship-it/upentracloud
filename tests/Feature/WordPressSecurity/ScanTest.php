@@ -98,7 +98,7 @@ it('fails without inventing anything when no vulnerability data is set up', func
 
 it('fails with the readiness message when WordPress is not ready', function () {
     advisory('plugin', 'contact-form-7', upTo('5.3.1'));
-    $this->ssh->respondTo('/docker run/', new CommandResult(0, "@@UPENTRA_NOT_RUNNING\n", false));
+    $this->ssh->respondTo('/docker run/', new CommandResult(0, "##UPENTRA_NOT_RUNNING\n", false));
 
     $scan = runScan(templateApp());
 

@@ -31,7 +31,7 @@ class SecurityController extends Controller
         Gate::authorize('view', $app);
         self::wordpressOnly($app);
 
-        return response()->json($this->presenter->overview($app, $this->readiness->check($app), $request->user()?->can('update', $app) ?? false));
+        return response()->json($this->presenter->overview($app, $this->readiness->current($app), $request->user()?->can('update', $app) ?? false));
     }
 
     public function readiness(Application $app): JsonResponse

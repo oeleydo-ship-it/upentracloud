@@ -154,8 +154,9 @@ final class SecurityPresenter
         $installed = collect(WpSecurityState::for($app)->plugins ?? [])->keyBy('slug');
         $active = $installed->where('status', 'active')->keys()->all();
         $base = $this->siteUrl($app);
+        $latest = $this->directory->latestVersions(array_column($this->catalog->all(), 'slug'));
 
-        return array_map(function (array $plugin) use ($installed, $active, $base): array {
+        return array_map(function (array $plugin) use ($installed, $active, $base, $latest): array {
             $row = $installed->get($plugin['slug']);
 
             return [
@@ -163,7 +164,7 @@ final class SecurityPresenter
                 'status' => $row === null ? 'not_installed' : ($row['status'] === 'active' ? 'active' : 'inactive'),
                 'installedVersion' => $row['version'] ?? null,
                 'updateVersion' => $row['update_version'] ?? null,
-                'availableVersion' => $row['update_version'] ?? $this->directory->latestVersion($plugin['slug']) ?? ($row['version'] ?? null),
+                'availableVersion' => $row['update_version'] ?? $latest[$plugin['slug']] ?? ($row['version'] ?? null),
                 'settingsUrl' => $base !== null && $row !== null ? $base.$plugin['settings_path'] : null,
                 'conflicts' => $this->catalog->conflicts($plugin['slug'], $active),
             ];

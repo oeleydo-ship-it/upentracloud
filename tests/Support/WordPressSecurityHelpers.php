@@ -43,7 +43,7 @@ function fakeWordPress(FakeSshService $ssh, array $plugins = [], string $core = 
 {
     $ssh->clearResponses();
 
-    $ssh->respondTo('/is-installed/', new CommandResult(0, "@@UPENTRA_CMD 0\n\n@@UPENTRA_EXIT 0 0\n@@UPENTRA_CMD 1\nhttps://example.test\n@@UPENTRA_EXIT 1 0\n@@UPENTRA_HTTP 200\n", false));
+    $ssh->respondTo('/is-installed/', new CommandResult(0, "##UPENTRA_CMD 0\n\n##UPENTRA_EXIT 0 0\n##UPENTRA_CMD 1\nhttps://example.test\n##UPENTRA_EXIT 1 0\n##UPENTRA_HTTP 200\n", false));
 
     $pluginRows = array_map(fn (string $slug, array|string $p) => [
         'name' => $slug,
@@ -57,10 +57,10 @@ function fakeWordPress(FakeSshService $ssh, array $plugins = [], string $core = 
     $themes = json_encode([['name' => 'twentytwentyfive', 'title' => 'Twenty Twenty-Five', 'status' => 'active', 'version' => '1.0', 'update_version' => '']]);
 
     $ssh->respondTo('/check-update/', new CommandResult(0, implode("\n", [
-        '@@UPENTRA_CMD 0', $core, '@@UPENTRA_EXIT 0 0',
-        '@@UPENTRA_CMD 1', $noise.$updates, '@@UPENTRA_EXIT 1 0',
-        '@@UPENTRA_CMD 2', $noise.json_encode($pluginRows), '@@UPENTRA_EXIT 2 0',
-        '@@UPENTRA_CMD 3', $themes, '@@UPENTRA_EXIT 3 0',
+        '##UPENTRA_CMD 0', $core, '##UPENTRA_EXIT 0 0',
+        '##UPENTRA_CMD 1', $noise.$updates, '##UPENTRA_EXIT 1 0',
+        '##UPENTRA_CMD 2', $noise.json_encode($pluginRows), '##UPENTRA_EXIT 2 0',
+        '##UPENTRA_CMD 3', $themes, '##UPENTRA_EXIT 3 0',
     ])."\n", false));
 
     return $ssh;

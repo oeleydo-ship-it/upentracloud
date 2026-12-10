@@ -65,7 +65,7 @@ it('resolves the alert when the finding is resolved or ignored', function () {
 it('warns after two failed scans in a row and clears on success', function () {
     advisory('plugin', 'contact-form-7', upTo('5.3.1'));
     $app = templateApp();
-    $this->ssh->respondTo('/docker run/', new CommandResult(0, "@@UPENTRA_NOT_RUNNING\n", false));
+    $this->ssh->respondTo('/docker run/', new CommandResult(0, "##UPENTRA_NOT_RUNNING\n", false));
 
     scanOnce($app);
     expect(Alert::withoutTeamScope()->where('fingerprint', "wp-scan-failed:{$app->id}")->exists())->toBeFalse();
