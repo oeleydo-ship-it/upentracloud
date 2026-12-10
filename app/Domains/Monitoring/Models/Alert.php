@@ -64,6 +64,9 @@ class Alert extends Model
     /** An app's public address stopped answering (CheckDomainUptime). */
     public const TYPE_APP_DOWN = 'app_down';
 
+    /** A WordPress app has a vulnerability or its security scans keep failing (WordPress Security). */
+    public const TYPE_WORDPRESS_SECURITY = 'wordpress_security';
+
     protected $guarded = ['id'];
 
     protected function casts(): array

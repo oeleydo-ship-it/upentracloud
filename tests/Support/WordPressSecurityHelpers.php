@@ -7,8 +7,11 @@ use App\Domains\Marketplace\Models\Template;
 use App\Domains\Marketplace\Models\TemplateInstall;
 use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Testing\FakeSshService;
+use App\Domains\Teams\Enums\TeamRole;
+use App\Domains\Teams\Models\Team;
 use App\Domains\WordPressSecurity\Models\WpVulnerability;
 use App\Domains\WordPressSecurity\Models\WpVulnerabilitySoftware;
+use App\Models\User;
 use Illuminate\Support\Str;
 
 /** An app installed from the marketplace template with this slug (wordpress, woocommerce, ghost…). */
@@ -96,4 +99,23 @@ function inventory(?string $core = null, array $plugins = [], array $themes = []
     $rows = fn (array $items) => array_map(fn (string $slug, string $version) => ['slug' => $slug, 'name' => ucfirst($slug), 'version' => $version], array_keys($items), $items);
 
     return ['core' => $core, 'plugins' => $rows($plugins), 'themes' => $rows($themes)];
+}
+
+/** The app team's owner, with the team selected. */
+function appOwner(Application $app): User
+{
+    $owner = User::query()->findOrFail(Team::query()->whereKey($app->team_id)->value('owner_id'));
+    $owner->forceFill(['current_team_id' => $app->team_id])->save();
+
+    return $owner;
+}
+
+/** A member of the app's team with this role, with the team selected. */
+function teamMember(Application $app, TeamRole $role): User
+{
+    $user = User::factory()->create();
+    Team::query()->whereKey($app->team_id)->sole()->members()->attach($user, ['role' => $role->value]);
+    $user->forceFill(['current_team_id' => $app->team_id])->save();
+
+    return $user;
 }
