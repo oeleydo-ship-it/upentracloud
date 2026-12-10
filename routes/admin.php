@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\ServerController;
 use App\Http\Controllers\Admin\SubscriptionController;
 use App\Http\Controllers\Admin\TemplateController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\WordfenceSettingsController;
 use Illuminate\Support\Facades\Route;
 
 // Registered in bootstrap/app.php with prefix "admin", name "admin." and
@@ -34,6 +35,8 @@ Route::put('settings/github', [PlatformSettingsController::class, 'updateGitHub'
 Route::put('settings/provider-oauth', [PlatformSettingsController::class, 'updateProviderOAuth'])->name('settings.provider-oauth.update');
 Route::put('settings/cloudflare', [PlatformSettingsController::class, 'updateCloudflare'])->name('settings.cloudflare.update');
 Route::post('settings/cloudflare/test', [PlatformSettingsController::class, 'testCloudflare'])->middleware('throttle:10,1')->name('settings.cloudflare.test');
+Route::put('settings/wordfence', [WordfenceSettingsController::class, 'update'])->name('settings.wordfence.update');
+Route::post('settings/wordfence/sync', [WordfenceSettingsController::class, 'sync'])->middleware('throttle:5,1')->name('settings.wordfence.sync');
 Route::put('settings/build-boost', [BuildBoostSettingsController::class, 'update'])->name('settings.build-boost.update');
 Route::post('settings/build-boost/test', [BuildBoostSettingsController::class, 'test'])->middleware('throttle:10,1')->name('settings.build-boost.test');
 Route::post('settings/cloudflare/origin-certificate', [PlatformSettingsController::class, 'issueCloudflareOrigin'])->middleware('throttle:5,1')->name('settings.cloudflare.origin');

@@ -20,6 +20,7 @@ use App\Domains\Platform\Health\Checks\SchedulerCheck;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Jobs\RefreshProviderTokens;
 use App\Domains\Providers\Jobs\SyncProviderCatalog;
+use App\Domains\WordPressSecurity\Jobs\SyncWordfenceFeed;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -147,5 +148,13 @@ Schedule::command('upentra:smoke-templates')
 Schedule::call(fn () => app()->call([new ReapBuildMachines, 'handle']))
     ->everyFiveMinutes()
     ->name('Reap leftover build machines')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+// Refreshes the Wordfence vulnerability data WordPress Security scans match against.
+// Does nothing useful until a super admin saves a Wordfence API key.
+Schedule::job(new SyncWordfenceFeed)
+    ->dailyAt('04:10')
+    ->name('Sync Wordfence vulnerability feed')
     ->withoutOverlapping()
     ->onOneServer();

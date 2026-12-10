@@ -49,6 +49,17 @@ final class PlatformSettings
     }
 
     /**
+     * A value the platform writes itself (a sync's status, say), not a super admin's change:
+     * no user and no audit entry.
+     */
+    public function record(PlatformSettingKey $key, mixed $value): void
+    {
+        PlatformSetting::query()->updateOrCreate(['key' => $key->value], ['value' => $value, 'updated_by' => null]);
+
+        Cache::forever(self::cacheKey($key), ['value' => $value]);
+    }
+
+    /**
      * @return array{managed: bool, ownProvider: bool, byo: bool}
      */
     public function serverModes(): array

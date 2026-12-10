@@ -53,6 +53,7 @@ class PlatformSettingsController extends Controller
             ],
             'cloudflare' => $this->cloudflareProps(),
             'buildBoost' => BuildBoostSettingsController::props($settings),
+            'wordfence' => WordfenceSettingsController::props($settings),
         ]);
     }
 

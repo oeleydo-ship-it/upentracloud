@@ -49,6 +49,11 @@ enum PlatformSettingKey: string
     case BuildBoostBucketKey = 'build_boost.bucket.key';
     /** Stored with Crypt::encryptString, like StripeSecret. */
     case BuildBoostBucketSecret = 'build_boost.bucket.secret';
+    /** Wordfence Intelligence feed key. Stored with Crypt::encryptString, like StripeSecret. */
+    case WordfenceApiKey = 'wordpress_security.wordfence.api_key';
+    case WordfenceSyncedAt = 'wordpress_security.wordfence.synced_at';
+    case WordfenceSyncCount = 'wordpress_security.wordfence.sync_count';
+    case WordfenceSyncError = 'wordpress_security.wordfence.sync_error';
 
     public function default(): mixed
     {
@@ -71,7 +76,11 @@ enum PlatformSettingKey: string
             self::BuildBoostBucketRegion,
             self::BuildBoostBucketName,
             self::BuildBoostBucketKey,
-            self::BuildBoostBucketSecret => null,
+            self::BuildBoostBucketSecret,
+            self::WordfenceApiKey,
+            self::WordfenceSyncedAt,
+            self::WordfenceSyncCount,
+            self::WordfenceSyncError => null,
             self::EmailVerificationEnabled => ! app()->isLocal(),
             self::DefaultManagedProvider,
             self::DefaultManagedRegion,
