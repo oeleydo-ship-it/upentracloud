@@ -59,8 +59,8 @@ export function WordfenceSettingsPanel({
                     </h2>
                     <p className="text-sm text-muted-foreground">
                         WordPress Security matches installed versions against
-                        the Wordfence Intelligence feed. Get a free API key at
-                        wordfence.com (Wordfence Central → Settings).
+                        the Wordfence Intelligence feed. Create a free API key
+                        in your wordfence.com account.
                     </p>
                 </div>
             </div>

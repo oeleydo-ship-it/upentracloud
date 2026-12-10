@@ -20,6 +20,7 @@ use App\Domains\Platform\Health\Checks\SchedulerCheck;
 use App\Domains\Providers\Enums\ProviderType;
 use App\Domains\Providers\Jobs\RefreshProviderTokens;
 use App\Domains\Providers\Jobs\SyncProviderCatalog;
+use App\Domains\WordPressSecurity\Jobs\PruneSecurityHistory;
 use App\Domains\WordPressSecurity\Jobs\SyncWordfenceFeed;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -156,5 +157,11 @@ Schedule::call(fn () => app()->call([new ReapBuildMachines, 'handle']))
 Schedule::job(new SyncWordfenceFeed)
     ->dailyAt('04:10')
     ->name('Sync Wordfence vulnerability feed')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::call(fn () => (new PruneSecurityHistory)->handle())
+    ->dailyAt('04:40')
+    ->name('Prune WordPress security history')
     ->withoutOverlapping()
     ->onOneServer();
