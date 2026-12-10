@@ -19,6 +19,7 @@ use App\Domains\Domains\Models\Domain;
 use App\Domains\Marketplace\Services\AdminLogin;
 use App\Domains\Marketplace\Services\ComposeRenderer;
 use App\Domains\Monitoring\Services\UptimeReport;
+use App\Domains\WordPressSecurity\Services\WordPressApps;
 use App\Models\User;
 use Closure;
 
@@ -80,6 +81,8 @@ final class ApplicationPresenter
 
         return [
             ...$this->summary($app),
+            // Shows the Security tab (WordPress and WooCommerce template apps only).
+            'wordpress' => app(WordPressApps::class)->isWordPress($app),
             'detectedType' => $app->detected_type?->value,
             'repositoryUrl' => $app->repository_url,
             'repositoryProvider' => $app->repository_provider,
