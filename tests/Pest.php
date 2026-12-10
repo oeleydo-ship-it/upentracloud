@@ -18,6 +18,7 @@ pest()->extend(TestCase::class)
 pest()->extend(TestCase::class)->in('Unit', 'Arch', 'Integration');
 
 require_once __DIR__.'/Support/BuildBoostHelpers.php';
+require_once __DIR__.'/Support/WordPressSecurityHelpers.php';
 
 /**
  * Puts the team on the unlimited Business plan, for tests about something other than

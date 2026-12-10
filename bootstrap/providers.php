@@ -16,6 +16,7 @@ use App\Domains\Servers\ServersServiceProvider;
 use App\Domains\SourceControl\SourceControlServiceProvider;
 use App\Domains\Ssh\SshServiceProvider;
 use App\Domains\Teams\TeamsServiceProvider;
+use App\Domains\WordPressSecurity\WordPressSecurityServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\FortifyServiceProvider;
 use App\Providers\HorizonServiceProvider;
@@ -40,4 +41,5 @@ return [
     ServersServiceProvider::class,
     SshServiceProvider::class,
     TeamsServiceProvider::class,
+    WordPressSecurityServiceProvider::class,
 ];
