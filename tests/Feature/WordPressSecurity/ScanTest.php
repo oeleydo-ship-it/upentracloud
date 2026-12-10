@@ -147,3 +147,65 @@ it('queues the scan job on the long queue', function () {
     expect($scan->status)->toBe(ScanStatus::Queued);
     Queue::assertPushed(RunVulnerabilityScan::class, fn (RunVulnerabilityScan $job) => $job->scanId === $scan->id && $job->queue === 'ssh');
 });
+
+it('fails rather than resolving theme findings when the themes cannot be listed', function () {
+    advisory('theme', 'astra', upTo('4.0'));
+    $app = templateApp();
+    fakeWordPress($this->ssh, themes: ['astra' => '3.0']);
+    runScan($app);
+
+    fakeWordPress($this->ssh, themeListFails: true);
+    $scan = runScan($app);
+
+    expect($scan->status)->toBe(ScanStatus::Failed)
+        ->and($scan->error)->toContain('themes')
+        ->and(WpSecurityFinding::withoutTeamScope()->sole()->status)->toBe(FindingStatus::Open);
+});
+
+it('keeps a finding open when its version can no longer be read', function () {
+    advisory('plugin', 'contact-form-7', upTo('5.3.1'));
+    $app = templateApp();
+    fakeWordPress($this->ssh, ['contact-form-7' => '5.0']);
+    runScan($app);
+
+    fakeWordPress($this->ssh, ['contact-form-7' => 'trunk']);
+    runScan($app);
+
+    expect(WpSecurityFinding::withoutTeamScope()->sole()->status)->toBe(FindingStatus::Open);
+});
+
+it('does not call core up to date when the update check failed', function () {
+    advisory('plugin', 'nothing-here', upTo('1.0'));
+    $app = templateApp();
+    fakeWordPress($this->ssh, updateCheckFails: true);
+    runScan($app);
+
+    $core = collect(WpSecurityState::for($app)->score_breakdown['checks'])->firstWhere('key', 'core');
+    expect($core['ran'])->toBeFalse()
+        ->and($core['detail'])->not->toContain('up to date');
+});
+
+it('does not let a stuck scan lock the app forever', function () {
+    $app = templateApp();
+    $stuck = WpSecurityScan::withoutTeamScope()->create(['team_id' => $app->team_id, 'application_id' => $app->id, 'type' => 'vulnerability', 'trigger' => 'manual', 'status' => ScanStatus::Running]);
+    $stuck->forceFill(['created_at' => now()->subMinutes(30), 'updated_at' => now()->subMinutes(30)])->save();
+    Queue::fake();
+
+    app(StartScan::class)->handle($app, null);
+
+    expect($stuck->fresh()->status)->toBe(ScanStatus::Failed);
+});
+
+it('does not run a scan that was cancelled before the worker claimed it', function () {
+    Queue::fake();
+    $app = templateApp();
+    fakeWordPress($this->ssh);
+    $scan = app(StartScan::class)->handle($app, null);
+    $job = new RunVulnerabilityScan($scan->id);
+    $scan->forceFill(['status' => ScanStatus::Cancelled])->save();
+
+    app()->call([$job, 'handle']);
+
+    expect($scan->fresh()->status)->toBe(ScanStatus::Cancelled)
+        ->and($this->ssh->scripts)->toBeEmpty();
+});

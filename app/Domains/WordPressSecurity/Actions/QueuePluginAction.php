@@ -56,7 +56,7 @@ final class QueuePluginAction
             }
         }
 
-        return $this->queue($app, $by, "plugin_{$action}", $slug);
+        return $this->queue($app, $by, "plugin_{$action}", $slug, $confirmConflicts);
     }
 
     /**
@@ -77,7 +77,7 @@ final class QueuePluginAction
         return $this->queue($app, $by, "{$type}_update", $slug);
     }
 
-    private function queue(Application $app, User $by, string $kind, string $slug): WpSecurityAction
+    private function queue(Application $app, User $by, string $kind, string $slug, bool $confirmConflicts = false): WpSecurityAction
     {
         $record = $this->lock->claim($app, fn () => WpSecurityAction::withoutTeamScope()->create([
             'team_id' => $app->team_id,
@@ -88,7 +88,7 @@ final class QueuePluginAction
             'status' => ActionStatus::Queued,
         ]));
 
-        RunPluginAction::dispatch($record->id);
+        RunPluginAction::dispatch($record->id, $confirmConflicts);
 
         return $record;
     }

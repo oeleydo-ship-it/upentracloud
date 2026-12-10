@@ -24,7 +24,7 @@ function overview(overrides: Partial<Overview['score']> = {}): Overview {
             lastScan: null,
             firewall: { active: false, plugin: null },
             ssl: { status: 'missing', expiresAt: null },
-            core: { version: null, update: null },
+            core: { version: null, update: null, checked: true },
         },
         inventoryAt: null,
         runningScan: null,

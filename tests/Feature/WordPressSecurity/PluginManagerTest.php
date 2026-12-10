@@ -42,7 +42,7 @@ function runPluginAction(Application $app, string $slug, string $action, bool $c
 {
     Queue::fake();
     $record = app(QueuePluginAction::class)->handle($app, appOwner($app), $slug, $action, $confirm);
-    app()->call([new RunPluginAction($record->id), 'handle']);
+    app()->call([new RunPluginAction($record->id, $confirm), 'handle']);
 
     return $record->fresh();
 }
@@ -171,4 +171,39 @@ it('looks up several plugins at once and remembers the answers', function () {
 
     app(PluginDirectory::class)->latestVersions(['wordfence', 'sucuri-scanner']);
     Http::assertSentCount(3);
+});
+
+it('checks for overlaps again against what WordPress lists now', function () {
+    $app = templateApp();
+    fakePlugins($this->ssh, ['wordfence' => 'active', 'better-wp-security' => 'inactive'], "/'plugin' 'activate' 'better-wp-security'/", 'Success.', after: ['better-wp-security' => 'active']);
+
+    $action = runPluginAction($app, 'better-wp-security', 'activate');
+
+    expect($action->status)->toBe(ActionStatus::Failed)
+        ->and($action->message)->toContain('Wordfence');
+    expect(collect($this->ssh->scripts)->contains(fn (array $s) => str_contains($s['script'], "'plugin' 'activate'")))->toBeFalse();
+
+    expect(runPluginAction($app, 'better-wp-security', 'activate', confirm: true)->status)->toBe(ActionStatus::Succeeded);
+});
+
+it('reports a failed plugin list instead of saying the plugin is missing', function () {
+    $app = templateApp();
+    fakeWordPress($this->ssh);
+    $this->ssh->respondTo("/'plugin' 'list'/", new CommandResult(0, "##UPENTRA_CMD 0\nError: database gone\n##UPENTRA_EXIT 0 1\n", false));
+
+    $action = runPluginAction($app, 'two-factor', 'deactivate');
+
+    expect($action->status)->toBe(ActionStatus::Failed)
+        ->and($action->message)->toContain('database gone');
+});
+
+it('does not let a stuck plugin change lock the app forever', function () {
+    $app = templateApp();
+    $stuck = WpSecurityAction::withoutTeamScope()->create(['team_id' => $app->team_id, 'application_id' => $app->id, 'kind' => 'plugin_install', 'target' => 'wordfence', 'status' => ActionStatus::Queued]);
+    $stuck->forceFill(['created_at' => now()->subMinutes(30), 'updated_at' => now()->subMinutes(30)])->save();
+    Queue::fake();
+
+    app(QueuePluginAction::class)->handle($app, appOwner($app), 'two-factor', 'install');
+
+    expect($stuck->fresh()->status)->toBe(ActionStatus::Failed);
 });

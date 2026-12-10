@@ -32,11 +32,12 @@ final class RunPluginAction implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public int $timeout = 300;
+    // Readiness (90 s) + plugin list (120 s) + the change (240 s), with room to spare.
+    public int $timeout = 480;
 
     public int $tries = 1;
 
-    public function __construct(public readonly int $actionId)
+    public function __construct(public readonly int $actionId, public readonly bool $confirmConflicts = false)
     {
         $this->onConnection((string) config('queue.long_connection'));
         $this->onQueue('ssh');
@@ -56,13 +57,18 @@ final class RunPluginAction implements ShouldQueue
             return;
         }
 
-        $action->forceFill(['status' => ActionStatus::Running])->save();
+        $claimed = WpSecurityAction::withoutTeamScope()->whereKey($action->id)->where('status', ActionStatus::Queued->value)
+            ->update(['status' => ActionStatus::Running->value]);
+        if ($claimed === 0) {
+            return;
+        }
+        $action->refresh();
         [$type, $verb] = explode('_', $action->kind, 2);
         $slug = (string) $action->target;
         $name = $catalog->find($slug)['name'] ?? $this->installedName($app, $type, $slug) ?? $slug;
 
         try {
-            [$status, $message] = $this->perform($cli, $readiness, $app, $type, $verb, $slug, $name);
+            [$status, $message] = $this->perform($cli, $readiness, $catalog, $app, $type, $verb, $slug, $name);
         } catch (SshException) {
             [$status, $message] = [ActionStatus::Failed, "Upentra couldn't connect to {$app->server->name}."];
         }
@@ -82,7 +88,7 @@ final class RunPluginAction implements ShouldQueue
     }
 
     /** @return array{0: ActionStatus, 1: string} */
-    private function perform(WpCli $cli, WordPressReadiness $readiness, Application $app, string $type, string $verb, string $slug, string $name): array
+    private function perform(WpCli $cli, WordPressReadiness $readiness, SecurityPluginCatalog $catalog, Application $app, string $type, string $verb, string $slug, string $name): array
     {
         $ready = $readiness->check($app, fresh: true);
         if ($ready['state'] !== WordPressReadiness::READY) {
@@ -90,7 +96,27 @@ final class RunPluginAction implements ShouldQueue
         }
 
         $list = $type === 'theme' ? WpCliCommand::themeList() : WpCliCommand::pluginList();
-        $before = $this->find($cli->run($app, [$list])->json(0), $slug);
+        $current = $cli->run($app, [$list]);
+        if (! $current->running) {
+            return [ActionStatus::Failed, "WordPress isn't running, so nothing was changed."];
+        }
+        if (! $current->ok(0) || ! is_array($current->json(0))) {
+            $said = Str::limit(trim((string) ($current->at(0)['output'] ?? '')), 300);
+
+            return [ActionStatus::Failed, "WP-CLI couldn't list the {$type}s, so nothing was changed. It said: {$said}"];
+        }
+        $before = $this->find($current->json(0), $slug);
+
+        // The stored list can be stale (changes made in wp-admin): check overlaps against now.
+        if ($verb === 'activate' && ! $this->confirmConflicts) {
+            $active = collect(Inventory::components($current->json(0)))->where('status', 'active')->pluck('slug')->all();
+            $conflicts = $catalog->conflicts($slug, $active);
+            if ($conflicts !== []) {
+                $names = collect($conflicts)->map(fn (string $s) => $catalog->find($s)['name'] ?? $s)->join(', ', ' and ');
+
+                return [ActionStatus::Failed, "{$name} wasn't activated: {$names} is active on the site and overlaps with it. Confirm to activate it anyway."];
+            }
+        }
 
         if ($verb === 'install' && $before !== null) {
             return [ActionStatus::Succeeded, "{$name} is already installed."];

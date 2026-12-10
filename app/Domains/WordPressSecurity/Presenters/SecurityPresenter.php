@@ -74,6 +74,7 @@ final class SecurityPresenter
                 'core' => [
                     'version' => $state->wp_version,
                     'update' => $state->core_update['version'] ?? null,
+                    'checked' => $state->core_update['checked'] ?? true,
                 ],
             ],
             'inventoryAt' => $state->inventory_at?->toIso8601String(),

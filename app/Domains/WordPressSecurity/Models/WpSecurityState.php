@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
  * @property int $team_id
  * @property int $application_id
  * @property string|null $wp_version
- * @property array{version?: string|null, security?: bool}|null $core_update
+ * @property array{checked?: bool, version?: string|null, type?: string|null}|null $core_update
  * @property list<array{slug: string, name: string, status: string, version: string, update_version: string|null}>|null $plugins
  * @property list<array{slug: string, name: string, status: string, version: string, update_version: string|null}>|null $themes
  * @property Carbon|null $inventory_at

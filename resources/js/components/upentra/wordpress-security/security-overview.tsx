@@ -207,9 +207,11 @@ export function SecurityOverview({ overview }: { overview: Overview }) {
                     note={
                         cards.core.version === null
                             ? 'Run a scan to read the version.'
-                            : cards.core.update
-                              ? `${cards.core.update} available: update from Overview & Updates.`
-                              : 'Up to date'
+                            : !cards.core.checked
+                              ? "Couldn't check for updates."
+                              : cards.core.update
+                                ? `${cards.core.update} available: update from Overview & Updates.`
+                                : 'Up to date'
                     }
                     tone={cards.core.update ? 'caution' : undefined}
                 />

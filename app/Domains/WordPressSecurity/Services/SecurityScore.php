@@ -77,6 +77,11 @@ final class SecurityScore
     /** @return Check */
     private function core(WpSecurityState $state): array
     {
+        if (($state->core_update['checked'] ?? true) === false) {
+            return ['key' => 'core', 'label' => 'WordPress core', 'ran' => false, 'deduction' => 0,
+                'detail' => "WordPress couldn't reach WordPress.org to check for updates."];
+        }
+
         $update = $state->core_update['version'] ?? null;
 
         return $this->check('core', 'WordPress core', $update !== null ? 5 : 0,

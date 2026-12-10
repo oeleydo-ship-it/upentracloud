@@ -55,9 +55,17 @@ final class Inventory
             throw new InventoryFailed('WP-CLI could not list the plugins: '.Str::limit(trim((string) ($result->at(2)['output'] ?? '')), 200));
         }
 
+        if (! $result->ok(3) || ! is_array($result->json(3))) {
+            // Without the theme list a scan would wrongly mark theme findings fixed.
+            throw new InventoryFailed('WP-CLI could not list the themes: '.Str::limit(trim((string) ($result->at(3)['output'] ?? '')), 200));
+        }
+
         $plugins = self::components($result->json(2));
-        $themes = self::components($result->ok(3) ? $result->json(3) : null);
-        $update = $result->ok(1) ? self::coreUpdate($result->json(1)) : null;
+        $themes = self::components($result->json(3));
+        // "checked" false: WordPress couldn't ask WordPress.org, so "up to date" is unknown.
+        $update = $result->ok(1)
+            ? ['checked' => true, ...(self::coreUpdate($result->json(1)) ?? ['version' => null, 'type' => null])]
+            : ['checked' => false, 'version' => null, 'type' => null];
 
         WpSecurityState::for($app)->forceFill([
             'wp_version' => trim($core),

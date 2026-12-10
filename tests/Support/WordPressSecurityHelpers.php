@@ -39,7 +39,7 @@ function templateApp(string $slug = 'wordpress', array $attributes = []): Applic
 }
 
 /** Fakes a WordPress app that is ready and has this inventory, for scan and plugin tests. */
-function fakeWordPress(FakeSshService $ssh, array $plugins = [], string $core = '6.7.1', ?string $coreUpdate = null, string $noise = ''): FakeSshService
+function fakeWordPress(FakeSshService $ssh, array $plugins = [], string $core = '6.7.1', ?string $coreUpdate = null, string $noise = '', bool $updateCheckFails = false, bool $themeListFails = false, array $themes = ['twentytwentyfive' => '1.0']): FakeSshService
 {
     $ssh->clearResponses();
 
@@ -54,13 +54,13 @@ function fakeWordPress(FakeSshService $ssh, array $plugins = [], string $core = 
     ], array_keys($plugins), $plugins);
 
     $updates = $coreUpdate === null ? '[]' : json_encode([['version' => $coreUpdate, 'update_type' => 'minor', 'package_url' => 'x']]);
-    $themes = json_encode([['name' => 'twentytwentyfive', 'title' => 'Twenty Twenty-Five', 'status' => 'active', 'version' => '1.0', 'update_version' => '']]);
+    $themeRows = json_encode(array_map(fn (string $slug, string $version) => ['name' => $slug, 'title' => ucfirst($slug), 'status' => 'active', 'version' => $version, 'update_version' => ''], array_keys($themes), $themes));
 
     $ssh->respondTo('/check-update/', new CommandResult(0, implode("\n", [
         '##UPENTRA_CMD 0', $core, '##UPENTRA_EXIT 0 0',
-        '##UPENTRA_CMD 1', $noise.$updates, '##UPENTRA_EXIT 1 0',
+        '##UPENTRA_CMD 1', $updateCheckFails ? 'Error: Failed to get latest version (HTTP code 0).' : $noise.$updates, '##UPENTRA_EXIT 1 '.($updateCheckFails ? 1 : 0),
         '##UPENTRA_CMD 2', $noise.json_encode($pluginRows), '##UPENTRA_EXIT 2 0',
-        '##UPENTRA_CMD 3', $themes, '##UPENTRA_EXIT 3 0',
+        '##UPENTRA_CMD 3', $themeListFails ? 'PHP Fatal error: in functions.php' : $themeRows, '##UPENTRA_EXIT 3 '.($themeListFails ? 255 : 0),
     ])."\n", false));
 
     return $ssh;

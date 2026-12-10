@@ -12,6 +12,7 @@ use App\Domains\WordPressSecurity\Models\WpSecurityAction;
 use App\Domains\WordPressSecurity\Models\WpSecurityScan;
 use Closure;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Date;
 
 /**
  * One scan or plugin change per app at a time. A short cache lock covers the
@@ -36,6 +37,8 @@ final class SecurityLock
         }
 
         try {
+            $this->expireStale($app);
+
             if ($this->busy($app)) {
                 throw new ScanAlreadyRunning;
             }
@@ -44,6 +47,22 @@ final class SecurityLock
         } finally {
             $lock->release();
         }
+    }
+
+    /** A row no worker has touched for this long is stuck (its job died); it no longer blocks the app. */
+    public const STALE_MINUTES = 15;
+
+    public function expireStale(Application $app): void
+    {
+        $cutoff = Date::now()->subMinutes(self::STALE_MINUTES);
+
+        WpSecurityScan::withoutTeamScope()->where('application_id', $app->id)
+            ->whereIn('status', ScanStatus::activeValues())->where('updated_at', '<', $cutoff)
+            ->update(['status' => ScanStatus::Failed->value, 'stage' => ScanStatus::Failed->value, 'error' => 'The scan stopped responding.', 'finished_at' => Date::now()]);
+
+        WpSecurityAction::withoutTeamScope()->where('application_id', $app->id)
+            ->whereIn('status', [ActionStatus::Queued->value, ActionStatus::Running->value])->where('updated_at', '<', $cutoff)
+            ->update(['status' => ActionStatus::Failed->value, 'message' => 'The change stopped responding. Check the plugin list before trying again.', 'finished_at' => Date::now()]);
     }
 
     public function busy(Application $app): bool

@@ -133,11 +133,11 @@ final class WordfenceFeed
                 'title' => mb_substr((string) ($record['title'] ?? 'Untitled advisory'), 0, 500),
                 'description' => isset($record['description']) ? (string) $record['description'] : null,
                 'cve' => isset($record['cve']) ? mb_substr((string) $record['cve'], 0, 40) : null,
-                'cve_link' => isset($record['cve_link']) ? mb_substr((string) $record['cve_link'], 0, 255) : null,
+                'cve_link' => self::httpsUrl($record['cve_link'] ?? null),
                 'cvss_score' => isset($cvss['score']) && is_numeric($cvss['score']) ? (float) $cvss['score'] : null,
                 'cvss_rating' => isset($cvss['rating']) ? mb_substr((string) $cvss['rating'], 0, 10) : null,
                 'cvss_vector' => isset($cvss['vector']) ? mb_substr((string) $cvss['vector'], 0, 120) : null,
-                'references' => json_encode(array_values(array_filter((array) ($record['references'] ?? []), 'is_string'))),
+                'references' => json_encode(array_values(array_filter(array_map(self::httpsUrl(...), (array) ($record['references'] ?? []))))),
                 'informational' => (bool) ($record['informational'] ?? false),
                 'copyright' => json_encode(self::notices($record['copyrights'] ?? null)),
                 'published_at' => self::date($record['published'] ?? null),
@@ -207,5 +207,11 @@ final class WordfenceFeed
         $key = BillingServiceProvider::decryptSetting($this->settings->get(PlatformSettingKey::WordfenceApiKey));
 
         return is_string($key) && trim($key) !== '' ? trim($key) : null;
+    }
+
+    /** Links from the feed end up in href attributes: only https, and only of a sane length. */
+    private static function httpsUrl(mixed $url): ?string
+    {
+        return is_string($url) && str_starts_with($url, 'https://') && strlen($url) <= 255 && filter_var($url, FILTER_VALIDATE_URL) !== false ? $url : null;
     }
 }

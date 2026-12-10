@@ -82,7 +82,11 @@ export type Overview = {
             status: 'valid' | 'expiring' | 'missing';
             expiresAt: string | null;
         };
-        core: { version: string | null; update: string | null };
+        core: {
+            version: string | null;
+            update: string | null;
+            checked: boolean;
+        };
     };
     inventoryAt: string | null;
     runningScan: Scan | null;

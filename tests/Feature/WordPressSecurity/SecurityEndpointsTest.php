@@ -257,3 +257,13 @@ it('loads the overview without waiting for the server', function () {
 
     expect($this->ssh->scripts)->toBeEmpty();
 });
+
+it('does not ignore a finding that is already resolved', function () {
+    $app = templateApp();
+    $finding = openFinding($app);
+    $finding->forceFill(['status' => FindingStatus::Resolved, 'resolved_at' => now()])->save();
+
+    $this->actingAs(appOwner($app))->postJson("/apps/{$app->ulid}/security/findings/{$finding->ulid}/ignore", ['reason' => 'Not used on this site.'])
+        ->assertUnprocessable();
+    expect($finding->fresh()->status)->toBe(FindingStatus::Resolved);
+});

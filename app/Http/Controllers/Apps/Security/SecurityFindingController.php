@@ -64,6 +64,9 @@ class SecurityFindingController extends Controller
 
         $reason = trim((string) $request->validate(['reason' => ['required', 'string', 'min:10', 'max:500']])['reason']);
         $record = $this->find($app, $finding);
+        if ($record->status === FindingStatus::Resolved) {
+            return response()->json(['error' => 'This vulnerability is already resolved.'], 422);
+        }
 
         /** @var User $user */
         $user = $request->user();

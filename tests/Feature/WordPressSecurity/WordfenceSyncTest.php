@@ -144,3 +144,18 @@ it('lets only super admins set the key or sync', function () {
     $this->actingAs($user)->put('/admin/settings/wordfence', ['api_key' => 'x'])->assertForbidden();
     $this->actingAs($user)->post('/admin/settings/wordfence/sync')->assertForbidden();
 });
+
+it('keeps only https links from the feed', function () {
+    saveWordfenceKey();
+    $records = wordfenceRecords();
+    $id = '11111111-1111-1111-1111-111111111111';
+    $records[$id]['references'] = ['javascript:alert(1)', 'http://plain.example', 'https://ok.example/a'];
+    $records[$id]['cve_link'] = 'javascript:alert(1)';
+    Http::fake([WordfenceFeed::URL => Http::response(json_encode($records))]);
+
+    app(WordfenceFeed::class)->sync();
+
+    $advisory = WpVulnerability::query()->findOrFail($id);
+    expect($advisory->references)->toBe(['https://ok.example/a'])
+        ->and($advisory->cve_link)->toBeNull();
+});
