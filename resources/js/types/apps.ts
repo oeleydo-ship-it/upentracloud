@@ -148,6 +148,13 @@ export type AppDetail = AppSummary & {
     repositoryProvider: 'github' | 'git' | 'template';
     template: AppTemplateInfo | null;
     autoDeploy: boolean;
+    /** Pushed to the branch while deploys are manual, and not deployed yet. */
+    pendingCommit: {
+        sha: string;
+        shortSha: string;
+        message: string | null;
+        pushedAt: string | null;
+    } | null;
     webDirectory: string | null;
     healthCheckPath: string;
     deployScript: string | null;

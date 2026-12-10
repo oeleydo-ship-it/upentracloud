@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Actions;
 
-use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Billing\Services\PlanLimitGuard;
+use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Enums\StageStatus;
 use App\Domains\Deployments\Events\DeploymentStatusChanged;
@@ -68,6 +68,14 @@ final class QueueDeployment
                 'build_boost' => $rollbackOf !== null ? null : ($boost ?? $app->build_boost),
             ]);
             $deployment->save();
+
+            // A deploy of the branch head (or of the waiting commit itself) takes the commit
+            // a manual-deploy push left waiting; a rollback or older redeploy doesn't.
+            if ($rollbackOf === null && ($sha === null || $sha === $app->pending_commit_sha)) {
+                Application::withoutTeamScope()->whereKey($app->id)
+                    ->update(['pending_commit_sha' => null, 'pending_commit_message' => null, 'pending_commit_at' => null]);
+                $app->forceFill(['pending_commit_sha' => null, 'pending_commit_message' => null, 'pending_commit_at' => null])->syncOriginalAttributes(['pending_commit_sha', 'pending_commit_message', 'pending_commit_at']);
+            }
 
             foreach (DeploymentStatus::stages() as $stage) {
                 $deployment->stages()->create(['stage' => $stage, 'status' => StageStatus::Pending, 'output' => '']);

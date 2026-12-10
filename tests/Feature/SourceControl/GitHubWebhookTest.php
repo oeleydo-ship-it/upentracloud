@@ -83,10 +83,10 @@ it('ignores pushes that should not deploy', function (array $payload) {
     'a branch that only ends in main' => [['ref' => 'refs/heads/not-main']],
 ]);
 
-it('ignores pushes when auto-deploy is off', function () {
+it('records but does not deploy pushes when auto-deploy is off', function () {
     $app = Application::factory()->create(['auto_deploy' => false]);
 
-    sendHook($app, pushPayload())->assertStatus(202)->assertJson(['status' => 'ignored']);
+    sendHook($app, pushPayload())->assertStatus(202)->assertJson(['status' => 'recorded']);
     expect(Deployment::withoutTeamScope()->exists())->toBeFalse();
 });
 

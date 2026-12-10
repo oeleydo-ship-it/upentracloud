@@ -17,6 +17,7 @@ import {
     Download,
     ExternalLink,
     FileText,
+    GitCommitHorizontal,
     Globe,
     HardDrive,
     Lock,
@@ -624,6 +625,25 @@ export default function ShowApp({
                                     ({app.branch})
                                 </span>
                             )}
+                            {!app.template ? (
+                                <>
+                                    <span>·</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => changeTab('settings')}
+                                        title={
+                                            app.autoDeploy
+                                                ? `Every push to ${app.branch} deploys. Change this in Settings.`
+                                                : `Pushes to ${app.branch} wait for Deploy now. Change this in Settings.`
+                                        }
+                                        className="font-medium text-foreground hover:underline"
+                                    >
+                                        {app.autoDeploy
+                                            ? 'Deploys: Automatic on push'
+                                            : 'Deploys: Manual'}
+                                    </button>
+                                </>
+                            ) : null}
                             <span>·</span>
                             <Link
                                 href={`/servers/${app.server.ulid}`}
@@ -840,6 +860,44 @@ export default function ShowApp({
                         message={errors.plan}
                         quota={deployQuota?.reached ? deployQuota : null}
                     />
+                ) : null}
+
+                {app.pendingCommit && !app.autoDeploy ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+                        <div className="flex min-w-0 items-center gap-2">
+                            <GitCommitHorizontal className="size-4 shrink-0 text-primary" />
+                            <span className="min-w-0 truncate">
+                                New commit on{' '}
+                                <span className="font-medium">
+                                    {app.branch}
+                                </span>
+                                :{' '}
+                                {app.pendingCommit.message ? (
+                                    <span className="font-medium">
+                                        {app.pendingCommit.message}
+                                    </span>
+                                ) : null}{' '}
+                                <span className="font-mono text-xs text-muted-foreground">
+                                    {app.pendingCommit.shortSha}
+                                </span>
+                            </span>
+                        </div>
+                        {can.deploy ? (
+                            <Button
+                                size="sm"
+                                className="rounded-full px-4"
+                                onClick={() =>
+                                    router.post(
+                                        `/apps/${app.ulid}/deployments`,
+                                        {},
+                                        { preserveScroll: true },
+                                    )
+                                }
+                            >
+                                Deploy now
+                            </Button>
+                        ) : null}
+                    </div>
                 ) : null}
 
                 {errors.runtime || errors.settings ? (
@@ -2219,9 +2277,9 @@ function SettingsPanel({
                                             push
                                         </Label>
                                         <p className="text-xs text-muted-foreground">
-                                            Pushes to{' '}
-                                            {form.data.branch || 'the branch'}{' '}
-                                            automatically trigger a new release.
+                                            {form.data.auto_deploy
+                                                ? `Automatic: every push to ${form.data.branch || 'the branch'} starts a new release.`
+                                                : `Manual: a push to ${form.data.branch || 'the branch'} shows up on this page and deploys only when you click Deploy now or Redeploy.`}
                                         </p>
                                     </div>
                                 </div>

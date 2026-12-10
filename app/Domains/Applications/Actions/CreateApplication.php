@@ -75,7 +75,8 @@ final class CreateApplication
                 },
                 'repository_full_name' => $input['repository_full_name'] ?? null,
                 'branch' => $input['branch'],
-                'auto_deploy' => ($input['source'] ?? 'git') === 'git',
+                // Pushes don't deploy until the team turns Automatic on in Settings.
+                'auto_deploy' => false,
                 'health_check_path' => $input['health_check_path'] ?? '/',
                 'port_blue' => $blue,
                 'port_green' => $green,

@@ -84,6 +84,13 @@ final class ApplicationPresenter
             'repositoryUrl' => $app->repository_url,
             'repositoryProvider' => $app->repository_provider,
             'autoDeploy' => $app->auto_deploy,
+            // Pushed to the branch while deploys are manual, and not deployed yet.
+            'pendingCommit' => $app->pending_commit_sha !== null ? [
+                'sha' => $app->pending_commit_sha,
+                'shortSha' => substr($app->pending_commit_sha, 0, 7),
+                'message' => $app->pending_commit_message,
+                'pushedAt' => $app->pending_commit_at?->toIso8601String(),
+            ] : null,
             'webDirectory' => $app->web_directory,
             'healthCheckPath' => $app->health_check_path,
             'deployScript' => $app->deploy_script,

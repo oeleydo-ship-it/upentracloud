@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -66,7 +67,6 @@ class GitHubWebhookController extends Controller
         $sha = (string) $request->json('after', '');
 
         if ($event !== 'push'
-            || ! $app->auto_deploy
             || $request->json('ref') !== "refs/heads/{$app->branch}"
             || $request->json('deleted') === true
             || preg_match('/^[0-9a-f]{40}$/', $sha) !== 1
@@ -75,6 +75,18 @@ class GitHubWebhookController extends Controller
         }
 
         $message = $request->json('head_commit.message');
+
+        // Manual deploys: keep the commit so the app page can offer it, deploy nothing.
+        if (! $app->auto_deploy) {
+            $app->forceFill([
+                'pending_commit_sha' => $sha,
+                'pending_commit_message' => is_string($message) ? Str::limit(strtok($message, "\n") ?: '', 490) : null,
+                'pending_commit_at' => now(),
+            ])->save();
+
+            return response()->json(['status' => 'recorded'], 202);
+        }
+
         try {
             $deployment = $queueDeployment->handle($app, 'push', sha: $sha, message: is_string($message) ? $message : null);
         } catch (ValidationException $e) {

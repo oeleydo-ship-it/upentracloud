@@ -36,6 +36,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $repository_full_name
  * @property string $branch
  * @property bool $auto_deploy
+ * @property string|null $pending_commit_sha pushed to the branch but not deployed (manual deploys)
+ * @property string|null $pending_commit_message
+ * @property Carbon|null $pending_commit_at
  * @property string $webhook_secret
  * @property string $deploy_key_public
  * @property string $deploy_key_private
@@ -85,6 +88,7 @@ class Application extends Model
 
     /** @var array<string, mixed> */
     protected $attributes = [
+        'auto_deploy' => false,
         'client_max_body_size' => '64m',
         'proxy_read_timeout' => 300,
         'force_https' => true,
@@ -100,6 +104,7 @@ class Application extends Model
             'detected_type' => AppType::class,
             'build_boost' => BoostSize::class,
             'auto_deploy' => 'boolean',
+            'pending_commit_at' => 'datetime',
             'proxy_read_timeout' => 'integer',
             'force_https' => 'boolean',
             'security_headers' => 'boolean',
