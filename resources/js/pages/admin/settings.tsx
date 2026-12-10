@@ -13,6 +13,10 @@ import {
     type CloudflareSettings,
 } from "@/components/upentra/cloudflare-settings";
 import {
+    WordfenceSettingsPanel,
+    type WordfenceSettings,
+} from "@/components/upentra/wordfence-settings";
+import {
     GitHubSettingsPanel,
     type GitHubSettings,
 } from "@/components/upentra/github-settings";
@@ -31,6 +35,7 @@ type TabKey =
     | "managed"
     | "billing"
     | "cloudflare"
+    | "wordfence"
     | "github"
     | "providers"
     | "build-boost";
@@ -120,6 +125,7 @@ export default function AdminSettings({
     providerOAuth,
     general,
     cloudflare,
+    wordfence,
     github,
     buildBoost,
 }: {
@@ -131,6 +137,7 @@ export default function AdminSettings({
         logo_url?: string | null;
     };
     cloudflare?: CloudflareSettings;
+    wordfence?: WordfenceSettings;
     settings: SettingsProps;
     managedReadiness?: ManagedReadiness;
     billing?: BillingSettings;
@@ -153,6 +160,7 @@ export default function AdminSettings({
             },
             { key: "billing", label: "Billing", shown: !!billing },
             { key: "cloudflare", label: "Cloudflare", shown: !!cloudflare },
+            { key: "wordfence", label: "WordPress security", shown: !!wordfence },
             { key: "github", label: "GitHub", shown: !!github },
             {
                 key: "providers",
@@ -761,6 +769,10 @@ export default function AdminSettings({
 
                     {tab === "cloudflare" && cloudflare ? (
                         <CloudflareSettingsPanel settings={cloudflare} />
+                    ) : null}
+
+                    {tab === "wordfence" && wordfence ? (
+                        <WordfenceSettingsPanel settings={wordfence} />
                     ) : null}
 
                     {tab === "github" && github ? (

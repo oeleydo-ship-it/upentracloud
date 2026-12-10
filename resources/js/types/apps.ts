@@ -143,6 +143,8 @@ export type AdminLogin = {
 };
 
 export type AppDetail = AppSummary & {
+    /** WordPress or WooCommerce template app: shows the Security tab. */
+    wordpress: boolean;
     detectedType: string | null;
     repositoryUrl: string | null;
     repositoryProvider: 'github' | 'git' | 'template';

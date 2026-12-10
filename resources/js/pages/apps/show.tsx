@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { CronPanel } from '@/components/upentra/cron-panel';
 import type { CronApp } from '@/components/upentra/cron-panel';
+import { SecurityPanel } from '@/components/upentra/wordpress-security/security-panel';
 import type { CronJobRow } from '@/types/operate';
 import { postJson } from '@/lib/json-request';
 import { useLiveEcho } from '@/lib/realtime';
@@ -86,6 +87,7 @@ type Tab =
     | 'environment'
     | 'domains'
     | 'cron'
+    | 'security'
     | 'settings';
 
 const TABS: { key: Tab; label: string }[] = [
@@ -96,6 +98,7 @@ const TABS: { key: Tab; label: string }[] = [
     { key: 'environment', label: 'Environment' },
     { key: 'domains', label: 'Domains' },
     { key: 'cron', label: 'Cron' },
+    { key: 'security', label: 'Security' },
     { key: 'settings', label: 'Settings' },
 ];
 
@@ -910,7 +913,9 @@ export default function ShowApp({
                         aria-label="App sections"
                         className="flex gap-1 overflow-x-auto overflow-y-hidden border-b"
                     >
-                        {TABS.map((t) => (
+                        {TABS.filter(
+                            (t) => t.key !== 'security' || app.wordpress,
+                        ).map((t) => (
                             <button
                                 key={t.key}
                                 id={`tab-${t.key}`}
@@ -1791,6 +1796,11 @@ export default function ShowApp({
                                     This app isn&apos;t on a server yet.
                                 </p>
                             )
+                        ) : null}
+
+                        {/* SECURITY TAB (WordPress and WooCommerce apps only) */}
+                        {tab === 'security' && app.wordpress ? (
+                            <SecurityPanel appUlid={app.ulid} />
                         ) : null}
 
                         {/* SETTINGS TAB */}
