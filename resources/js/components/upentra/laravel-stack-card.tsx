@@ -24,9 +24,20 @@ import type {
 
 type ServiceKey = 'queue' | 'horizon' | 'reverb';
 
-type ServiceState = 'off' | 'queued' | 'running' | 'problem' | 'unknown';
+type ServiceState =
+    | 'off'
+    | 'queued'
+    | 'installing'
+    | 'running'
+    | 'problem'
+    | 'unknown';
 
 type ServiceStatus = { state: ServiceState; message: string };
+
+type PluginStatus = { state: 'installing' | 'problem'; message: string };
+
+// Installs run on the server in the background; the card asks again until they finish.
+const POLL_MS = 10_000;
 
 const BADGE: Record<
     ServiceState | 'checking',
@@ -35,6 +46,10 @@ const BADGE: Record<
     off: { label: 'Off', className: 'bg-muted text-muted-foreground' },
     queued: {
         label: 'Queued',
+        className: 'bg-sky-500/15 text-sky-700 dark:text-sky-400',
+    },
+    installing: {
+        label: 'Installing…',
         className: 'bg-sky-500/15 text-sky-700 dark:text-sky-400',
     },
     checking: {
@@ -106,14 +121,21 @@ export function LaravelStackCard({
         ServiceKey,
         ServiceStatus
     > | null>(null);
+    const [pluginStatus, setPluginStatus] = useState<
+        Record<string, PluginStatus>
+    >({});
     const [checking, setChecking] = useState(false);
+    const anyPlugins = (app.laravelPlugins ?? []).length > 0;
 
-    const checkStatus = useCallback(async () => {
-        if (!isLive || !anyEnabled) {
+    const checkStatus = useCallback(async (quiet = false) => {
+        if (!isLive || (!anyEnabled && !anyPlugins)) {
             setStatus(null);
+            setPluginStatus({});
             return;
         }
-        setChecking(true);
+        if (!quiet) {
+            setChecking(true);
+        }
         try {
             const response = await fetch(
                 `/apps/${app.ulid}/laravel/services/status`,
@@ -124,16 +146,40 @@ export function LaravelStackCard({
             }
             const json = await response.json();
             setStatus(json.services);
+            setPluginStatus(json.plugins ?? {});
         } catch {
-            setStatus(null);
+            if (!quiet) {
+                setStatus(null);
+            }
         } finally {
             setChecking(false);
         }
-    }, [app.ulid, isLive, anyEnabled]);
+    }, [app.ulid, isLive, anyEnabled, anyPlugins]);
 
     useEffect(() => {
         void checkStatus();
-    }, [checkStatus, services.queue, services.horizon, services.reverb]);
+    }, [
+        checkStatus,
+        services.queue,
+        services.horizon,
+        services.reverb,
+        app.laravelPlugins,
+    ]);
+
+    const installRunning =
+        Object.values(status ?? {}).some((s) => s.state === 'installing') ||
+        Object.values(pluginStatus).some((s) => s.state === 'installing');
+
+    useEffect(() => {
+        if (!installRunning) {
+            return;
+        }
+        const timer = window.setInterval(
+            () => void checkStatus(true),
+            POLL_MS,
+        );
+        return () => window.clearInterval(timer);
+    }, [installRunning, checkStatus]);
 
     const stateOf = (key: ServiceKey): ServiceState | 'checking' => {
         if (!services[key]) {
@@ -184,7 +230,10 @@ export function LaravelStackCard({
                         setCustomPackage('');
                     }
                 },
-                onFinish: () => setBusyKey(null),
+                onFinish: () => {
+                    setBusyKey(null);
+                    void checkStatus();
+                },
             },
         );
     };
@@ -234,7 +283,9 @@ export function LaravelStackCard({
                     const state = stateOf(svc.key);
                     const badge = BADGE[state];
                     const detail =
-                        state === 'problem' || state === 'unknown'
+                        state === 'problem' ||
+                        state === 'unknown' ||
+                        state === 'installing'
                             ? (status?.[svc.key]?.message ??
                               'Could not check the server.')
                             : null;
@@ -370,6 +421,7 @@ export function LaravelStackCard({
                 <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                     {catalog.map((plugin) => {
                         const busy = busyKey === `plugin:${plugin.package}`;
+                        const live = pluginStatus[plugin.package];
                         return (
                             <div
                                 key={plugin.package}
@@ -399,10 +451,20 @@ export function LaravelStackCard({
                                             disabled={busyKey !== null}
                                         />
                                     ) : null}
+                                    {live?.state === 'problem' ? (
+                                        <p className="mt-2 rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+                                            {live.message}
+                                        </p>
+                                    ) : null}
                                 </div>
-                                {plugin.installed ? (
+                                {plugin.installed && live === undefined ? (
                                     <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                                         {isLive ? 'Installed' : 'Queued'}
+                                    </span>
+                                ) : plugin.installed &&
+                                  live?.state === 'installing' ? (
+                                    <span className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-400">
+                                        Installing…
                                     </span>
                                 ) : canUpdate ? (
                                     <Button
@@ -415,7 +477,11 @@ export function LaravelStackCard({
                                             installPlugin(plugin.package)
                                         }
                                     >
-                                        {busy ? 'Installing…' : 'Install'}
+                                        {busy
+                                            ? 'Installing…'
+                                            : live?.state === 'problem'
+                                              ? 'Retry'
+                                              : 'Install'}
                                     </Button>
                                 ) : null}
                             </div>
@@ -430,8 +496,24 @@ export function LaravelStackCard({
                             <div className="min-w-0 truncate font-mono text-xs font-medium">
                                 {pkg}
                             </div>
-                            <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                                {isLive ? 'Installed' : 'Queued'}
+                            <span
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                    pluginStatus[pkg]?.state === 'problem'
+                                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                                        : pluginStatus[pkg]?.state ===
+                                            'installing'
+                                          ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
+                                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                }`}
+                                title={pluginStatus[pkg]?.message}
+                            >
+                                {pluginStatus[pkg]?.state === 'problem'
+                                    ? 'Failed'
+                                    : pluginStatus[pkg]?.state === 'installing'
+                                      ? 'Installing…'
+                                      : isLive
+                                        ? 'Installed'
+                                        : 'Queued'}
                             </span>
                         </div>
                     ))}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Applications\Services;
 
 use App\Domains\Applications\Enums\AppType;
+use App\Domains\Applications\Jobs\InstallLaravelServiceOnLive;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Models\EnvironmentVariable;
 use App\Domains\Audit\Services\AuditLogger;
@@ -23,6 +24,7 @@ use App\Domains\Shared\Support\Shell;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -226,25 +228,14 @@ final class LaravelAppSetup
         }
 
         if ($enabled) {
-            // The .env goes up first: Horizon needs QUEUE_CONNECTION=redis, Reverb its REVERB_* keys.
-            $this->runOnLive($app, ucfirst($service)." on {$app->name}", match ($service) {
-                'horizon' => 'laravel/horizon',
-                'reverb' => 'laravel/reverb',
-                default => null,
-            }, $service === 'horizon' ? AppDashboards::installScript('horizon') : '', [$service], $by, pushEnv: true);
+            // Composer and optimize take minutes: longer than a web request may wait.
+            $this->startOnLive($app, 'service', $service, $by);
 
-            if ($service !== 'queue') {
-                // The /horizon login, or Reverb's websocket proxy.
-                $this->refreshSite($app);
-            }
-
-            $this->ensureWorker($app, $service, $by);
-            $this->audit->record('app.laravel_service_enabled', $app, ['service' => $service]);
-
-            return ucfirst($service).' installed and started via Supervisor.';
+            return 'Installing '.ucfirst($service)." on {$app->server->name}. This takes a few minutes; the status here updates when it's done.";
         }
 
         $this->removeWorker($app, $service, $by);
+        self::clearError($app, $service);
         if ($service !== 'queue') {
             // Drops the /horizon location and its htpasswd file, or Reverb's proxy.
             $this->refreshSite($app);
@@ -286,6 +277,45 @@ final class LaravelAppSetup
             return "{$package} queued — it will be installed automatically on the next deployment.";
         }
 
+        $this->startOnLive($app, 'plugin', $package, $by);
+
+        return "Installing {$package} on {$app->server->name}. This takes a few minutes; the status here updates when it's done.";
+    }
+
+    /**
+     * The slow part of enabling a service on a live release, run by InstallLaravelServiceOnLive.
+     *
+     * @throws ValidationException
+     */
+    public function installServiceOnLive(Application $app, string $service, ?User $by = null): void
+    {
+        if (($app->laravel_services[$service] ?? false) !== true) {
+            return; // Turned off again while this waited on the queue.
+        }
+
+        // The .env goes up first: Horizon needs QUEUE_CONNECTION=redis, Reverb its REVERB_* keys.
+        $this->runOnLive($app, ucfirst($service)." on {$app->name}", match ($service) {
+            'horizon' => 'laravel/horizon',
+            'reverb' => 'laravel/reverb',
+            default => null,
+        }, $service === 'horizon' ? AppDashboards::installScript('horizon') : '', [$service], $by, pushEnv: true);
+
+        if ($service !== 'queue') {
+            // The /horizon login, or Reverb's websocket proxy.
+            $this->refreshSite($app);
+        }
+
+        $this->ensureWorker($app, $service, $by);
+        $this->audit->record('app.laravel_service_enabled', $app, ['service' => $service]);
+    }
+
+    /**
+     * The slow part of installing a plugin on a live release, run by InstallLaravelServiceOnLive.
+     *
+     * @throws ValidationException
+     */
+    public function installPluginOnLive(Application $app, string $package, ?User $by = null): void
+    {
         $postInstall = self::PLUGINS[$package]['install'] ?? '';
         if ($package === 'laravel/pulse') {
             $postInstall = trim($postInstall."\n".AppDashboards::installScript('pulse'));
@@ -295,8 +325,53 @@ final class LaravelAppSetup
             $this->refreshSite($app);
         }
         $this->audit->record('app.laravel_plugin_installed', $app, ['package' => $package]);
+    }
 
-        return "{$package} installed on {$app->server->name}.";
+    /** Whether an install of $target (a service or package) is queued or running. */
+    public static function pending(Application $app, string $target): bool
+    {
+        return Cache::has(self::cacheKey($app, $target, 'pending'));
+    }
+
+    /** Why the last install of $target failed, if it did. */
+    public static function lastError(Application $app, string $target): ?string
+    {
+        $error = Cache::get(self::cacheKey($app, $target, 'error'));
+
+        return is_string($error) ? $error : null;
+    }
+
+    public static function recordError(Application $app, string $target, string $message): void
+    {
+        Cache::put(self::cacheKey($app, $target, 'error'), $message, now()->addDay());
+    }
+
+    public static function clearError(Application $app, string $target): void
+    {
+        Cache::forget(self::cacheKey($app, $target, 'error'));
+    }
+
+    public static function finishPending(Application $app, string $target): void
+    {
+        Cache::forget(self::cacheKey($app, $target, 'pending'));
+    }
+
+    private static function cacheKey(Application $app, string $target, string $what): string
+    {
+        return "laravel-install:{$app->id}:{$target}:{$what}";
+    }
+
+    /**
+     * @param  'service'|'plugin'  $kind
+     */
+    private function startOnLive(Application $app, string $kind, string $target, ?User $by): void
+    {
+        // Longer than the job may wait for a deploy's lock plus its own run.
+        Cache::put(self::cacheKey($app, $target, 'pending'), true, now()->addMinutes(90));
+        self::clearError($app, $target);
+        $this->audit->record('app.laravel_install_started', $app, ['kind' => $kind, 'target' => $target]);
+
+        InstallLaravelServiceOnLive::dispatch($app->id, $kind, $target, $by?->id);
     }
 
     /**

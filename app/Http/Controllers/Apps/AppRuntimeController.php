@@ -481,7 +481,7 @@ class AppRuntimeController extends Controller
     {
         Gate::authorize('view', $app);
 
-        return response()->json(['services' => $status->check($app)]);
+        return response()->json(['services' => $status->check($app), 'plugins' => $status->plugins($app)]);
     }
 
     /**

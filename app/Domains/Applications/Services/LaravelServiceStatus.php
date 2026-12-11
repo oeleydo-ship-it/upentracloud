@@ -27,9 +27,49 @@ final class LaravelServiceStatus
     ) {}
 
     /**
-     * @return array<string, array{state: 'off'|'queued'|'running'|'problem'|'unknown', message: string}>
+     * @return array<string, array{state: 'off'|'queued'|'installing'|'running'|'problem'|'unknown', message: string}>
      */
     public function check(Application $app): array
+    {
+        $result = $this->checkServer($app);
+
+        foreach ($result as $service => $status) {
+            if ($status['state'] === 'off') {
+                continue;
+            }
+            if (LaravelAppSetup::pending($app, $service)) {
+                $result[$service] = ['state' => 'installing', 'message' => "Installing on {$app->server->name}. This takes a few minutes."];
+            } elseif ($status['state'] !== 'running' && ($error = LaravelAppSetup::lastError($app, $service)) !== null) {
+                $result[$service] = ['state' => 'problem', 'message' => $error.' Click Repair to try again.'];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Plugins whose install is still running or last failed, by package.
+     *
+     * @return array<string, array{state: 'installing'|'problem', message: string}>
+     */
+    public function plugins(Application $app): array
+    {
+        $result = [];
+        foreach ($app->laravel_plugins ?? [] as $package) {
+            if (LaravelAppSetup::pending($app, $package)) {
+                $result[$package] = ['state' => 'installing', 'message' => 'Installing…'];
+            } elseif (($error = LaravelAppSetup::lastError($app, $package)) !== null) {
+                $result[$package] = ['state' => 'problem', 'message' => $error];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<string, array{state: 'off'|'queued'|'running'|'problem'|'unknown', message: string}>
+     */
+    private function checkServer(Application $app): array
     {
         $enabled = array_values(array_filter(self::SERVICES, fn (string $s) => ($app->laravel_services[$s] ?? false) === true));
         $result = [];

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domains\Applications\Enums\AppType;
+use App\Domains\Applications\Jobs\InstallLaravelServiceOnLive;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Services\LaravelAppSetup;
 use App\Domains\Deployments\Enums\DeploymentStatus;
@@ -16,6 +17,7 @@ use App\Domains\Ssh\Data\CommandResult;
 use App\Domains\Ssh\Testing\FakeSshService;
 use App\Domains\Teams\Models\Team;
 use App\Models\User;
+use Illuminate\Support\Facades\Queue;
 
 /** @return array{user: User, app: Application} */
 function servicesApp(bool $live = true, string $php = '8.3'): array
@@ -85,9 +87,42 @@ it('reports a failed install instead of claiming the service is running', functi
 
     $this->actingAs($user)
         ->post("/apps/{$app->ulid}/laravel/service", ['service' => 'horizon', 'enabled' => true])
-        ->assertSessionHasErrors('runtime');
+        ->assertSessionHasNoErrors();
 
     expect(Worker::withoutTeamScope()->where('application_id', $app->id)->exists())->toBeFalse();
+
+    // The install ran on the queue, so the panel learns of the failure from the status check.
+    $ssh->respondTo('/::service-status::/', new CommandResult(0, '::status:: horizon not_installed', false));
+    $this->actingAs($user)->getJson("/apps/{$app->ulid}/laravel/services/status")
+        ->assertOk()
+        ->assertJsonPath('services.horizon.state', 'problem')
+        ->assertJsonPath('services.horizon.message', fn (string $m) => str_contains($m, 'Failed to install laravel/horizon') && str_contains($m, 'Repair'));
+});
+
+it('answers Install & Enable at once and installs on the queue, since Composer outlasts the proxy timeout', function (): void {
+    Queue::fake();
+    $ssh = FakeSshService::install();
+    ['user' => $user, 'app' => $app] = servicesApp();
+
+    $this->actingAs($user)
+        ->post("/apps/{$app->ulid}/laravel/service", ['service' => 'horizon', 'enabled' => true])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    expect(collect($ssh->scripts)->contains(fn (array $s) => str_contains($s['script'], 'composer')))->toBeFalse();
+    Queue::assertPushed(InstallLaravelServiceOnLive::class, fn (InstallLaravelServiceOnLive $job) => $job->appId === $app->id
+        && $job->kind === 'service' && $job->target === 'horizon');
+
+    $this->actingAs($user)->getJson("/apps/{$app->ulid}/laravel/services/status")
+        ->assertOk()
+        ->assertJsonPath('services.horizon.state', 'installing');
+
+    $this->actingAs($user)
+        ->post("/apps/{$app->ulid}/laravel/plugin", ['package' => 'laravel/telescope'])
+        ->assertSessionHasNoErrors();
+    Queue::assertPushed(InstallLaravelServiceOnLive::class, fn (InstallLaravelServiceOnLive $job) => $job->kind === 'plugin' && $job->target === 'laravel/telescope');
+    $this->actingAs($user)->getJson("/apps/{$app->ulid}/laravel/services/status")
+        ->assertJsonPath('plugins.laravel/telescope.state', 'installing');
 });
 
 it('creates a Supervisor queue:work program with the app PHP version', function (): void {
