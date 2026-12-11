@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Domains\Console;
 
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Domains\Services\PreviewUrl;
 use App\Domains\Notifications\Enums\NotificationEvent;
 use App\Domains\Notifications\Services\Notifier;
 use App\Domains\Servers\Enums\ServerStatus;
@@ -66,7 +67,9 @@ final class CheckCertificates extends Command
             ->where('certificate_expires_at', '>', $window)
             ->update(['expiry_notified_at' => null]);
 
-        $expiring = Domain::withoutTeamScope()->with('application')
+        // A free address switched off with "Disable Upentra Preview URL" serves no one, so its
+        // certificate (still renewed by certbot) isn't worth a warning.
+        $expiring = PreviewUrl::withoutHidden(Domain::withoutTeamScope())->with('application')
             ->where('certificate_status', 'issued')->whereNull('expiry_notified_at')
             ->where('certificate_expires_at', '>', now())->where('certificate_expires_at', '<=', $window)
             ->get();

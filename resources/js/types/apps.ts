@@ -171,6 +171,8 @@ export type AppDetail = AppSummary & {
     clientMaxBodySize: string;
     proxyReadTimeout: number;
     forceHttps: boolean;
+    /** "Disable Upentra Preview URL": the free address switched off. */
+    previewUrl: PreviewUrlState;
     securityHeaders: boolean;
     maintenanceMode: boolean;
     basicAuthEnabled: boolean;
@@ -213,6 +215,14 @@ export type AppContainerRow = {
     status: string;
     state: string;
     ports: string;
+};
+
+export type PreviewUrlState = {
+    disabled: boolean;
+    /** Only with a verified custom domain that has HTTPS. */
+    canDisable: boolean;
+    /** Why it can't be turned on, when canDisable is false. */
+    reason: string | null;
 };
 
 export type AppDomain = {

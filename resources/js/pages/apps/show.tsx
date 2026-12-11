@@ -1855,6 +1855,7 @@ export default function ShowApp({
                                 domains={domains}
                                 serverIp={app.serverIp}
                                 canManage={can.manageDomains}
+                                previewUrl={app.previewUrl}
                                 quota={domainQuota}
                             />
                         ) : null}

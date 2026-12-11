@@ -10,6 +10,7 @@ use App\Domains\Applications\Services\AppDashboards;
 use App\Domains\Applications\Services\ProjectDetector;
 use App\Domains\Deployments\Scripts\NginxSite;
 use App\Domains\Domains\Services\OriginCertificate;
+use App\Domains\Domains\Services\PreviewUrl;
 
 /** Builds the nginx site for an app from its type, runtime settings and domains. */
 final class SiteConfig
@@ -81,6 +82,12 @@ final class SiteConfig
         /** @var list<string> $domains */
         $domains = array_values($app->domains()->whereNotNull('verified_at')->orderBy('id')->pluck('hostname')->all());
         $names = [self::internalHostname($app), ...$domains];
+        // "Disable Upentra Preview URL": the free address stays a server name nginx knows,
+        // but only for a 404, so it never reaches the app (nor the server's default site).
+        /** @var list<string> $disabled */
+        $disabled = PreviewUrl::hidden($app)
+            ? array_values($app->domains()->whereNotNull('verified_at')->where('kind', 'platform')->pluck('hostname')->all())
+            : [];
         /** @var list<string> $certificates */
         $certificates = array_values($app->domains()->whereNotNull('verified_at')->where('certificate_status', 'issued')->pluck('hostname')->all());
         // Only once the origin certificate exists: nginx -t fails on a missing certificate file.
@@ -100,6 +107,7 @@ final class SiteConfig
             'dashboards' => AppDashboards::protectedNames($app),
             'noIndex' => $app->staging_for_id !== null,
             // Laravel Reverb's websocket path and HTTP API, proxied to its local port.
+            'disabled' => $disabled,
             'reverbPort' => ($app->laravel_services['reverb'] ?? false) === true && isset($app->laravel_services['reverb_port'])
                 ? (int) $app->laravel_services['reverb_port']
                 : null,

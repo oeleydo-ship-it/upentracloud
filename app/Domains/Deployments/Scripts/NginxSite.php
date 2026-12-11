@@ -36,6 +36,12 @@ final class NginxSite
      * Hostnames listed in `origin` are free addresses behind the Cloudflare proxy: HTTPS
      * with the platform's Cloudflare origin certificate, plain HTTP redirected.
      *
+     * Hostnames listed in `disabled` (a free address switched off with "Disable Upentra
+     * Preview URL") never reach the app: they get their own servers that answer 404 on
+     * HTTP and, with the certificate they hold (`certificates`/`origin`), on HTTPS. Without
+     * these blocks nginx would hand the hostname to the default server, another app. The
+     * ACME challenge path stays open so the certificate keeps renewing for when it returns.
+     *
      * @param  array{
      *     slug: string,
      *     mode: 'php'|'static'|'proxy',
@@ -44,6 +50,7 @@ final class NginxSite
      *     spa?: bool,
      *     certificates?: list<string>,
      *     origin?: list<string>,
+     *     disabled?: list<string>,
      *     clientMaxBodySize?: string,
      *     proxyReadTimeout?: int,
      *     forceHttps?: bool,
@@ -59,7 +66,8 @@ final class NginxSite
     public static function render(array $site): string
     {
         $slug = self::check($site['slug'], self::SLUG, 'app slug');
-        $names = array_values(array_unique(array_map(fn (string $name) => self::check(strtolower($name), self::HOSTNAME, 'hostname'), $site['serverNames'])));
+        $disabled = array_values(array_unique(array_map(fn (string $name) => self::check(strtolower($name), self::HOSTNAME, 'hostname'), $site['disabled'] ?? [])));
+        $names = array_values(array_diff(array_unique(array_map(fn (string $name) => self::check(strtolower($name), self::HOSTNAME, 'hostname'), $site['serverNames'])), $disabled));
         $secure = array_values(array_intersect($names, array_map(strtolower(...), $site['certificates'] ?? [])));
         $origin = array_values(array_diff(array_intersect($names, array_map(strtolower(...), $site['origin'] ?? [])), $secure));
         $forceHttps = $site['forceHttps'] ?? true;
@@ -126,6 +134,24 @@ final class NginxSite
             // `listen … http2`, not `http2 on;` (nginx 1.25+): Ubuntu 24.04 ships nginx 1.24.
             $config .= "\nserver {\n    listen 443 ssl http2;\n    listen [::]:443 ssl http2;\n    server_name {$host};\n"
                 ."    ssl_certificate /etc/letsencrypt/live/{$host}/fullchain.pem;\n    ssl_certificate_key /etc/letsencrypt/live/{$host}/privkey.pem;\n{$logs}\n{$acme}\n{$body}}\n";
+        }
+
+        $certificates = array_map(strtolower(...), $site['certificates'] ?? []);
+        $originNames = array_map(strtolower(...), $site['origin'] ?? []);
+        $refuse = "    location / {\n        return 404;\n    }\n";
+        foreach ($disabled as $host) {
+            $config .= "\n# Upentra preview URL disabled: {$host} no longer serves this app.\n"
+                ."server {\n    listen 80;\n    listen [::]:80;\n    server_name {$host};\n    access_log off;\n\n{$acme}\n{$refuse}}\n";
+
+            $tls = match (true) {
+                in_array($host, $certificates, true) => "    ssl_certificate /etc/letsencrypt/live/{$host}/fullchain.pem;\n    ssl_certificate_key /etc/letsencrypt/live/{$host}/privkey.pem;\n",
+                in_array($host, $originNames, true) => '    ssl_certificate '.self::ORIGIN_CERTIFICATE.";\n    ssl_certificate_key ".self::ORIGIN_KEY.";\n",
+                default => null,
+            };
+
+            if ($tls !== null) {
+                $config .= "\nserver {\n    listen 443 ssl http2;\n    listen [::]:443 ssl http2;\n    server_name {$host};\n{$tls}    access_log off;\n\n{$acme}\n{$refuse}}\n";
+            }
         }
 
         return $config;

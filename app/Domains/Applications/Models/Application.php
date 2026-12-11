@@ -54,6 +54,7 @@ use Illuminate\Support\Carbon;
  * @property string $client_max_body_size
  * @property int $proxy_read_timeout
  * @property bool $force_https
+ * @property bool $preview_url_disabled the free platform address is switched off (see PreviewUrl)
  * @property bool $security_headers
  * @property bool $maintenance_mode
  * @property bool $basic_auth_enabled
@@ -94,6 +95,7 @@ class Application extends Model
         'client_max_body_size' => '64m',
         'proxy_read_timeout' => 300,
         'force_https' => true,
+        'preview_url_disabled' => false,
         'security_headers' => false,
         'maintenance_mode' => false,
         'basic_auth_enabled' => false,
@@ -109,6 +111,7 @@ class Application extends Model
             'pending_commit_at' => 'datetime',
             'proxy_read_timeout' => 'integer',
             'force_https' => 'boolean',
+            'preview_url_disabled' => 'boolean',
             'security_headers' => 'boolean',
             'maintenance_mode' => 'boolean',
             'basic_auth_enabled' => 'boolean',

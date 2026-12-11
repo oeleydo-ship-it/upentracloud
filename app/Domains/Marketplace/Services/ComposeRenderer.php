@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Marketplace\Services;
 
 use App\Domains\Applications\Models\Application;
+use App\Domains\Domains\Services\PreviewUrl;
 use App\Domains\Marketplace\Models\Template;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -107,7 +108,10 @@ final class ComposeRenderer
     /** @return array{UPENTRA_PORT: string, UPENTRA_DOMAIN: string, UPENTRA_URL: string} */
     public function reserved(Application $app): array
     {
-        $domain = (string) $app->domains()->where('kind', 'platform')->value('hostname');
+        // The free address, or the custom domain once the free one is switched off.
+        $domain = (string) (PreviewUrl::hidden($app)
+            ? PreviewUrl::liveCustomDomain($app)?->hostname
+            : $app->domains()->where('kind', 'platform')->value('hostname'));
 
         return [
             'UPENTRA_PORT' => (string) $app->port_blue,

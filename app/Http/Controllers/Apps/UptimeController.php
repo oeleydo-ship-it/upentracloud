@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Apps;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Domains\Contracts\DnsResolver;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Domains\Services\PreviewUrl;
 use App\Domains\Monitoring\Jobs\CheckDomainUptime;
 use App\Domains\Monitoring\Services\AlertManager;
 use App\Domains\Monitoring\Services\UptimeProbe;
@@ -31,7 +32,7 @@ class UptimeController extends Controller
     ): JsonResponse {
         Gate::authorize('view', $app);
 
-        $domains = Domain::withoutGlobalScopes()
+        $domains = PreviewUrl::served(Domain::withoutGlobalScopes(), $app)
             ->where('application_id', $app->id)
             ->whereNotNull('verified_at')
             ->orderByRaw("kind = 'platform' desc")

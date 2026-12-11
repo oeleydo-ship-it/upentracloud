@@ -17,6 +17,7 @@ use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Models\DeploymentStage;
 use App\Domains\Deployments\Services\ReleaseHistory;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Domains\Services\PreviewUrl;
 use App\Domains\Domains\Services\ProxiedOwnershipCheck;
 use App\Domains\Marketplace\Services\AdminLogin;
 use App\Domains\Marketplace\Services\ComposeRenderer;
@@ -114,6 +115,12 @@ final class ApplicationPresenter
             'clientMaxBodySize' => $app->client_max_body_size ?: '64m',
             'proxyReadTimeout' => $app->proxy_read_timeout > 0 ? $app->proxy_read_timeout : 300,
             'forceHttps' => $app->force_https,
+            // "Disable Upentra Preview URL" on the Domains tab.
+            'previewUrl' => [
+                'disabled' => PreviewUrl::hidden($app),
+                'canDisable' => PreviewUrl::reason($app) === null,
+                'reason' => PreviewUrl::reason($app),
+            ],
             'securityHeaders' => $app->security_headers,
             'maintenanceMode' => $app->maintenance_mode,
             'basicAuthEnabled' => $app->basic_auth_enabled,
@@ -334,7 +341,7 @@ final class ApplicationPresenter
 
     private function url(Application $app): ?string
     {
-        $domain = $app->domains()->whereNotNull('verified_at')->orderByRaw("kind = 'custom' desc")->orderByRaw("certificate_status in ('issued', 'cloudflare') desc")->orderBy('id')->first();
+        $domain = PreviewUrl::served($app->domains()->getQuery(), $app)->whereNotNull('verified_at')->orderByRaw("kind = 'custom' desc")->orderByRaw("certificate_status in ('issued', 'cloudflare') desc")->orderBy('id')->first();
 
         return $domain === null ? null : (in_array($domain->certificate_status, ['issued', 'cloudflare'], true) ? 'https://' : 'http://').$domain->hostname;
     }

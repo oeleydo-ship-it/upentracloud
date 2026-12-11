@@ -9,6 +9,7 @@ use App\Domains\Applications\Models\Application;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Domains\Actions\AddDomain;
 use App\Domains\Domains\Actions\RemoveDomain;
+use App\Domains\Domains\Actions\SetPreviewUrl;
 use App\Domains\Domains\Actions\SetPrimaryDomain;
 use App\Domains\Domains\Actions\VerifyDomain;
 use App\Domains\Domains\Contracts\DnsResolver;
@@ -152,6 +153,25 @@ class DomainController extends Controller
             'type' => 'success',
             'message' => ($enabled ? 'Force HTTPS enabled' : 'Force HTTPS disabled')
                 .($reloadedLive ? " and applied live on {$app->server->name}." : '.'),
+        ]);
+
+        return back();
+    }
+
+    /** "Disable Upentra Preview URL": the free platform address on or off. */
+    public function previewUrl(Request $request, Application $app, SetPreviewUrl $setPreviewUrl): RedirectResponse
+    {
+        Gate::authorize('manageDomains', $app);
+        $validated = $request->validate(['disabled' => ['required', 'boolean']]);
+
+        $disabled = (bool) $validated['disabled'];
+        $setPreviewUrl->handle($app, $disabled);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $disabled
+                ? 'The Upentra preview URL is off. The app now answers only on your own domain.'
+                : 'The Upentra preview URL is back on.',
         ]);
 
         return back();

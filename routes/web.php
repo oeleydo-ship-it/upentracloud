@@ -135,6 +135,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps/{app}/domains/{domain}/test', [DomainController::class, 'testConnection'])->scopeBindings()->middleware('throttle:30,1')->name('apps.domains.test');
     Route::post('apps/{app}/domains/{domain}/primary', [DomainController::class, 'setPrimary'])->scopeBindings()->middleware('throttle:30,1')->name('apps.domains.primary');
     Route::post('apps/{app}/domains/{domain}/force-https', [DomainController::class, 'toggleForceHttps'])->scopeBindings()->middleware('throttle:30,1')->name('apps.domains.force-https');
+    Route::post('apps/{app}/preview-url', [DomainController::class, 'previewUrl'])->middleware('throttle:15,1')->name('apps.preview-url');
     Route::delete('apps/{app}/domains/{domain}', [DomainController::class, 'destroy'])->scopeBindings()->name('apps.domains.destroy');
     Route::post('apps/{app}/uptime/check', [UptimeController::class, 'check'])->middleware('throttle:20,1')->name('apps.uptime.check');
     Route::post('apps/{app}/ai/analyze', [AiAssistantController::class, 'analyze'])->middleware('throttle:15,1')->name('apps.ai.analyze');

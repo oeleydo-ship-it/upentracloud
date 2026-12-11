@@ -8,6 +8,7 @@ use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Domains\Contracts\DnsProvider;
 use App\Domains\Domains\Models\Domain;
 use App\Domains\Domains\Services\CloudflareConfig;
+use App\Domains\Domains\Services\PreviewUrl;
 use App\Domains\Domains\Services\SiteRefresher;
 use App\Domains\Provisioning\ScriptRenderer;
 use App\Domains\Ssh\Contracts\SshService;
@@ -36,6 +37,20 @@ final class RemoveDomain
         }
 
         $app = $domain->application;
+
+        // With "Disable Upentra Preview URL" on, the custom domain is the app's only public
+        // address: removing it would take the site offline (or silently re-expose the free
+        // address the customer chose to hide). The customer turns the toggle off first.
+        if ($domain->kind === 'custom' && ! $appDeleted && $app->preview_url_disabled) {
+            if (PreviewUrl::liveCustomDomain($app)?->is($domain)) {
+                throw ValidationException::withMessages(['hostname' => "Turn off \"Disable Upentra Preview URL\" before removing {$domain->hostname}: it's the only address this app answers on."]);
+            }
+
+            // Not serving yet (no HTTPS or not verified), so the free address is still live:
+            // drop the flag so a later domain doesn't hide it without being asked.
+            $app->forceFill(['preview_url_disabled' => false])->save();
+        }
+
         $wasPrimary = $domain->is_primary;
         $domain->delete();
         $this->audit->record('domain.removed', $app, ['hostname' => $domain->hostname]);

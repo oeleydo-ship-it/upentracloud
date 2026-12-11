@@ -6,6 +6,7 @@ namespace App\Domains\Monitoring\Services;
 
 use App\Domains\Applications\Models\Application;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Domains\Services\PreviewUrl;
 use App\Domains\Monitoring\Jobs\CheckDomainUptime;
 use App\Domains\Monitoring\Models\Alert;
 use App\Domains\Monitoring\Models\UptimeCheck;
@@ -87,7 +88,7 @@ final class UptimeReport
     /** @return Collection<int, Domain> */
     private function domains(Application $app): Collection
     {
-        return Domain::withoutGlobalScopes()->where('application_id', $app->id)->whereNotNull('verified_at')
+        return PreviewUrl::served(Domain::withoutGlobalScopes(), $app)->where('application_id', $app->id)->whereNotNull('verified_at')
             ->orderByRaw("kind = 'platform' desc")->orderBy('id')->get();
     }
 
