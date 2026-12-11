@@ -124,7 +124,8 @@ it('skips the post-deploy commands on a rollback', function (AppType $type) {
     $rollback = app(QueueDeployment::class)->handle($app, 'rollback', null, 'aaaaaaa', 'Old', rollbackOf: $old);
 
     expect($rollback->fresh()->status)->toBe(DeploymentStatus::Completed)
-        ->and(implode("\n", postDeployScripts($ssh)))->not->toContain('horizon:terminate');
+        // The deploy itself restarts Horizon when it is installed; the app's own command must not run.
+        ->and(implode("\n", postDeployScripts($ssh)))->not->toContain("-c 'php artisan horizon:terminate'");
 })->with([AppType::Laravel, AppType::Node]);
 
 it('renders the post-deploy scripts as valid bash that quotes hostile commands', function (string $name) {

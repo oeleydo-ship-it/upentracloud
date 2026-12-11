@@ -51,6 +51,7 @@ final class NginxSite
      *     basicAuth?: bool,
      *     maintenanceMode?: bool,
      *     dashboards?: list<string>,
+     *     reverbPort?: int|null,
      *     phpVersion?: string|null
      * }  $site
      */
@@ -88,7 +89,7 @@ final class NginxSite
         $body = $maintenanceMode
             ? self::maintenance()
             : match ($site['mode']) {
-                'php' => self::php($current.'/'.self::check(trim($site['webDirectory'] ?? 'public', '/'), self::WEB_DIRECTORY, 'web directory'), $authDirectives, $slug, $site['dashboards'] ?? [], $phpVersion, $phpMemoryLimit, $maxBody, $timeout),
+                'php' => self::php($current.'/'.self::check(trim($site['webDirectory'] ?? 'public', '/'), self::WEB_DIRECTORY, 'web directory'), $authDirectives, $slug, $site['dashboards'] ?? [], $phpVersion, $phpMemoryLimit, $maxBody, $timeout, $site['reverbPort'] ?? null),
                 'static' => self::static(self::root($current, $site['webDirectory'] ?? null), (bool) ($site['spa'] ?? false), $authDirectives),
                 'proxy' => self::proxy($slug, $timeout, $authDirectives),
             };
@@ -144,9 +145,13 @@ final class NginxSite
      * needs eval), so an app-wide nonce-based Content-Security-Policy leaves them blank. Behind
      * the login, the app's policy is swapped for one that allows inline scripts from this origin.
      *
+     * With `$reverbPort`, Laravel Reverb's websocket path (/app/) and HTTP API (/apps/) go to
+     * the Reverb server Supervisor runs on 127.0.0.1, so browsers and the app's broadcaster
+     * reach it on 443 through the app's own hostname. Reverb checks its app key itself.
+     *
      * @param  list<string>  $dashboards
      */
-    private static function php(string $root, string $authDirectives, string $slug, array $dashboards = [], string $phpVersion = '8.4', ?string $phpMemoryLimit = null, string $maxBody = '64m', int $timeout = 300): string
+    private static function php(string $root, string $authDirectives, string $slug, array $dashboards = [], string $phpVersion = '8.4', ?string $phpMemoryLimit = null, string $maxBody = '64m', int $timeout = 300, ?int $reverbPort = null): string
     {
         $fpmSock = "unix:/run/php/php{$phpVersion}-fpm.sock";
         $upload = strtoupper($maxBody);
@@ -187,6 +192,26 @@ final class NginxSite
 
 
                 NGINX;
+        }
+
+        if ($reverbPort !== null) {
+            if ($reverbPort < 1024 || $reverbPort > 65535) {
+                throw new InvalidArgumentException('Invalid Reverb port for an nginx site.');
+            }
+
+            foreach (['app', 'apps'] as $path) {
+                $locations .= "    location ^~ /{$path}/ {\n"
+                    ."        proxy_pass http://127.0.0.1:{$reverbPort};\n"
+                    ."        proxy_http_version 1.1;\n"
+                    ."        proxy_set_header Host \$host;\n"
+                    ."        proxy_set_header X-Real-IP \$remote_addr;\n"
+                    ."        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;\n"
+                    ."        proxy_set_header X-Forwarded-Proto \$scheme;\n"
+                    ."        proxy_set_header Upgrade \$http_upgrade;\n"
+                    ."        proxy_set_header Connection \"Upgrade\";\n"
+                    ."        proxy_read_timeout 3600s;\n"
+                    ."    }\n\n";
+            }
         }
 
         return <<<NGINX

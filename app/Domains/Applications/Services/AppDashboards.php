@@ -143,7 +143,10 @@ final class AppDashboards
         return array_values(array_filter(self::NAMES, fn (string $name) => self::enabled($app, $name)));
     }
 
-    /** Shell, run in a release, that puts the dashboard's gate provider in place and registers it. */
+    /**
+     * Shell, run in a release, that puts the dashboard's gate provider in place and registers it.
+     * Uses $PHP_BIN, the app's PHP version, where the calling script sets it.
+     */
     public static function installScript(string $name): string
     {
         return match ($name) {
@@ -162,7 +165,7 @@ final class AppDashboards
             // safe.directory: the release may belong to another user than the one running this.
             '    || { [ -d .git ] && git -c safe.directory="$PWD" rev-parse --git-dir >/dev/null 2>&1 \\',
             '        && ! git -c safe.directory="$PWD" ls-files --error-unmatch "$horizon_provider" >/dev/null 2>&1; }; then',
-            '    if [ ! -f "$horizon_provider" ]; then php artisan horizon:install --no-interaction || true; fi',
+            '    if [ ! -f "$horizon_provider" ]; then "${PHP_BIN:-php}" artisan horizon:install --no-interaction || true; fi',
             '    mkdir -p app/Providers',
             "    printf '%s' ".self::encoded(self::HORIZON_PROVIDER).' | base64 -d > "$horizon_provider"',
             self::register('HorizonServiceProvider', '    '),
@@ -183,7 +186,7 @@ final class AppDashboards
             // Pulse doesn't load its migration itself. Running it from the package keeps one fixed
             // name in the migrations table; publishing would add a new timestamped copy each deploy.
             'if [ -d vendor/laravel/pulse/database/migrations ]; then',
-            '    php artisan migrate --force --no-interaction --path=vendor/laravel/pulse/database/migrations \\',
+            '    "${PHP_BIN:-php}" artisan migrate --force --no-interaction --path=vendor/laravel/pulse/database/migrations \\',
             '        || echo "Pulse tables were not created; they may already exist from a published migration." >&2',
             'fi',
         ]);
@@ -196,7 +199,7 @@ final class AppDashboards
 
         return implode("\n", [
             "{$indent}if [ -f bootstrap/providers.php ] && ! grep -qF {$class} bootstrap/providers.php; then",
-            "{$indent}    php -r ".Shell::quote($php).' || true',
+            "{$indent}    \"\${PHP_BIN:-php}\" -r ".Shell::quote($php).' || true',
             "{$indent}fi",
         ]);
     }

@@ -124,7 +124,7 @@ it('installs the Upentra Pulse gate on deploy as its own provider', function ():
         ->toContain('| base64 -d > app/Providers/UpentraPulseServiceProvider.php')
         ->toContain('grep -qF UpentraPulseServiceProvider bootstrap/providers.php')
         // Pulse's tables come from the package's own fixed-name migration, never a republished copy.
-        ->toContain('php artisan migrate --force --no-interaction --path=vendor/laravel/pulse/database/migrations')
+        ->toContain('"${PHP_BIN:-php}" artisan migrate --force --no-interaction --path=vendor/laravel/pulse/database/migrations')
         ->not->toContain('vendor:publish')
         ->not->toContain('HorizonServiceProvider');
 

@@ -128,7 +128,7 @@ it('installs the Horizon gate on deploy only when the release has no provider of
         // Horizon's stub from an earlier live install is not in git, so it gets replaced; a committed provider does not.
         ->toContain('! git -c safe.directory="$PWD" ls-files --error-unmatch "$horizon_provider"')
         ->toContain('addProviderToBootstrapFile')
-        ->toContain('php artisan horizon:install --no-interaction')
+        ->toContain('"${PHP_BIN:-php}" artisan horizon:install --no-interaction')
         ->toContain('| base64 -d > "$horizon_provider"');
 
     preg_match("/printf '%s' '([A-Za-z0-9+\\/=]+)' \\| base64 -d /", $script, $match);

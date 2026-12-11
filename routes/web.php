@@ -118,6 +118,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps/{app}/auto-database', [AppRuntimeController::class, 'autoDatabase'])->middleware('throttle:10,1')->name('apps.auto-database');
     Route::post('apps/{app}/clone', [AppRuntimeController::class, 'cloneSite'])->middleware('throttle:10,1')->name('apps.clone');
     Route::post('apps/{app}/laravel/service', [AppRuntimeController::class, 'toggleLaravelService'])->middleware('throttle:20,1')->name('apps.laravel.service');
+    Route::get('apps/{app}/laravel/services/status', [AppRuntimeController::class, 'laravelServiceStatus'])->middleware('throttle:30,1')->name('apps.laravel.services.status');
     Route::post('apps/{app}/laravel/plugin', [AppRuntimeController::class, 'installLaravelPlugin'])->middleware('throttle:15,1')->name('apps.laravel.plugin');
     Route::get('apps/{app}/laravel/{dashboard}/credentials', [AppRuntimeController::class, 'dashboardCredentials'])->whereIn('dashboard', ['horizon', 'pulse'])->middleware('throttle:20,1')->name('apps.laravel.dashboard.credentials');
     Route::post('apps/{app}/laravel/{dashboard}/password', [AppRuntimeController::class, 'regenerateDashboardPassword'])->whereIn('dashboard', ['horizon', 'pulse'])->middleware('throttle:10,1')->name('apps.laravel.dashboard.password');

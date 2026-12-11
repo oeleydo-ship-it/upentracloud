@@ -9,6 +9,7 @@ use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Services\AppDashboards;
 use App\Domains\Applications\Services\LaravelAppSetup;
+use App\Domains\Applications\Services\LaravelServiceStatus;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Databases\Enums\DatabaseEngine;
 use App\Domains\Databases\Services\AppDatabaseProvisioner;
@@ -470,6 +471,17 @@ class AppRuntimeController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
         return back();
+    }
+
+    /**
+     * Whether Queue, Horizon and Reverb actually run on the server, checked over SSH; the panel
+     * shows "Active" only on this answer, not on the stored setting.
+     */
+    public function laravelServiceStatus(Application $app, LaravelServiceStatus $status): JsonResponse
+    {
+        Gate::authorize('view', $app);
+
+        return response()->json(['services' => $status->check($app)]);
     }
 
     /**

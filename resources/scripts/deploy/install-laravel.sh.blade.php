@@ -24,9 +24,10 @@ COMPOSER_BIN=$(command -v composer)
 if ! grep -qE '^APP_KEY="?base64:.+' "$app/shared/.env" 2>/dev/null; then
     "$PHP_BIN" artisan key:generate --force --no-interaction || true
 fi
+{{-- Checked in vendor, not composer.json: a package only in require-dev is listed there but not installed by --no-dev. --}}
 @foreach ($laravelPackages ?? [] as $pkg)
-if ! grep -qF @sh('"' . $pkg . '"') composer.json 2>/dev/null; then
-    "$PHP_BIN" "$COMPOSER_BIN" require @sh($pkg) --no-interaction
+if [ ! -d @sh('vendor/' . $pkg) ]; then
+    "$PHP_BIN" "$COMPOSER_BIN" require @sh($pkg) --no-interaction --update-no-dev
 fi
 @endforeach
 @if (($dashboardInstall ?? null) !== null)

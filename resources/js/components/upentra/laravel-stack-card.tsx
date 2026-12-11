@@ -13,7 +13,7 @@ import {
     Sparkles,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type {
@@ -23,6 +23,34 @@ import type {
 } from '@/types/apps';
 
 type ServiceKey = 'queue' | 'horizon' | 'reverb';
+
+type ServiceState = 'off' | 'queued' | 'running' | 'problem' | 'unknown';
+
+type ServiceStatus = { state: ServiceState; message: string };
+
+const BADGE: Record<
+    ServiceState | 'checking',
+    { label: string; className: string }
+> = {
+    off: { label: 'Off', className: 'bg-muted text-muted-foreground' },
+    queued: {
+        label: 'Queued',
+        className: 'bg-sky-500/15 text-sky-700 dark:text-sky-400',
+    },
+    checking: {
+        label: 'Checking…',
+        className: 'bg-muted text-muted-foreground',
+    },
+    running: {
+        label: 'Active',
+        className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
+    },
+    problem: {
+        label: 'Not running',
+        className: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
+    },
+    unknown: { label: 'Unknown', className: 'bg-muted text-muted-foreground' },
+};
 
 const SERVICES: {
     key: ServiceKey;
@@ -72,19 +100,70 @@ export function LaravelStackCard({
         reverb: false,
         reverbPort: null,
     };
+    const anyEnabled = services.queue || services.horizon || services.reverb;
+    // "Active" comes from the server (process running, /horizon registered), never the stored setting alone.
+    const [status, setStatus] = useState<Record<
+        ServiceKey,
+        ServiceStatus
+    > | null>(null);
+    const [checking, setChecking] = useState(false);
+
+    const checkStatus = useCallback(async () => {
+        if (!isLive || !anyEnabled) {
+            setStatus(null);
+            return;
+        }
+        setChecking(true);
+        try {
+            const response = await fetch(
+                `/apps/${app.ulid}/laravel/services/status`,
+                { headers: { Accept: 'application/json' } },
+            );
+            if (!response.ok) {
+                throw new Error(`Status check failed: ${response.status}`);
+            }
+            const json = await response.json();
+            setStatus(json.services);
+        } catch {
+            setStatus(null);
+        } finally {
+            setChecking(false);
+        }
+    }, [app.ulid, isLive, anyEnabled]);
+
+    useEffect(() => {
+        void checkStatus();
+    }, [checkStatus, services.queue, services.horizon, services.reverb]);
+
+    const stateOf = (key: ServiceKey): ServiceState | 'checking' => {
+        if (!services[key]) {
+            return 'off';
+        }
+        if (!isLive) {
+            return 'queued';
+        }
+        if (checking) {
+            return 'checking';
+        }
+        return status?.[key]?.state ?? 'unknown';
+    };
+
     const catalog = app.laravelPluginCatalog ?? [];
     const customInstalled = (app.laravelPlugins ?? []).filter(
         (pkg) => !catalog.some((c) => c.package === pkg),
     );
 
     const toggleService = (service: ServiceKey, enabled: boolean) => {
-        setBusyKey(`service:${service}`);
+        setBusyKey(`service:${service}:${enabled ? 'on' : 'off'}`);
         router.post(
             `/apps/${app.ulid}/laravel/service`,
             { service, enabled },
             {
                 preserveScroll: true,
-                onFinish: () => setBusyKey(null),
+                onFinish: () => {
+                    setBusyKey(null);
+                    void checkStatus();
+                },
             },
         );
     };
@@ -125,16 +204,40 @@ export function LaravelStackCard({
                     </h2>
                     <p className="mt-1 text-xs text-muted-foreground">
                         {isLive
-                            ? 'Install and manage Queue, Horizon, Reverb, and Composer plugins directly on your live release.'
+                            ? 'Install and manage Queue, Horizon, Reverb, and Composer plugins directly on your live release. They are installed again on every deploy.'
                             : 'Select Queue, Horizon, Reverb, and Laravel plugins now — they will be installed and started automatically when you deploy.'}
                     </p>
                 </div>
+                {isLive && anyEnabled ? (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs"
+                        disabled={checking}
+                        onClick={() => void checkStatus()}
+                    >
+                        <RefreshCw
+                            className={`size-3 ${checking ? 'animate-spin' : ''}`}
+                        />
+                        Check status
+                    </Button>
+                ) : null}
             </div>
 
             <div className="mt-5 grid gap-3 md:grid-cols-3">
                 {SERVICES.map((svc) => {
                     const enabled = services[svc.key];
-                    const busy = busyKey === `service:${svc.key}`;
+                    const installing = busyKey === `service:${svc.key}:on`;
+                    const busy =
+                        installing || busyKey === `service:${svc.key}:off`;
+                    const state = stateOf(svc.key);
+                    const badge = BADGE[state];
+                    const detail =
+                        state === 'problem' || state === 'unknown'
+                            ? (status?.[svc.key]?.message ??
+                              'Could not check the server.')
+                            : null;
                     const Icon = svc.icon;
                     return (
                         <div
@@ -148,17 +251,9 @@ export function LaravelStackCard({
                                         {svc.label}
                                     </span>
                                     <span
-                                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                                            enabled
-                                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                                                : 'bg-muted text-muted-foreground'
-                                        }`}
+                                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
                                     >
-                                        {enabled
-                                            ? isLive
-                                                ? 'Active'
-                                                : 'Queued'
-                                            : 'Off'}
+                                        {badge.label}
                                     </span>
                                 </div>
                                 <p className="mt-1.5 text-xs text-muted-foreground">
@@ -169,6 +264,20 @@ export function LaravelStackCard({
                                         ? `${svc.command} --port=${services.reverbPort}`
                                         : svc.command}
                                 </p>
+                                {detail !== null ? (
+                                    <p className="mt-2 rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+                                        {detail}
+                                    </p>
+                                ) : null}
+                                {svc.key === 'reverb' && enabled ? (
+                                    <p className="mt-2 text-[11px] text-muted-foreground">
+                                        nginx sends <code>/app/</code> and{' '}
+                                        <code>/apps/</code> on your domain to
+                                        Reverb over 443. Build your frontend
+                                        again so Echo picks up the{' '}
+                                        <code>VITE_REVERB_*</code> values.
+                                    </p>
+                                ) : null}
                                 {svc.key === 'horizon' &&
                                 enabled &&
                                 app.laravelDashboards?.horizon ? (
@@ -184,6 +293,19 @@ export function LaravelStackCard({
                                     />
                                 ) : null}
                             </div>
+                            {canUpdate &&
+                            enabled &&
+                            isLive &&
+                            state === 'problem' ? (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={busyKey !== null}
+                                    onClick={() => toggleService(svc.key, true)}
+                                >
+                                    {installing ? 'Repairing…' : 'Repair'}
+                                </Button>
+                            ) : null}
                             {canUpdate ? (
                                 <Button
                                     type="button"
@@ -194,7 +316,7 @@ export function LaravelStackCard({
                                         toggleService(svc.key, !enabled)
                                     }
                                 >
-                                    {busy
+                                    {busy && !(installing && enabled)
                                         ? enabled
                                             ? 'Removing…'
                                             : 'Installing…'
