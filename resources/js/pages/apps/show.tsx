@@ -221,10 +221,10 @@ function SiteStaging({ info, app, create, deploy }: {
                         <Input autoComplete="off" required={field.required} value={form.data.values[field.key] ?? ''} onChange={e => form.setData('values', {...form.data.values, [field.key]: e.target.value})}/>
                         <InputError message={errors[`values.${field.key}`]} />
                     </label>)}
-                    <Button size="sm" disabled={form.processing}>Create staging site</Button>
+                    <Button size="sm" disabled={form.processing}>{form.processing ? 'Creating staging site…' : 'Create staging site'}</Button>
                 </form> : <Button size="sm" variant="outline" onClick={() => setExpanded(true)}>Set up staging</Button>}
             </>}
-            <InputError message={errors.staging ?? errors.server ?? errors.apps ?? errors.plan ?? errors.deploys} />
+            <InputError message={errors.staging ?? errors.server ?? errors.apps ?? errors.plan ?? errors.deploys ?? errors.repository_full_name ?? Object.values(errors)[0]} />
         </section>
     );
 }
