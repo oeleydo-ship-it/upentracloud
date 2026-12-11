@@ -55,6 +55,14 @@ enum PlatformSettingKey: string
     case WordfenceSyncCount = 'wordpress_security.wordfence.sync_count';
     case WordfenceSyncError = 'wordpress_security.wordfence.sync_error';
 
+    /** AI Deployment Assistant configuration (managed in Superadmin settings). */
+    case AiEnabled = 'ai.enabled';
+    case AiProvider = 'ai.provider';
+    /** Stored with Crypt::encryptString, like StripeSecret. */
+    case AiApiKey = 'ai.api_key';
+    case AiModel = 'ai.model';
+    case AiBaseUrl = 'ai.base_url';
+
     public function default(): mixed
     {
         return match ($this) {
@@ -66,7 +74,12 @@ enum PlatformSettingKey: string
             self::CloudflareProxied,
             self::GitHubRepositoriesEnabled => true,
             self::GitHubSignInEnabled,
-            self::BuildBoostEnabled => false,
+            self::BuildBoostEnabled,
+            self::AiEnabled => false,
+            self::AiProvider => 'openai',
+            self::AiModel => 'gpt-4o-mini',
+            self::AiApiKey,
+            self::AiBaseUrl => null,
             self::BuildBoostProvider => 'digitalocean',
             self::BuildBoostPrice8gb => '0.01',
             self::BuildBoostPrice16gb => '0.02',

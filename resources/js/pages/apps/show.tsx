@@ -50,6 +50,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AdminLoginCard } from '@/components/upentra/admin-login-card';
+import { AiDeploymentAssistant } from '@/components/upentra/ai-deployment-assistant';
 import {
     CloneSiteDialog,
     type CloneServerOption,
@@ -177,7 +178,6 @@ function when(value: string | null): string {
         : '—';
 }
 
-export default function ShowApp({
 type StagingInfo = {
     role: 'staging' | 'live' | 'restricted';
     live?: string; site?: string; status?: string; url?: string;
@@ -229,9 +229,10 @@ function SiteStaging({ info, app, create, deploy }: {
     );
 }
 
+export default function ShowApp({
     app,
-    latestDeployment,
     staging,
+    latestDeployment,
     deployments,
     domains,
     uptime = null,
@@ -243,11 +244,12 @@ function SiteStaging({ info, app, create, deploy }: {
     domainQuota = null,
     buildBoost = null,
     cloneServers = [],
+    aiAssistantAvailable = false,
 }: {
     app: AppDetail;
+    staging: StagingInfo;
     latestDeployment: LatestDeployment | null;
     deployments: DeploymentSummary[];
-    staging: StagingInfo;
     domains: AppDomain[];
     uptime?: UptimeReport | null;
     environment: EnvVariable[];
@@ -257,6 +259,7 @@ function SiteStaging({ info, app, create, deploy }: {
     domainQuota?: QuotaStatus | null;
     buildBoost?: AppBuildBoost | null;
     cloneServers?: CloneServerOption[];
+    aiAssistantAvailable?: boolean;
     can: {
         create?: boolean;
         update: boolean;
@@ -979,10 +982,10 @@ function SiteStaging({ info, app, create, deploy }: {
                     </div>
                 ) : null}
 
+                <SiteStaging info={staging} app={app} create={Boolean(can.create && can.update && can.deploy)} deploy={can.deploy} />
                 {errors.runtime || errors.settings ? (
                     <InputError message={errors.runtime ?? errors.settings} />
                 ) : null}
-                <SiteStaging info={staging} app={app} create={Boolean(can.create && can.update && can.deploy)} deploy={can.deploy} />
 
                 <div className="flex flex-col gap-6">
                     <div
@@ -1023,7 +1026,12 @@ function SiteStaging({ info, app, create, deploy }: {
                         {/* OVERVIEW / DEPLOYMENTS TAB */}
                         {tab === 'deployments' ? (
                             <div className="flex flex-col gap-6">
-                                {uptime ? <UptimeCard uptime={uptime} /> : null}
+                                {uptime ? (
+                                    <UptimeCard
+                                        uptime={uptime}
+                                        appUlid={app.ulid}
+                                    />
+                                ) : null}
                                 {isLive && latestDeployment ? (
                                     <div className="grid gap-6 lg:grid-cols-2">
                                         {/* LEFT: LIVE STATUS OVERVIEW */}
@@ -1412,6 +1420,16 @@ function SiteStaging({ info, app, create, deploy }: {
                                         </p>
                                     </section>
                                 ) : null}
+
+                                <AiDeploymentAssistant
+                                    appUlid={app.ulid}
+                                    appName={app.name}
+                                    deploymentUlid={latestDeployment?.ulid ?? null}
+                                    hasFailedDeployment={
+                                        latestDeployment?.status === 'failed'
+                                    }
+                                    available={aiAssistantAvailable}
+                                />
 
                                 <DeploymentsTable
                                     appUlid={app.ulid}

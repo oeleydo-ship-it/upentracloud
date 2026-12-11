@@ -152,9 +152,14 @@ export function AppSidebar() {
               ]
             : []),
         {
+            title: 'Documentation',
+            href: '/docs',
+            icon: BookOpen,
+        },
+        {
             title: 'API Reference',
             href: '/docs/api',
-            icon: BookOpen,
+            icon: FileText,
         },
         ...(isSuperAdmin
             ? [

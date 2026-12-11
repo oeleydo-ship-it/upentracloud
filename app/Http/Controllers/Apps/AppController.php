@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Apps;
 
+use App\Domains\Ai\Services\AiConfig;
 use App\Domains\Applications\Actions\CreateApplication;
 use App\Domains\Applications\Actions\DeleteApplication;
 use App\Domains\Applications\Actions\UpdateApplication;
@@ -117,14 +118,15 @@ class AppController extends Controller
 
         return Inertia::render('apps/show', [
             'app' => $this->presenter->detail($app, $viewSecrets),
-            'latestDeployment' => $this->presenter->latestDeployment($app),
             'staging' => StagingController::details($app, $user),
+            'latestDeployment' => $this->presenter->latestDeployment($app),
             'deployments' => $this->presenter->deployments($app),
             'domains' => $this->presenter->domains($app),
             'uptime' => $this->presenter->uptime($app),
             'environment' => $this->presenter->environment($app, $viewSecrets),
             'cron' => $this->cron($app, $user),
             'buildBoost' => app(BuildBoostPresenter::class)->forApp($app),
+            'aiAssistantAvailable' => app(AiConfig::class)->isReady(),
             'types' => array_map(fn (AppType $t) => ['value' => $t->value, 'label' => $t->label()], AppType::cases()),
             // The monthly deploy quota, so the page can say why Deploy now is refused.
             'deployQuota' => $canDeploy ? $limits->quota(Team::query()->findOrFail($app->team_id), 'deploys') : null,

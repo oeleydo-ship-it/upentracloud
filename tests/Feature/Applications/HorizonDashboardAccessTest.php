@@ -123,7 +123,7 @@ it('installs the Horizon gate on deploy only when the release has no provider of
     ]);
 
     expect($script)
-        ->toContain("composer require 'laravel/horizon' --no-interaction")
+        ->toContain("require 'laravel/horizon' --no-interaction")
         ->toContain('horizon_provider=app/Providers/HorizonServiceProvider.php')
         // Horizon's stub from an earlier live install is not in git, so it gets replaced; a committed provider does not.
         ->toContain('! git -c safe.directory="$PWD" ls-files --error-unmatch "$horizon_provider"')

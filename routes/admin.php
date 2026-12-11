@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AiSettingsController;
 use App\Http\Controllers\Admin\BuildBoostSettingsController;
 use App\Http\Controllers\Admin\BuildMachineController;
 use App\Http\Controllers\Admin\DeploymentController;
@@ -39,6 +40,8 @@ Route::put('settings/wordfence', [WordfenceSettingsController::class, 'update'])
 Route::post('settings/wordfence/sync', [WordfenceSettingsController::class, 'sync'])->middleware('throttle:5,1')->name('settings.wordfence.sync');
 Route::put('settings/build-boost', [BuildBoostSettingsController::class, 'update'])->name('settings.build-boost.update');
 Route::post('settings/build-boost/test', [BuildBoostSettingsController::class, 'test'])->middleware('throttle:10,1')->name('settings.build-boost.test');
+Route::put('settings/ai', [AiSettingsController::class, 'update'])->name('settings.ai.update');
+Route::post('settings/ai/test', [AiSettingsController::class, 'test'])->middleware('throttle:10,1')->name('settings.ai.test');
 Route::post('settings/cloudflare/origin-certificate', [PlatformSettingsController::class, 'issueCloudflareOrigin'])->middleware('throttle:5,1')->name('settings.cloudflare.origin');
 
 Route::get('providers', [PlatformProviderController::class, 'index'])->name('providers.index');

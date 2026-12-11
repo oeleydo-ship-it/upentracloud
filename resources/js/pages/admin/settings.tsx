@@ -5,6 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+    AiSettingsPanel,
+    type AiSettings,
+} from "@/components/upentra/ai-settings";
+import {
     BuildBoostSettingsPanel,
     type BuildBoostSettings,
 } from "@/components/upentra/build-boost-settings";
@@ -38,7 +42,8 @@ type TabKey =
     | "wordfence"
     | "github"
     | "providers"
-    | "build-boost";
+    | "build-boost"
+    | "ai";
 
 function initialTab(available: TabKey[]): TabKey {
     if (typeof window === "undefined") {
@@ -128,9 +133,11 @@ export default function AdminSettings({
     wordfence,
     github,
     buildBoost,
+    ai,
 }: {
     github?: GitHubSettings;
     buildBoost?: BuildBoostSettings;
+    ai?: AiSettings;
     general?: {
         app_name: string;
         favicon_url: string | null;
@@ -168,6 +175,7 @@ export default function AdminSettings({
                 shown: !!providerOAuth,
             },
             { key: "build-boost", label: "Build boost", shown: !!buildBoost },
+            { key: "ai", label: "AI Assistant", shown: !!ai },
         ] as { key: TabKey; label: string; shown: boolean }[]
     ).filter((t) => t.shown);
     const [tab, setTab] = useState<TabKey>(() =>
@@ -788,6 +796,10 @@ export default function AdminSettings({
                             settings={buildBoost}
                             errors={errors}
                         />
+                    ) : null}
+
+                    {tab === "ai" && ai ? (
+                        <AiSettingsPanel settings={ai} errors={errors} />
                     ) : null}
                 </div>
             </div>

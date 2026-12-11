@@ -1,4 +1,21 @@
+import { Activity, CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { postJson } from '@/lib/json-request';
 import type { UptimeReport, UptimeStatus, UptimeSummary } from '@/types/apps';
+
+type LiveProbeResult = {
+    hostname: string;
+    up: boolean;
+    statusCode: number | null;
+    responseMs: number | null;
+    error: string | null;
+    resolvedIp: string | null;
+    protocol: string | null;
+    url: string | null;
+    method: string | null;
+    checkedAt: string;
+};
 
 const dot: Record<UptimeStatus, string> = {
     up: 'bg-emerald-500',
@@ -75,18 +92,151 @@ export function UptimeBadge({ uptime }: { uptime?: UptimeSummary }) {
     );
 }
 
-/** The app page's Uptime card: per-address status, last 24 hours and recent incidents. */
-export function UptimeCard({ uptime }: { uptime: UptimeReport }) {
+/** The app page's Uptime card: per-address status, real-time live checker, last 24 hours and recent incidents. */
+export function UptimeCard({
+    uptime: initialUptime,
+    appUlid,
+}: {
+    uptime: UptimeReport;
+    appUlid?: string;
+}) {
+    const [uptime, setUptime] = useState<UptimeReport>(initialUptime);
+    const [checking, setChecking] = useState(false);
+    const [liveResults, setLiveResults] = useState<LiveProbeResult[] | null>(
+        null,
+    );
+    const [checkError, setCheckError] = useState<string | null>(null);
+
+    useEffect(() => {
+        setUptime(initialUptime);
+    }, [initialUptime]);
+
+    const runLiveCheck = async () => {
+        if (!appUlid || checking) return;
+        setChecking(true);
+        setCheckError(null);
+        try {
+            const { ok, data } = await postJson<{
+                uptime?: UptimeReport;
+                results?: LiveProbeResult[];
+                checkedAt?: string;
+                message?: string;
+            }>(`/apps/${appUlid}/uptime/check`, {});
+            if (!ok) {
+                setCheckError(
+                    data.message ??
+                        'Could not run live check. Please try again.',
+                );
+                return;
+            }
+            if (data.uptime) {
+                setUptime(data.uptime);
+            }
+            setLiveResults(data.results ?? []);
+        } catch (err) {
+            setCheckError(
+                err instanceof Error
+                    ? err.message
+                    : 'Could not run live check. Please try again.',
+            );
+        } finally {
+            setChecking(false);
+        }
+    };
+
+    const liveByHost = new Map(
+        (liveResults ?? []).map((r) => [r.hostname, r]),
+    );
+
     return (
         <section className="rounded-xl border bg-card p-6 shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold">Uptime</h2>
-                <UptimeBadge uptime={uptime} />
+                <div className="flex items-center gap-2">
+                    <Activity className="size-4 text-primary" />
+                    <h2 className="text-base font-semibold">Uptime</h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                    <UptimeBadge uptime={uptime} />
+                    {appUlid && uptime.domains.length > 0 ? (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void runLiveCheck()}
+                            disabled={checking}
+                            className="h-7 gap-1.5 px-2.5 text-xs"
+                        >
+                            <RefreshCw
+                                className={`size-3.5 ${checking ? 'animate-spin' : ''}`}
+                            />
+                            {checking ? 'Checking live…' : 'Check Live Now'}
+                        </Button>
+                    ) : null}
+                </div>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-                Upentra requests each address every 5 minutes and alerts the
-                team after 2 failed checks in a row.
+                Upentra probes each verified address every 5 minutes (with
+                multi-IP and HEAD fallback) and alerts the team after 2 failed
+                checks in a row.
             </p>
+
+            {checkError ? (
+                <div className="mt-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                    {checkError}
+                </div>
+            ) : null}
+
+            {liveResults && liveResults.length > 0 ? (
+                <div className="mt-3 rounded-lg border bg-muted/20 px-3.5 py-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium text-foreground">
+                            Live probe result
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">
+                            Checked just now
+                        </span>
+                    </div>
+                    <ul className="mt-1.5 space-y-1">
+                        {liveResults.map((r) => (
+                            <li
+                                key={r.hostname}
+                                className="flex flex-wrap items-center gap-2"
+                            >
+                                {r.up ? (
+                                    <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                ) : (
+                                    <XCircle className="size-3.5 shrink-0 text-destructive" />
+                                )}
+                                <span className="font-mono font-medium">
+                                    {r.url ?? r.hostname}
+                                </span>
+                                <span
+                                    className={
+                                        r.up
+                                            ? 'font-medium text-emerald-700 dark:text-emerald-400'
+                                            : 'font-medium text-destructive'
+                                    }
+                                >
+                                    {r.up
+                                        ? `Live${r.statusCode !== null ? ` (HTTP ${r.statusCode})` : ''}`
+                                        : (r.error ?? 'Unreachable')}
+                                </span>
+                                {r.responseMs !== null ? (
+                                    <span className="font-mono text-muted-foreground">
+                                        {r.responseMs} ms
+                                    </span>
+                                ) : null}
+                                {r.resolvedIp ? (
+                                    <span className="font-mono text-[11px] text-muted-foreground">
+                                        IP {r.resolvedIp}
+                                        {r.method ? ` · ${r.method}` : ''}
+                                    </span>
+                                ) : null}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ) : null}
 
             {uptime.domains.length === 0 ? (
                 <p className="mt-4 text-sm text-muted-foreground">
@@ -113,38 +263,47 @@ export function UptimeCard({ uptime }: { uptime: UptimeReport }) {
                             </tr>
                         </thead>
                         <tbody className="divide-y">
-                            {uptime.domains.map((d) => (
-                                <tr key={d.hostname}>
-                                    <td className="px-3 py-2.5 font-mono">
-                                        {d.hostname}
-                                    </td>
-                                    <td className="px-3 py-2.5">
-                                        <span className="inline-flex items-center gap-1.5">
-                                            <span
-                                                className={`inline-block size-2 rounded-full ${dot[d.status]}`}
-                                                aria-hidden
-                                            />
-                                            {label[d.status]}
-                                            {d.statusCode !== null
-                                                ? ` · ${d.statusCode}`
-                                                : ''}
-                                        </span>
-                                        <div className="text-[11px] text-muted-foreground">
-                                            {d.status === 'down' && d.error
-                                                ? d.error
-                                                : ago(d.checkedAt)}
-                                        </div>
-                                    </td>
-                                    <td className="px-3 py-2.5 font-mono">
-                                        {d.responseMs !== null
-                                            ? `${d.responseMs} ms`
-                                            : '—'}
-                                    </td>
-                                    <td className="px-3 py-2.5 font-mono">
-                                        {percent(d.uptime30d)}
-                                    </td>
-                                </tr>
-                            ))}
+                            {uptime.domains.map((d) => {
+                                const live = liveByHost.get(d.hostname);
+                                return (
+                                    <tr key={d.hostname}>
+                                        <td className="px-3 py-2.5 font-mono">
+                                            <div>{d.hostname}</div>
+                                            {live?.resolvedIp ? (
+                                                <div className="text-[11px] text-muted-foreground">
+                                                    {live.protocol?.toUpperCase()}{' '}
+                                                    · {live.resolvedIp}
+                                                </div>
+                                            ) : null}
+                                        </td>
+                                        <td className="px-3 py-2.5">
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <span
+                                                    className={`inline-block size-2 rounded-full ${dot[d.status]}`}
+                                                    aria-hidden
+                                                />
+                                                {label[d.status]}
+                                                {d.statusCode !== null
+                                                    ? ` · ${d.statusCode}`
+                                                    : ''}
+                                            </span>
+                                            <div className="text-[11px] text-muted-foreground">
+                                                {d.status === 'down' && d.error
+                                                    ? d.error
+                                                    : ago(d.checkedAt)}
+                                            </div>
+                                        </td>
+                                        <td className="px-3 py-2.5 font-mono">
+                                            {d.responseMs !== null
+                                                ? `${d.responseMs} ms`
+                                                : '—'}
+                                        </td>
+                                        <td className="px-3 py-2.5 font-mono">
+                                            {percent(d.uptime30d)}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>

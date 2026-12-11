@@ -4,10 +4,13 @@ use App\Domains\Servers\Tools\DockerManager;
 use App\Http\Controllers\ApiDocsController;
 use App\Http\Controllers\Apps\AppController;
 use App\Http\Controllers\Apps\AppRuntimeController;
+use App\Http\Controllers\Apps\AiAssistantController;
 use App\Http\Controllers\Apps\DeploymentCenterController;
 use App\Http\Controllers\Apps\DeploymentController;
 use App\Http\Controllers\Apps\DomainController;
 use App\Http\Controllers\Apps\EnvironmentController;
+use App\Http\Controllers\Apps\UptimeController;
+use App\Http\Controllers\PlatformDocsController;
 use App\Http\Controllers\BackupsController;
 use App\Http\Controllers\ByoController;
 use App\Http\Controllers\CspReportController;
@@ -55,6 +58,7 @@ use Laravel\Cashier\Http\Controllers\WebhookController as CashierWebhookControll
 // No public landing page: guests go to log in, signed-in users to their dashboard.
 // EnsureInstalled still sends this to the first-run wizard before install.
 Route::get('/', fn (Request $request): RedirectResponse => redirect()->route($request->user() !== null ? 'dashboard' : 'login'))->name('home');
+Route::get('docs', [PlatformDocsController::class, 'index'])->name('docs.index');
 Route::get('docs/api', [ApiDocsController::class, 'show'])->name('docs.api');
 Route::get('docs/api.json', [ApiDocsController::class, 'spec'])->name('docs.api.spec');
 
@@ -116,12 +120,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps/{app}/updates/apply', [AppRuntimeController::class, 'applyUpdates'])->middleware('throttle:10,1')->name('apps.updates.apply');
     Route::post('apps/{app}/template/reapply', [AppRuntimeController::class, 'reapplyTemplate'])->middleware('throttle:10,1')->name('apps.template.reapply');
     Route::post('apps/{app}/auto-database', [AppRuntimeController::class, 'autoDatabase'])->middleware('throttle:10,1')->name('apps.auto-database');
+    Route::post('apps/{app}/staging', [\App\Http\Controllers\Apps\StagingController::class, 'store'])->middleware('throttle:10,1')->name('apps.staging.store');
+    Route::post('apps/{app}/staging/promote', [\App\Http\Controllers\Apps\StagingController::class, 'promote'])->middleware('throttle:10,1')->name('apps.staging.promote');
     Route::post('apps/{app}/clone', [AppRuntimeController::class, 'cloneSite'])->middleware('throttle:10,1')->name('apps.clone');
     Route::post('apps/{app}/laravel/service', [AppRuntimeController::class, 'toggleLaravelService'])->middleware('throttle:20,1')->name('apps.laravel.service');
     Route::get('apps/{app}/laravel/services/status', [AppRuntimeController::class, 'laravelServiceStatus'])->middleware('throttle:30,1')->name('apps.laravel.services.status');
     Route::post('apps/{app}/laravel/plugin', [AppRuntimeController::class, 'installLaravelPlugin'])->middleware('throttle:15,1')->name('apps.laravel.plugin');
-    Route::post('apps/{app}/staging', [\App\Http\Controllers\Apps\StagingController::class, 'store'])->middleware('throttle:10,1')->name('apps.staging.store');
-    Route::post('apps/{app}/staging/promote', [\App\Http\Controllers\Apps\StagingController::class, 'promote'])->middleware('throttle:10,1')->name('apps.staging.promote');
     Route::get('apps/{app}/laravel/{dashboard}/credentials', [AppRuntimeController::class, 'dashboardCredentials'])->whereIn('dashboard', ['horizon', 'pulse'])->middleware('throttle:20,1')->name('apps.laravel.dashboard.credentials');
     Route::post('apps/{app}/laravel/{dashboard}/password', [AppRuntimeController::class, 'regenerateDashboardPassword'])->whereIn('dashboard', ['horizon', 'pulse'])->middleware('throttle:10,1')->name('apps.laravel.dashboard.password');
     Route::put('apps/{app}/environment', [EnvironmentController::class, 'update'])->name('apps.environment.update');
@@ -132,6 +136,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps/{app}/domains/{domain}/primary', [DomainController::class, 'setPrimary'])->scopeBindings()->middleware('throttle:30,1')->name('apps.domains.primary');
     Route::post('apps/{app}/domains/{domain}/force-https', [DomainController::class, 'toggleForceHttps'])->scopeBindings()->middleware('throttle:30,1')->name('apps.domains.force-https');
     Route::delete('apps/{app}/domains/{domain}', [DomainController::class, 'destroy'])->scopeBindings()->name('apps.domains.destroy');
+    Route::post('apps/{app}/uptime/check', [UptimeController::class, 'check'])->middleware('throttle:20,1')->name('apps.uptime.check');
+    Route::post('apps/{app}/ai/analyze', [AiAssistantController::class, 'analyze'])->middleware('throttle:15,1')->name('apps.ai.analyze');
+    Route::post('apps/{app}/ai/chat', [AiAssistantController::class, 'chat'])->middleware('throttle:20,1')->name('apps.ai.chat');
     Route::post('apps/{app}/deployments', [DeploymentController::class, 'store'])->middleware('throttle:30,1')->name('apps.deployments.store');
     Route::get('apps/{app}/deployments/{deployment}', [DeploymentController::class, 'show'])->scopeBindings()->name('apps.deployments.show');
     Route::post('apps/{app}/deployments/{deployment}/rollback', [DeploymentController::class, 'rollback'])->scopeBindings()->middleware('throttle:30,1')->name('apps.deployments.rollback');

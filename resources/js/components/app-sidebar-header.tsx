@@ -298,9 +298,9 @@ export function AppSidebarHeader({
                     variant="ghost"
                     size="icon"
                     asChild
-                    title="API Reference"
+                    title="Platform Documentation"
                 >
-                    <Link href="/docs/api" aria-label="API Reference">
+                    <Link href="/docs" aria-label="Platform Documentation">
                         <HelpCircle className="size-4" />
                     </Link>
                 </Button>

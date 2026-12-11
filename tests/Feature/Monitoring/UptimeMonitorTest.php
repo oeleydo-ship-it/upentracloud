@@ -210,3 +210,43 @@ it('shows the app as down when any of its addresses is down', function () {
 
     expect(app(ApplicationPresenter::class)->uptime($domain->application->fresh())['status'])->toBe('down');
 });
+
+it('falls back to HEAD when GET times out so slow live sites are not marked down', function () {
+    Http::fake(function ($request) {
+        if ($request->method() === 'GET') {
+            throw new ConnectionException('cURL error 28: Operation timed out');
+        }
+
+        return Http::response('', 200);
+    });
+    $domain = monitoredDomain('slow-cms.example.com');
+
+    checkUptime($domain);
+
+    $check = UptimeCheck::query()->where('domain_id', $domain->id)->sole();
+    expect($check->up)->toBeTrue()
+        ->and($check->status_code)->toBe(200)
+        ->and($domain->fresh()->uptime_status)->toBe('up');
+});
+
+it('runs a real-time live uptime check via endpoint and resolves stale down alerts', function () {
+    Http::fake(['https://live-check.example.com/up' => Http::response('ok', 200)]);
+    $domain = monitoredDomain('live-check.example.com');
+    $domain->forceFill(['uptime_status' => 'down', 'uptime_failures' => 3])->save();
+
+    $user = $domain->application->team->owner;
+    $user->forceFill(['current_team_id' => $domain->application->team_id])->save();
+
+    $response = $this->actingAs($user)
+        ->postJson("/apps/{$domain->application->ulid}/uptime/check");
+
+    $response->assertOk()
+        ->assertJsonPath('uptime.status', 'up')
+        ->assertJsonPath('results.0.hostname', 'live-check.example.com')
+        ->assertJsonPath('results.0.up', true)
+        ->assertJsonPath('results.0.statusCode', 200)
+        ->assertJsonPath('results.0.resolvedIp', '93.184.216.34');
+
+    expect($domain->fresh()->uptime_status)->toBe('up')
+        ->and($domain->fresh()->uptime_failures)->toBe(0);
+});

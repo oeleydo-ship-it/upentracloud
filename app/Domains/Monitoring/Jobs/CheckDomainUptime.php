@@ -10,13 +10,12 @@ use App\Domains\Monitoring\Enums\AlertSeverity;
 use App\Domains\Monitoring\Models\Alert;
 use App\Domains\Monitoring\Models\UptimeCheck;
 use App\Domains\Monitoring\Services\AlertManager;
+use App\Domains\Monitoring\Services\UptimeProbe;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
@@ -51,7 +50,7 @@ final class CheckDomainUptime implements ShouldBeUnique, ShouldQueue
         return "uptime:{$domain->id}";
     }
 
-    public function handle(DnsResolver $dns, AlertManager $alerts): void
+    public function handle(DnsResolver $dns, AlertManager $alerts, UptimeProbe $probe): void
     {
         $domain = Domain::withoutGlobalScopes()->with('application.server')->find($this->domainId);
 
@@ -59,27 +58,55 @@ final class CheckDomainUptime implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        [$up, $code, $ms, $error] = $this->probe($domain, $dns);
+        self::checkNow($domain, $dns, $alerts, $probe);
+    }
+
+    /**
+     * Runs a live probe for a domain, records the check, updates domain status, and
+     * triggers or resolves downtime alerts. Returns the live probe details.
+     *
+     * @return array{
+     *   hostname: string,
+     *   up: bool,
+     *   statusCode: int|null,
+     *   responseMs: int|null,
+     *   error: string|null,
+     *   resolvedIp: string|null,
+     *   protocol: string|null,
+     *   url: string|null,
+     *   method: string|null,
+     *   checkedAt: string
+     * }
+     */
+    public static function checkNow(Domain $domain, DnsResolver $dns, AlertManager $alerts, UptimeProbe $probe): array
+    {
+        $domain->loadMissing('application.server');
+        $result = $probe->probe($domain, $dns);
+        $checkedAt = now();
 
         UptimeCheck::query()->create([
             'domain_id' => $domain->id,
             'application_id' => $domain->application_id,
-            'checked_at' => now(),
-            'up' => $up,
-            'status_code' => $code,
-            'response_ms' => $ms,
-            'error' => $error,
+            'checked_at' => $checkedAt,
+            'up' => $result['up'],
+            'status_code' => $result['statusCode'],
+            'response_ms' => $result['responseMs'],
+            'error' => $result['error'],
         ]);
 
-        $failures = $up ? 0 : min(255, (int) $domain->uptime_failures + 1);
+        $failures = $result['up'] ? 0 : min(255, (int) $domain->uptime_failures + 1);
         $wasDown = $domain->uptime_status === 'down';
         $status = match (true) {
-            $up => 'up',
+            $result['up'] => 'up',
             $failures >= self::FAILURES_BEFORE_ALERT => 'down',
             default => $domain->uptime_status ?? 'up',
         };
 
-        $domain->forceFill(['uptime_status' => $status, 'uptime_checked_at' => now(), 'uptime_failures' => $failures])->save();
+        $domain->forceFill([
+            'uptime_status' => $status,
+            'uptime_checked_at' => $checkedAt,
+            'uptime_failures' => $failures,
+        ])->save();
 
         try {
             if ($status === 'down') {
@@ -87,64 +114,26 @@ final class CheckDomainUptime implements ShouldBeUnique, ShouldQueue
                     'type' => Alert::TYPE_APP_DOWN,
                     'severity' => AlertSeverity::Critical,
                     'title' => "{$domain->hostname} is down",
-                    'message' => "{$domain->application->name}: {$error} Checked {$failures} times in a row.",
+                    'message' => "{$domain->application->name}: {$result['error']} Checked {$failures} times in a row.",
                 ]);
-            } elseif ($up && $wasDown) {
+            } elseif ($result['up'] && $wasDown) {
                 $alerts->resolve(self::fingerprint($domain));
             }
         } catch (Throwable $e) {
             report($e); // an alert that can't be written never stops the check from being recorded
         }
-    }
 
-    /** @return array{0: bool, 1: int|null, 2: int|null, 3: string|null} up, status code, response time (ms), why it's down */
-    private function probe(Domain $domain, DnsResolver $dns): array
-    {
-        $host = $domain->hostname;
-        $ips = $dns->aRecords($host);
-
-        if ($ips === []) {
-            return [false, null, null, "{$host} doesn't resolve to an address."];
-        }
-
-        foreach ($ips as $ip) {
-            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-                return [false, null, null, "{$host} points to a private or reserved address."];
-            }
-        }
-
-        $https = in_array($domain->certificate_status, ['issued', 'cloudflare'], true);
-        $path = '/'.ltrim($domain->application->health_check_path, '/');
-        $url = ($https ? 'https://' : 'http://').$host.$path;
-        $started = hrtime(true);
-
-        try {
-            $response = Http::timeout(self::TIMEOUT)
-                ->connectTimeout(self::TIMEOUT)
-                ->withoutRedirecting()
-                ->withUserAgent('UpentraUptime/1.0')
-                // Connect to the address just checked, so DNS can't point the request elsewhere.
-                ->withOptions(['curl' => [CURLOPT_RESOLVE => ["{$host}:".($https ? 443 : 80).":{$ips[0]}"]]])
-                ->get($url);
-        } catch (ConnectionException $e) {
-            return [false, null, null, self::connectionError($e->getMessage())];
-        }
-
-        $ms = (int) round((hrtime(true) - $started) / 1_000_000);
-        $code = $response->status();
-
-        return $code >= 500
-            ? [false, $code, $ms, "Returned HTTP {$code}."]
-            : [true, $code, $ms, null];
-    }
-
-    private static function connectionError(string $message): string
-    {
-        return match (true) {
-            preg_match('/timed? ?out|error 28\b/i', $message) === 1 => 'No answer within '.self::TIMEOUT.' seconds.',
-            preg_match('/SSL|certificate|TLS|error (35|51|58|60)\b/i', $message) === 1 => 'Certificate or TLS error.',
-            preg_match('/refused|error 7\b/i', $message) === 1 => 'The connection was refused.',
-            default => "Couldn't connect.",
-        };
+        return [
+            'hostname' => $domain->hostname,
+            'up' => $result['up'],
+            'statusCode' => $result['statusCode'],
+            'responseMs' => $result['responseMs'],
+            'error' => $result['error'],
+            'resolvedIp' => $result['resolvedIp'],
+            'protocol' => $result['protocol'],
+            'url' => $result['url'],
+            'method' => $result['method'],
+            'checkedAt' => $checkedAt->toIso8601String(),
+        ];
     }
 }

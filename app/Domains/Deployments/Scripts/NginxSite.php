@@ -101,7 +101,7 @@ final class NginxSite
             : '';
         // Staging sites must never be indexed by search engines.
         $headersBlock .= ($site['noIndex'] ?? false) ? "    add_header X-Robots-Tag \"noindex, nofollow\" always;\n" : '';
-        $logs = "    client_max_body_size {$maxBody};\n    access_log /var/log/nginx/upentra-{$slug}.access.log;\n    error_log /var/log/nginx/upentra-{$slug}.error.log;\n{$headersBlock}";
+        $logs ="    client_max_body_size {$maxBody};\n    access_log /var/log/nginx/upentra-{$slug}.access.log;\n    error_log /var/log/nginx/upentra-{$slug}.error.log;\n{$headersBlock}";
 
         $config = "# Managed by Upentra. Changes are overwritten on the next deploy.\n";
 
