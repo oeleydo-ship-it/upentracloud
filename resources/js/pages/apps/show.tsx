@@ -178,8 +178,60 @@ function when(value: string | null): string {
 }
 
 export default function ShowApp({
+type StagingInfo = {
+    role: 'staging' | 'live' | 'restricted';
+    live?: string; site?: string; status?: string; url?: string;
+    candidate?: string; commit?: string;
+    fields?: {key: string; label: string; required: boolean}[];
+};
+
+function SiteStaging({ info, app, create, deploy }: {
+    info: StagingInfo; app: AppDetail; create: boolean; deploy: boolean;
+}) {
+    const [expanded, setExpanded] = useState(false);
+    const form = useForm({ values: {} as Record<string, string> });
+    const promotion = useForm({ deployment: '' });
+    const errors = usePage().props.errors as Record<string, string>;
+    if (info.role === 'restricted' || (info.role === 'live' && !info.site && !create)) return null;
+    return (
+        <section className="space-y-2 rounded-xl border bg-card p-4 text-sm">
+            <h2 className="font-semibold">{info.role === 'staging' ? 'Staging site' : 'Staging and live'}</h2>
+            {info.role === 'staging' ? <p>Deploy and test changes here. {info.live && (
+                <Link className="underline" href={`/apps/${info.live}`}>Open live app to promote a release</Link>
+            )}</p> : info.site ? <>
+                <p>Latest staging deployment: {info.status ?? 'awaiting first deployment'} {info.commit && <code>{info.commit.slice(0, 8)}</code>}</p>
+                <div className="flex flex-wrap items-center gap-4">
+                    <Link className="underline" href={`/apps/${info.site}`}>Manage staging</Link>
+                    {info.url && info.status === 'completed' && <a href={info.url} className="underline" target="_blank" rel="noreferrer">Preview site</a>}
+                    {deploy && info.candidate && <Button size="sm" disabled={promotion.processing} onClick={() => {
+                        promotion.transform(() => ({deployment: info.candidate!}));
+                        promotion.post(`/apps/${app.ulid}/staging/promote`);
+                    }}>Promote to live</Button>}
+                </div>
+                <p className="text-xs text-muted-foreground">{app.template
+                    ? 'Promotion deploys the staged Compose and PHP configuration with live credentials. Each site keeps its own database and uploads.'
+                    : 'Promotion deploys the tested Git commit with the live site’s settings.'}</p>
+            </> : <>
+                <p>Preview changes on a separate URL before deploying to live.</p>
+                {expanded ? <form className="space-y-3" onSubmit={event => {
+                    event.preventDefault(); form.post(`/apps/${app.ulid}/staging`);
+                }}>
+                    <p>Staging uses another app slot on this server. Creating it turns off automatic deployments on the live site.</p>
+                    {info.fields?.map(field => <label className="block" key={field.key}>{field.label}
+                        <Input autoComplete="off" required={field.required} value={form.data.values[field.key] ?? ''} onChange={e => form.setData('values', {...form.data.values, [field.key]: e.target.value})}/>
+                        <InputError message={errors[`values.${field.key}`]} />
+                    </label>)}
+                    <Button size="sm" disabled={form.processing}>Create staging site</Button>
+                </form> : <Button size="sm" variant="outline" onClick={() => setExpanded(true)}>Set up staging</Button>}
+            </>}
+            <InputError message={errors.staging ?? errors.server ?? errors.apps ?? errors.plan ?? errors.deploys} />
+        </section>
+    );
+}
+
     app,
     latestDeployment,
+    staging,
     deployments,
     domains,
     uptime = null,
@@ -195,6 +247,7 @@ export default function ShowApp({
     app: AppDetail;
     latestDeployment: LatestDeployment | null;
     deployments: DeploymentSummary[];
+    staging: StagingInfo;
     domains: AppDomain[];
     uptime?: UptimeReport | null;
     environment: EnvVariable[];
@@ -929,6 +982,7 @@ export default function ShowApp({
                 {errors.runtime || errors.settings ? (
                     <InputError message={errors.runtime ?? errors.settings} />
                 ) : null}
+                <SiteStaging info={staging} app={app} create={Boolean(can.create && can.update && can.deploy)} deploy={can.deploy} />
 
                 <div className="flex flex-col gap-6">
                     <div

@@ -58,6 +58,7 @@ class Deployment extends Model
     protected function casts(): array
     {
         return [
+            'template_release' => 'encrypted:array',
             'status' => DeploymentStatus::class,
             'started_at' => 'datetime',
             'finished_at' => 'datetime',

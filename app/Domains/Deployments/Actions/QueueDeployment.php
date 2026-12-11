@@ -37,8 +37,9 @@ final class QueueDeployment
         ?string $message = null,
         ?Deployment $rollbackOf = null,
         ?BoostSize $boost = null,
+        ?array $templateRelease = null,
     ): Deployment {
-        [$deployment, $cancelled] = DB::transaction(function () use ($app, $trigger, $by, $sha, $message, $rollbackOf, $boost): array {
+        [$deployment, $cancelled] = DB::transaction(function () use ($app, $trigger, $by, $sha, $message, $rollbackOf, $boost, $templateRelease): array {
             Application::withoutTeamScope()->whereKey($app->id)->lockForUpdate()->first();
             app(PlanLimitGuard::class)->ensure(Team::query()->findOrFail($app->team_id), 'deploys');
 
@@ -67,6 +68,9 @@ final class QueueDeployment
                 // A rollback re-activates a built release: nothing to build.
                 'build_boost' => $rollbackOf !== null ? null : ($boost ?? $app->build_boost),
             ]);
+            if ($templateRelease !== null) {
+                $deployment->forceFill(['template_release' => $templateRelease]);
+            }
             $deployment->save();
 
             // A deploy of the branch head (or of the waiting commit itself) takes the commit

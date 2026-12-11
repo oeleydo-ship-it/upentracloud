@@ -44,7 +44,7 @@ final class InstallTemplate
      *
      * @throws ValidationException
      */
-    public function handle(Team $team, User $by, Template $template, array $input): Application
+    public function handle(Team $team, User $by, Template $template, array $input, ?Application $stagingFor = null): Application
     {
         $values = $this->renderer->values($template, $input['values'] ?? []);
 
@@ -62,7 +62,7 @@ final class InstallTemplate
             )]);
         }
 
-        $app = DB::transaction(function () use ($team, $by, $template, $input, $values): Application {
+        $app = DB::transaction(function () use ($team, $by, $template, $input, $values, $stagingFor): Application {
             $app = $this->createApplication->handle($team, $by, [
                 'name' => $input['name'],
                 'server' => $input['server'],
@@ -72,6 +72,10 @@ final class InstallTemplate
                 'branch' => 'main',
                 'health_check_path' => $template->ready_path,
             ]);
+
+            if ($stagingFor !== null) {
+                $app->forceFill(['staging_for_id' => $stagingFor->id])->save();
+            }
 
             foreach ($values as $key => $value) {
                 $app->production()->variables()->create(['key' => $key, 'value' => $value]);
@@ -93,7 +97,7 @@ final class InstallTemplate
             return $app;
         });
 
-        $this->queue->handle($app, 'manual', $by, message: "{$template->name} {$template->version}");
+        DB::afterCommit(fn () => $this->queue->handle($app, 'manual', $by, message: "{$template->name} {$template->version}"));
 
         return $app;
     }

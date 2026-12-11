@@ -49,10 +49,14 @@ final class CloneStage implements PipelineStage
             $install = $app->templateInstall ?? throw new DeploymentFailed('This app has lost its marketplace template. Contact support.');
             $context->type = AppType::Docker;
             $context->output("Using {$install->template->name} {$install->template_version} from the marketplace.\n");
+            $release = $context->deployment->template_release ?? PhpRuntimeService::releaseForTemplate($app, $install);
+            if ($app->staging_for_id && $context->deployment->template_release === null) {
+                $context->deployment->forceFill(['template_release' => $release])->save();
+            }
             $context->run('deploy.write-compose', [
                 'release' => $context->releasePath,
                 'appPath' => $app->path(),
-                ...PhpRuntimeService::releaseForTemplate($app, $install),
+                ...$release,
             ], failure: "Couldn't write the app's compose file on the server.", timeout: 120);
             $app->forceFill(['detected_type' => AppType::Docker->value])->save();
 

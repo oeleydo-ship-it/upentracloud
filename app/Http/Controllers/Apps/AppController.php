@@ -118,6 +118,7 @@ class AppController extends Controller
         return Inertia::render('apps/show', [
             'app' => $this->presenter->detail($app, $viewSecrets),
             'latestDeployment' => $this->presenter->latestDeployment($app),
+            'staging' => StagingController::details($app, $user),
             'deployments' => $this->presenter->deployments($app),
             'domains' => $this->presenter->domains($app),
             'uptime' => $this->presenter->uptime($app),

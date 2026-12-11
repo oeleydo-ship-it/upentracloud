@@ -51,6 +51,7 @@ final class NginxSite
      *     basicAuth?: bool,
      *     maintenanceMode?: bool,
      *     dashboards?: list<string>,
+     *     noIndex?: bool,
      *     reverbPort?: int|null,
      *     phpVersion?: string|null
      * }  $site
@@ -98,6 +99,8 @@ final class NginxSite
         $headersBlock = $securityHeaders
             ? "    add_header X-Frame-Options \"SAMEORIGIN\" always;\n    add_header X-Content-Type-Options \"nosniff\" always;\n    add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;\n"
             : '';
+        // Staging sites must never be indexed by search engines.
+        $headersBlock .= ($site['noIndex'] ?? false) ? "    add_header X-Robots-Tag \"noindex, nofollow\" always;\n" : '';
         $logs = "    client_max_body_size {$maxBody};\n    access_log /var/log/nginx/upentra-{$slug}.access.log;\n    error_log /var/log/nginx/upentra-{$slug}.error.log;\n{$headersBlock}";
 
         $config = "# Managed by Upentra. Changes are overwritten on the next deploy.\n";

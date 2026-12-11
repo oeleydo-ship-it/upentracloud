@@ -98,6 +98,7 @@ final class SiteConfig
                 && $app->basic_auth_password_hash !== '',
             'maintenanceMode' => $app->maintenance_mode,
             'dashboards' => AppDashboards::protectedNames($app),
+            'noIndex' => $app->staging_for_id !== null,
             // Laravel Reverb's websocket path and HTTP API, proxied to its local port.
             'reverbPort' => ($app->laravel_services['reverb'] ?? false) === true && isset($app->laravel_services['reverb_port'])
                 ? (int) $app->laravel_services['reverb_port']

@@ -120,6 +120,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps/{app}/laravel/service', [AppRuntimeController::class, 'toggleLaravelService'])->middleware('throttle:20,1')->name('apps.laravel.service');
     Route::get('apps/{app}/laravel/services/status', [AppRuntimeController::class, 'laravelServiceStatus'])->middleware('throttle:30,1')->name('apps.laravel.services.status');
     Route::post('apps/{app}/laravel/plugin', [AppRuntimeController::class, 'installLaravelPlugin'])->middleware('throttle:15,1')->name('apps.laravel.plugin');
+    Route::post('apps/{app}/staging', [\App\Http\Controllers\Apps\StagingController::class, 'store'])->middleware('throttle:10,1')->name('apps.staging.store');
+    Route::post('apps/{app}/staging/promote', [\App\Http\Controllers\Apps\StagingController::class, 'promote'])->middleware('throttle:10,1')->name('apps.staging.promote');
     Route::get('apps/{app}/laravel/{dashboard}/credentials', [AppRuntimeController::class, 'dashboardCredentials'])->whereIn('dashboard', ['horizon', 'pulse'])->middleware('throttle:20,1')->name('apps.laravel.dashboard.credentials');
     Route::post('apps/{app}/laravel/{dashboard}/password', [AppRuntimeController::class, 'regenerateDashboardPassword'])->whereIn('dashboard', ['horizon', 'pulse'])->middleware('throttle:10,1')->name('apps.laravel.dashboard.password');
     Route::put('apps/{app}/environment', [EnvironmentController::class, 'update'])->name('apps.environment.update');
