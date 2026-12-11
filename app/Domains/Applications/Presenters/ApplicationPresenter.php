@@ -17,6 +17,7 @@ use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Deployments\Models\DeploymentStage;
 use App\Domains\Deployments\Services\ReleaseHistory;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Domains\Services\ProxiedOwnershipCheck;
 use App\Domains\Marketplace\Services\AdminLogin;
 use App\Domains\Marketplace\Services\ComposeRenderer;
 use App\Domains\Monitoring\Services\UptimeReport;
@@ -271,6 +272,9 @@ final class ApplicationPresenter
                 'certificateStatus' => $d->certificate_status,
                 'certificateExpiresAt' => $d->certificate_expires_at?->toIso8601String(),
                 'failureReason' => $d->failure_reason,
+                'behindCloudflare' => $d->behind_cloudflare,
+                // Published in DNS by the customer, so not a secret.
+                'txtRecord' => $d->verified_at === null ? ProxiedOwnershipCheck::txtRecord($d) : null,
             ])->all());
     }
 

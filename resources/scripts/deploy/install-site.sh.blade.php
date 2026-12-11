@@ -51,6 +51,23 @@ printf '%s' @sh(base64_encode($config ?? '')) | base64 -d > "$site.next"
 mv -f "$site.next" "$site"
 ln -sfn "$site" "$enabled"
 @include('scripts::deploy.heal-nginx-certificates', ['slug' => $slug])
+# Visitors' real IPs behind Cloudflare's proxy (CF-Connecting-IP, trusted from Cloudflare's
+# ranges only). Kept apart from the site: if the server's own nginx config already sets
+# real_ip_header, this is left out instead of blocking the site.
+realip=/etc/nginx/conf.d/upentra-cloudflare-realip.conf
+realip_tmp=$(mktemp)
+printf '%s' @sh(base64_encode(\App\Domains\Domains\Support\CloudflareNetwork::nginxRealIpConfig())) | base64 -d > "$realip_tmp"
+if ! cmp -s "$realip_tmp" "$realip"; then
+    realip_backup=$(mktemp)
+    if [ -f "$realip" ]; then cp "$realip" "$realip_backup"; fi
+    install -m 644 "$realip_tmp" "$realip"
+    if nginx -t >/dev/null 2>&1; then :; else
+        if [ -s "$realip_backup" ]; then cp "$realip_backup" "$realip"; else rm -f "$realip"; fi
+        echo "Skipped Cloudflare real IP settings: nginx rejected them alongside this server's own config." >&2
+    fi
+    rm -f "$realip_backup"
+fi
+rm -f "$realip_tmp"
 if ! nginx -t 2>&1; then
     if [ -s "$backup" ]; then cp "$backup" "$site"; else rm -f "$site" "$enabled"; fi
     rm -f "$backup"

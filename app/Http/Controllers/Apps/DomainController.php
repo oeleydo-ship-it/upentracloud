@@ -14,6 +14,7 @@ use App\Domains\Domains\Actions\VerifyDomain;
 use App\Domains\Domains\Contracts\DnsResolver;
 use App\Domains\Domains\Jobs\IssueCertificate;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Domains\Support\CloudflareNetwork;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -111,6 +112,7 @@ class DomainController extends Controller
             'dnsResolvedIp' => $dnsResolvedIp,
             'serverIp' => $serverIp,
             'matchesServer' => $matchesServer,
+            'behindCloudflare' => CloudflareNetwork::proxies($records['A']),
             'records' => $records,
             'httpStatus' => $httpStatus,
             'httpLatencyMs' => $httpLatencyMs,

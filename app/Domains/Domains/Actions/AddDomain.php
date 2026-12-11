@@ -37,6 +37,12 @@ final class AddDomain
                 throw ValidationException::withMessages(['hostname' => 'This app already has that domain.']);
             }
 
+            // One custom domain per app (the free platform address doesn't count): remove it to
+            // connect a different one.
+            if (Domain::withoutTeamScope()->where('application_id', $app->id)->where('kind', 'custom')->lockForUpdate()->count() >= (int) config('domains.max_per_app')) {
+                throw ValidationException::withMessages(['hostname' => 'This app already has a custom domain. Remove it to connect a different one.']);
+            }
+
             // Only a verified domain is exclusive. An unverified claim proves nothing (anyone can
             // type a hostname), so the next claim replaces it; its app never served it.
             if ($existing !== null && $existing->verified_at !== null) {
@@ -72,7 +78,6 @@ final class AddDomain
         $error = match (true) {
             strlen($hostname) > 253 || preg_match(NginxSite::HOSTNAME, $hostname) !== 1 => 'Enter a domain name like shop.example.com.',
             collect($reserved)->contains(fn (string $zone) => $hostname === $zone || str_ends_with($hostname, ".{$zone}")) => 'That address belongs to Upentra. Use your own domain.',
-            Domain::withoutTeamScope()->where('application_id', $app->id)->where('kind', 'custom')->count() >= (int) config('domains.max_per_app') => 'This app already has the most domains it can have.',
             default => null,
         };
 

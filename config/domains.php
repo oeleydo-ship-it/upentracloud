@@ -25,7 +25,7 @@ return [
     // Contact address Let's Encrypt sends expiry notices to.
     'acme_email' => env('ACME_EMAIL', 'ssl@upentra.app'),
 
-    // Custom domains an app can have.
-    'max_per_app' => 20,
+    // Custom domains an app can have (the free platform address isn't counted).
+    'max_per_app' => 1,
 
 ];

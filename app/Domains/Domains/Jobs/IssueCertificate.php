@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\Date;
 use Throwable;
 
 /**
- * Gets a Let's Encrypt certificate for a verified domain (webroot validation), then
+ * Gets a Let's Encrypt certificate for a verified domain (webroot validation, which also
+ * works through Cloudflare's proxy: it passes /.well-known/acme-challenge/ to the origin), then
  * re-installs the nginx site so the domain is served over HTTPS. Renewal is certbot's
  * own timer; its deploy hook reloads nginx.
  */
@@ -66,7 +67,7 @@ final class IssueCertificate implements ShouldQueue
         }
 
         if (! $result->successful()) {
-            $this->failWith($domain, $this->explain($result->output, $domain->hostname, (string) $app->server->ipv4));
+            $this->failWith($domain, $this->explain($result->output, $domain->hostname, (string) $app->server->ipv4, $domain->behind_cloudflare));
 
             return;
         }
@@ -103,7 +104,7 @@ final class IssueCertificate implements ShouldQueue
         return preg_match('/\.(test|local|localhost|internal|example|invalid)$/i', $email) !== 1;
     }
 
-    private function explain(string $output, string $host, string $ip): string
+    private function explain(string $output, string $host, string $ip, bool $behindCloudflare = false): string
     {
         if (preg_match('/too many (certificates|failed authorizations)|rateLimited/i', $output) === 1) {
             return "Let's Encrypt's limit for {$host} was reached. Upentra will try again later.";
@@ -111,6 +112,14 @@ final class IssueCertificate implements ShouldQueue
 
         if (preg_match('/invalidContact|invalid email/i', $output) === 1) {
             return "Let's Encrypt rejected the ACME contact email address. Set DOMAINS_ACME_EMAIL to a valid public email.";
+        }
+
+        if ($behindCloudflare) {
+            // HTTP-01 through the proxy: Cloudflare passes /.well-known/acme-challenge/ to the
+            // origin unless a redirect, page or WAF rule catches it first.
+            return "Let's Encrypt couldn't validate {$host} through Cloudflare. In Cloudflare, make sure http://{$host}/.well-known/acme-challenge/ "
+                ."reaches your server: no redirect, page or WAF rule may block or redirect that path, and the A record must point to {$ip}. "
+                .'Or set the record to DNS only (grey cloud) until the certificate is issued, then turn the proxy back on. Then verify again.';
         }
 
         return "Let's Encrypt couldn't reach {$host}. Check the A record points to {$ip} and port 80 is open.";

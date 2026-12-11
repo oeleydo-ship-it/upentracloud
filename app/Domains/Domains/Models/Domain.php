@@ -20,6 +20,8 @@ use Illuminate\Support\Carbon;
  * @property string $kind platform|custom
  * @property bool $is_primary
  * @property Carbon|null $verified_at
+ * @property bool $behind_cloudflare DNS resolved to Cloudflare's proxy at the last verification
+ * @property string|null $verification_token ownership proof for proxied domains (HTTP or TXT)
  * @property string $certificate_status none|pending|issued|failed
  * @property Carbon|null $certificate_expires_at
  * @property string|null $failure_reason
@@ -40,6 +42,7 @@ class Domain extends Model
         return [
             'is_primary' => 'boolean',
             'verified_at' => 'datetime',
+            'behind_cloudflare' => 'boolean',
             'certificate_expires_at' => 'datetime',
             'expiry_notified_at' => 'datetime',
             'uptime_checked_at' => 'datetime',

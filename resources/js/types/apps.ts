@@ -223,6 +223,10 @@ export type AppDomain = {
     certificateStatus: 'none' | 'pending' | 'issued' | 'failed' | 'cloudflare';
     certificateExpiresAt: string | null;
     failureReason: string | null;
+    /** DNS resolved to Cloudflare's proxy (orange cloud) at the last verification. */
+    behindCloudflare: boolean;
+    /** TXT record that proves ownership of a proxied domain, while unverified. */
+    txtRecord: { name: string; value: string } | null;
 };
 
 export type EnvVariable = {

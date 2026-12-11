@@ -39,6 +39,45 @@ function certificate(domain: AppDomain): {
     }
 }
 
+/**
+ * Settings for a domain proxied through Cloudflare (orange cloud). Flexible makes
+ * Cloudflare call the server over plain HTTP, which Force HTTPS redirects back to
+ * HTTPS: a redirect loop.
+ */
+function CloudflareAdvice({ domain }: { domain: AppDomain }) {
+    const issued = domain.certificateStatus === 'issued';
+
+    return (
+        <div className="mt-1 flex flex-col gap-1 text-sm text-muted-foreground">
+            <p>
+                This domain is proxied through Cloudflare. In Cloudflare, set
+                SSL/TLS encryption to{' '}
+                <strong className="font-medium text-foreground">
+                    {issued ? 'Full (strict)' : 'Full'}
+                </strong>
+                {issued
+                    ? ': your server has a trusted certificate.'
+                    : ' until the certificate is issued, then Full (strict).'}{' '}
+                Don&apos;t use Flexible: with Force HTTPS on, it causes a
+                redirect loop.
+            </p>
+            {domain.txtRecord ? (
+                <p>
+                    To verify without reaching the server, add a TXT record{' '}
+                    <span className="font-mono text-foreground">
+                        {domain.txtRecord.name}
+                    </span>{' '}
+                    with the value{' '}
+                    <span className="font-mono break-all text-foreground">
+                        {domain.txtRecord.value}
+                    </span>
+                    .
+                </p>
+            ) : null}
+        </div>
+    );
+}
+
 export function DomainsPanel({
     appUlid,
     domains,
@@ -55,6 +94,9 @@ export function DomainsPanel({
 }) {
     const errors = usePage().props.errors as Record<string, string | undefined>;
     const form = useForm({ hostname: '' });
+    // One custom domain per app: the form comes back once it is removed. The free
+    // platform address doesn't count.
+    const hasCustomDomain = domains.some((domain) => domain.kind === 'custom');
 
     const add = (event: FormEvent) => {
         event.preventDefault();
@@ -90,11 +132,21 @@ export function DomainsPanel({
                                             Free address
                                         </span>
                                     ) : null}
+                                    {domain.kind === 'custom' &&
+                                    domain.behindCloudflare ? (
+                                        <span className="rounded bg-mist px-1.5 py-0.5 text-xs text-muted-foreground dark:bg-accent">
+                                            Behind Cloudflare
+                                        </span>
+                                    ) : null}
                                 </div>
                                 {domain.failureReason ? (
                                     <p className="mt-1 text-sm text-halt">
                                         {domain.failureReason}
                                     </p>
+                                ) : null}
+                                {domain.kind === 'custom' &&
+                                domain.behindCloudflare ? (
+                                    <CloudflareAdvice domain={domain} />
                                 ) : null}
                                 {!domain.verified && !domain.failureReason ? (
                                     <p className="mt-1 text-sm text-muted-foreground">
@@ -157,7 +209,7 @@ export function DomainsPanel({
             <InputError message={errors.hostname} />
             <PlanLimitAlert message={errors.plan} quota={quota} />
 
-            {canManage ? (
+            {canManage && !hasCustomDomain ? (
                 <form onSubmit={add} className="flex flex-col gap-2">
                     <Label htmlFor="hostname">Add your own domain</Label>
                     <QuotaUsage quota={quota} noun="custom domains" />
