@@ -16,6 +16,7 @@ use App\Domains\Servers\Models\TerminalSession;
 use App\Domains\Servers\Terminal\TerminalMailbox;
 use App\Domains\Teams\Actions\CreateTeam;
 use App\Domains\Teams\Actions\DeleteTeam;
+use App\Domains\Teams\Enums\Permission;
 use App\Domains\Teams\Enums\TeamRole;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Models\TeamInvitation;
@@ -24,6 +25,7 @@ use App\Http\Requests\Teams\StoreTeamRequest;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -55,13 +57,64 @@ class TeamController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $members = $team->members()->orderBy('team_members.id')->get()->map(fn (User $member): array => [
-            'ulid' => $member->ulid,
-            'name' => $member->name,
-            'email' => $member->email,
-            'role' => $member->membership->getAttribute('role')?->value,
-            'isYou' => $member->is($user),
+        $teamAppsCollection = Application::withoutTeamScope()
+            ->where('team_id', $team->id)
+            ->with('server:id,name')
+            ->orderBy('name')
+            ->get();
+
+        $appUlidById = $teamAppsCollection->pluck('ulid', 'id')->all();
+
+        $assignmentsByUser = DB::table('team_member_applications')
+            ->where('team_id', $team->id)
+            ->get()
+            ->groupBy('user_id');
+
+        $members = $team->members()->orderBy('team_members.id')->get()->map(function (User $member) use ($user, $team, $assignmentsByUser, $appUlidById): array {
+            $assignedIds = ($assignmentsByUser->get($member->id) ?? collect())->pluck('application_id')->all();
+            $assignedUlids = array_values(array_filter(array_map(
+                static fn ($id): ?string => $appUlidById[(int) $id] ?? null,
+                $assignedIds,
+            )));
+            $customPerms = $member->membership->getAttribute('permissions');
+
+            return [
+                'ulid' => $member->ulid,
+                'name' => $member->name,
+                'email' => $member->email,
+                'role' => $member->membership->getAttribute('role')?->value,
+                'isYou' => $member->is($user),
+                'customPermissions' => is_array($customPerms) ? array_values($customPerms) : null,
+                'effectivePermissions' => array_map(
+                    static fn (Permission $p): string => $p->value,
+                    $member->effectivePermissions($team),
+                ),
+                'restrictToAssignedSites' => (bool) $member->membership->getAttribute('restrict_to_assigned_sites'),
+                'assignedAppUlids' => $assignedUlids,
+            ];
+        })->values()->all();
+
+        $teamApps = $teamAppsCollection->map(fn (Application $a): array => [
+            'ulid' => $a->ulid,
+            'name' => $a->name,
+            'slug' => $a->slug,
+            'serverName' => $a->server?->name ?? '—',
+            'typeLabel' => ($a->effectiveType() ?? $a->type)->label(),
         ])->values()->all();
+
+        $availablePermissions = array_map(
+            static fn (Permission $p): array => [
+                'value' => $p->value,
+                'label' => $p->label(),
+                'description' => $p->description(),
+            ],
+            $user->roleOn($team) === TeamRole::Owner ? Permission::cases() : Permission::delegatable(),
+        );
+
+        $rolePermissions = [];
+        foreach (TeamRole::cases() as $r) {
+            $rolePermissions[$r->value] = array_map(static fn (Permission $p): string => $p->value, $r->permissions());
+        }
 
         $canManage = Gate::allows('manageMembers', $team);
 
@@ -111,6 +164,9 @@ class TeamController extends Controller
             'recentActivity' => $recentActivity,
             'youHaveSecondFactor' => $user->hasSecondFactor(),
             'members' => $members,
+            'teamApps' => $teamApps,
+            'availablePermissions' => $availablePermissions,
+            'rolePermissions' => $rolePermissions,
             'invitations' => $invitations,
             'roles' => array_map(fn (TeamRole $role) => $role->value, TeamRole::assignable()),
             'can' => [

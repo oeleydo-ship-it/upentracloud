@@ -92,7 +92,9 @@ function Access({
     databases: DatabaseRow[];
     canManage: boolean;
 }) {
-    const usable = databases.filter((db) => db.engine === user.engine);
+    const usable = databases.filter(
+        (db) => db.engine === user.engine && db.managedBy !== 'docker',
+    );
     const [chosen, setChosen] = useState<string[]>(user.databases);
     const changed =
         chosen.length !== user.databases.length ||
@@ -307,58 +309,72 @@ export function DatabasesPanel({
                                         ) : null}
                                     </span>
                                     <div className="flex items-center gap-1.5">
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            disabled={isTesting}
-                                            onClick={() =>
-                                                void runTest(db.ulid)
-                                            }
-                                        >
-                                            <RefreshCw
-                                                className={`mr-1 size-3.5 ${isTesting ? 'animate-spin' : ''}`}
-                                            />
-                                            Test
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            onClick={() =>
-                                                setConnectTargetUlid(db.ulid)
-                                            }
-                                        >
-                                            <Plug className="mr-1 size-3.5" />
-                                            Connect
-                                        </Button>
-                                        {canManage ? (
-                                            <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                className="text-destructive"
-                                                aria-label={`Delete ${db.name}`}
-                                                onClick={() => {
-                                                    const confirm =
-                                                        confirmTyped(
-                                                            db.name,
-                                                            'database and all its data',
-                                                        );
-                                                    if (confirm) {
-                                                        router.delete(
-                                                            `${base}/databases/${db.ulid}`,
-                                                            {
-                                                                data: {
-                                                                    confirm,
-                                                                },
-                                                                preserveScroll: true,
-                                                            },
-                                                        );
-                                                    }
-                                                }}
+                                        {db.managedBy === 'docker' ? (
+                                            <Link
+                                                href={`/apps/${db.appUlid}?tab=environment`}
+                                                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
                                             >
-                                                Delete
-                                            </Button>
-                                        ) : null}
+                                                <Link2 className="size-3.5 text-primary" />
+                                                Manage in App
+                                            </Link>
+                                        ) : (
+                                            <>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    disabled={isTesting}
+                                                    onClick={() =>
+                                                        void runTest(db.ulid)
+                                                    }
+                                                >
+                                                    <RefreshCw
+                                                        className={`mr-1 size-3.5 ${isTesting ? 'animate-spin' : ''}`}
+                                                    />
+                                                    Test
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        setConnectTargetUlid(
+                                                            db.ulid,
+                                                        )
+                                                    }
+                                                >
+                                                    <Plug className="mr-1 size-3.5" />
+                                                    Connect
+                                                </Button>
+                                                {canManage ? (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="text-destructive"
+                                                        aria-label={`Delete ${db.name}`}
+                                                        onClick={() => {
+                                                            const confirm =
+                                                                confirmTyped(
+                                                                    db.name,
+                                                                    'database and all its data',
+                                                                );
+                                                            if (confirm) {
+                                                                router.delete(
+                                                                    `${base}/databases/${db.ulid}`,
+                                                                    {
+                                                                        data: {
+                                                                            confirm,
+                                                                        },
+                                                                        preserveScroll: true,
+                                                                    },
+                                                                );
+                                                            }
+                                                        }}
+                                                    >
+                                                        Delete
+                                                    </Button>
+                                                ) : null}
+                                            </>
+                                        )}
                                     </div>
                                 </li>
                             );

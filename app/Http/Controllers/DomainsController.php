@@ -7,6 +7,9 @@ namespace App\Http\Controllers;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Domains\Contracts\DnsResolver;
 use App\Domains\Domains\Models\Domain;
+use App\Domains\Teams\Tenancy\CurrentTeam;
+use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -14,13 +17,25 @@ use Inertia\Response;
 /** Every domain and SSL certificate across the team's applications. */
 class DomainsController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
         Gate::authorize('viewAny', Application::class);
 
-        $domains = Domain::query()
+        /** @var User $user */
+        $user = $request->user();
+        $team = app(CurrentTeam::class)->get();
+        $restrictedIds = ($team !== null && $user->isRestrictedToAssignedSites($team))
+            ? $user->assignedApplicationIds($team)
+            : null;
+
+        $domainsQuery = Domain::query()
             ->with(['application.server'])
-            ->orderBy('hostname')
+            ->orderBy('hostname');
+        if ($restrictedIds !== null) {
+            $domainsQuery->whereIn('application_id', $restrictedIds);
+        }
+
+        $domains = $domainsQuery
             ->get()
             ->map(fn (Domain $domain) => [
                 'ulid' => $domain->ulid,

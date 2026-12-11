@@ -14,7 +14,8 @@ if [ ! -s "$upstream" ]; then
 fi
 @endif
 @if (($htpasswd ?? null) !== null)
-ht_tmp=$(mktemp)
+ht_tmp=$(umask 077 && mktemp)
+chmod 600 "$ht_tmp"
 printf '%s' @sh($htpasswd) | base64 -d > "$ht_tmp"
 install -m 640 -o root -g www-data "$ht_tmp" "$htpasswd_file"
 rm -f "$ht_tmp"
@@ -23,7 +24,8 @@ rm -f "$htpasswd_file"
 @endif
 @foreach (($dashboardHtpasswd ?? []) as $dashboard => $dashboardFile)
 @if ($dashboardFile !== null)
-dashboard_tmp=$(mktemp)
+dashboard_tmp=$(umask 077 && mktemp)
+chmod 600 "$dashboard_tmp"
 printf '%s' @sh($dashboardFile) | base64 -d > "$dashboard_tmp"
 install -m 640 -o root -g www-data "$dashboard_tmp" @sh('/etc/nginx/upentra/'.$slug.'.'.$dashboard.'.htpasswd')
 rm -f "$dashboard_tmp"
@@ -33,9 +35,10 @@ rm -f @sh('/etc/nginx/upentra/'.$slug.'.'.$dashboard.'.htpasswd')
 @endforeach
 @if (($originCertificate ?? null) !== null && ($originKey ?? null) !== null)
 # Cloudflare origin certificate for free addresses (trusted by Cloudflare only). Not printed.
-install -d -m 755 /etc/upentra/certs
-cert_tmp=$(mktemp)
-key_tmp=$(mktemp)
+install -d -m 750 -o root -g www-data /etc/upentra/certs
+cert_tmp=$(umask 077 && mktemp)
+key_tmp=$(umask 077 && mktemp)
+chmod 600 "$cert_tmp" "$key_tmp"
 printf '%s' @sh($originCertificate) | base64 -d > "$cert_tmp"
 printf '%s' @sh($originKey) | base64 -d > "$key_tmp"
 install -m 644 -o root -g root "$cert_tmp" /etc/upentra/certs/cloudflare-origin.pem

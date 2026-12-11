@@ -62,8 +62,10 @@ it('renders every deploy script as valid strict bash', function (string $name) {
 it('keeps hostile repository urls and branches as single arguments', function () {
     $script = deployScript('clone', [...deployData(), 'repositoryUrl' => DEPLOY_HOSTILE, 'branch' => DEPLOY_HOSTILE, 'commitSha' => DEPLOY_HOSTILE]);
 
-    expect($script)->toContain(escapeshellarg(DEPLOY_HOSTILE))
-        ->toContain('git clone --depth 50 --branch '.escapeshellarg(DEPLOY_HOSTILE).' -- '.escapeshellarg(DEPLOY_HOSTILE))
+    // Deployment scripts always run under Bash, including when the panel runs on Windows.
+    $quoted = "'x'\\''".substr(DEPLOY_HOSTILE, 2)."'";
+    expect($script)->toContain($quoted)
+        ->toContain('git clone --depth 50 --branch '.$quoted.' -- '.$quoted)
         ->toContain('echo "::sha:: ')
         ->toContain('echo "::message:: ')
         ->toContain('StrictHostKeyChecking=accept-new');

@@ -9,6 +9,7 @@ use App\Domains\Applications\Models\Application;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Scheduling\Models\Worker;
 use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Services\PhpVersionManager;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
@@ -37,10 +38,13 @@ final class SaveWorker
                 throw ValidationException::withMessages(['queue_for' => 'Choose a Laravel app on this server.']);
             }
 
-            $command = self::LARAVEL_QUEUE;
+            $command = self::laravelQueueCommand($app);
         } else {
             $app = isset($data['application']) ? self::app($server, $data['application'], 'application') : null;
             $command = self::command((string) ($data['command'] ?? ''));
+            if ($app !== null && $app->type === AppType::Laravel) {
+                $command = self::bindPhpBinary($command, $app);
+            }
         }
 
         $worker ??= new Worker(['team_id' => $server->team_id, 'server_id' => $server->id]);
@@ -54,6 +58,18 @@ final class SaveWorker
         $this->audit->record($action, $worker, ['command' => $command, 'processes' => $worker->processes]);
 
         return [$worker, $this->sync->handle($server, $by)];
+    }
+
+    public static function laravelQueueCommand(Application $app): string
+    {
+        return PhpVersionManager::binaryFor($app->phpVersion()).' artisan queue:work --sleep=3 --tries=3 --max-time=3600';
+    }
+
+    public static function bindPhpBinary(string $command, Application $app): string
+    {
+        $bin = PhpVersionManager::binaryFor($app->phpVersion());
+
+        return preg_replace('/^(?:\/usr\/bin\/)?php(?:8\.\d)?\s+artisan\b/', "{$bin} artisan", $command) ?? $command;
     }
 
     /** @throws ValidationException */

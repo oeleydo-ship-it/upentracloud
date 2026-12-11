@@ -6,6 +6,8 @@ namespace App\Http\Requests\Apps;
 
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
+use App\Domains\Applications\Services\PhpRuntimeService;
+use App\Domains\Servers\Services\PhpVersionManager;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -38,6 +40,8 @@ class StoreAppRequest extends FormRequest
             'repository_url' => ['required', 'string', 'max:500', 'regex:'.self::REPOSITORY_URL],
             'repository_full_name' => ['nullable', 'string', 'max:200', 'regex:/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/'],
             'branch' => ['required', 'string', 'max:200', 'regex:'.self::BRANCH],
+            'php_version' => ['sometimes', 'nullable', 'string', Rule::in(PhpVersionManager::SUPPORTED)],
+            'php_memory_limit' => ['sometimes', 'nullable', 'string', Rule::in(PhpRuntimeService::MEMORY_LIMITS)],
         ];
     }
 

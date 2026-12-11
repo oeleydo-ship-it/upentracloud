@@ -12,6 +12,7 @@ use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
 use App\Domains\Deployments\Services\SiteConfig;
+use App\Domains\Servers\Services\PhpVersionManager;
 
 /**
  * Proxied types (Next.js, Node, Docker) start the release on the idle color's port;
@@ -79,6 +80,8 @@ final class ActivateStage implements PipelineStage
             'appPath' => $app->path(),
             'release' => $context->releasePath,
             'reloadFpm' => true,
+            'phpBin' => PhpVersionManager::binaryFor($app->phpVersion()),
+            'fpmService' => PhpVersionManager::fpmServiceFor($app->phpVersion()),
             'webDirectory' => $this->site->webDirectory($app, $context->type, $context->package),
             'postDeploy' => self::postDeploy($context),
             'postDeployExit' => self::POST_DEPLOY_EXIT,

@@ -14,6 +14,7 @@ import {
     RefreshCw,
     Search,
     Server as ServerIcon,
+    ShieldCheck,
     Trash2,
     TriangleAlert,
     UserMinus,
@@ -33,6 +34,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    MemberAccessDialog,
+    type PermissionOption,
+    type TeamAppOption,
+} from '@/components/upentra/member-access-dialog';
 import { TeamSettingsTabs } from '@/components/upentra/team-settings-tabs';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { cn } from '@/lib/utils';
@@ -44,6 +50,10 @@ type Member = {
     email: string;
     role: TeamRole;
     isYou: boolean;
+    customPermissions: string[] | null;
+    effectivePermissions: string[];
+    restrictToAssignedSites: boolean;
+    assignedAppUlids: string[];
 };
 
 type Invitation = {
@@ -89,6 +99,9 @@ type Props = {
     stats?: TeamStats;
     recentActivity?: ActivityRow[];
     members: Member[];
+    teamApps?: TeamAppOption[];
+    availablePermissions?: PermissionOption[];
+    rolePermissions?: Record<string, string[]>;
     invitations: Invitation[];
     roles: TeamRole[];
     can: {
@@ -208,6 +221,9 @@ export default function TeamSettings({
     stats,
     recentActivity = [],
     members,
+    teamApps = [],
+    availablePermissions = [],
+    rolePermissions = {},
     invitations,
     roles,
     can,
@@ -259,6 +275,7 @@ export default function TeamSettings({
         );
     };
 
+    const [accessTarget, setAccessTarget] = useState<Member | null>(null);
     const [removeTarget, setRemoveTarget] = useState<Member | null>(null);
     const [deleteModalOpen, setDeleteModalOpen] = useState(false);
     const [deleteConfirm, setDeleteConfirm] = useState('');
@@ -742,7 +759,70 @@ export default function TeamSettings({
                                                     <p className="truncate text-xs text-muted-foreground">
                                                         {member.email}
                                                     </p>
+                                                    {member.restrictToAssignedSites ||
+                                                    member.customPermissions !==
+                                                        null ? (
+                                                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                                            {member.restrictToAssignedSites ? (
+                                                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                                                                    <AppWindow className="size-2.5" />
+                                                                    {member
+                                                                        .assignedAppUlids
+                                                                        .length ===
+                                                                    0
+                                                                        ? 'Scoped: 0 sites'
+                                                                        : `Scoped: ${member.assignedAppUlids
+                                                                              .map(
+                                                                                  (
+                                                                                      id,
+                                                                                  ) =>
+                                                                                      teamApps.find(
+                                                                                          (
+                                                                                              a,
+                                                                                          ) =>
+                                                                                              a.ulid ===
+                                                                                              id,
+                                                                                      )
+                                                                                          ?.name ??
+                                                                                      'Site',
+                                                                              )
+                                                                              .join(', ')}`}
+                                                                </span>
+                                                            ) : null}
+                                                            {member.customPermissions !==
+                                                            null ? (
+                                                                <span className="inline-flex items-center gap-1 rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-300">
+                                                                    <ShieldCheck className="size-2.5" />
+                                                                    Custom
+                                                                    privileges (
+                                                                    {
+                                                                        member
+                                                                            .customPermissions
+                                                                            .length
+                                                                    }
+                                                                    )
+                                                                </span>
+                                                            ) : null}
+                                                        </div>
+                                                    ) : null}
                                                 </div>
+                                                {editable &&
+                                                member.role !== 'owner' ? (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 gap-1.5 px-2.5 text-xs"
+                                                        onClick={() =>
+                                                            setAccessTarget(
+                                                                member,
+                                                            )
+                                                        }
+                                                    >
+                                                        <ShieldCheck className="size-3.5 text-primary" />
+                                                        Access &amp; Sites
+                                                    </Button>
+                                                ) : null}
                                                 {editable ? (
                                                     <select
                                                         aria-label={`Role for ${member.name}`}
@@ -1092,6 +1172,21 @@ export default function TeamSettings({
             </Dialog>
 
             {/* DELETE TEAM MODAL */}
+            <MemberAccessDialog
+                open={accessTarget !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setAccessTarget(null);
+                    }
+                }}
+                teamBaseUrl={base}
+                member={accessTarget}
+                roles={roles}
+                availablePermissions={availablePermissions}
+                rolePermissions={rolePermissions}
+                teamApps={teamApps}
+            />
+
             <Dialog open={deleteModalOpen} onOpenChange={setDeleteModalOpen}>
                 <DialogContent>
                     <DialogHeader>

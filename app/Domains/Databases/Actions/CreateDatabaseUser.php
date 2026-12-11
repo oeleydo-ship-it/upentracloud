@@ -30,7 +30,7 @@ final class CreateDatabaseUser
      *
      * @throws ValidationException
      */
-    public function handle(Server $server, string $username, DatabaseEngine $engine, array $databaseUlids, ?User $by = null): array
+    public function handle(Server $server, string $username, DatabaseEngine $engine, array $databaseUlids, ?User $by = null, ?int $applicationId = null): array
     {
         DatabaseNames::validate($username, 'username');
         CreateDatabase::ensureUsable($server, $engine, 'username');
@@ -39,7 +39,7 @@ final class CreateDatabaseUser
 
         try {
             $user = DatabaseUser::query()->create([
-                'team_id' => $server->team_id, 'server_id' => $server->id, 'engine' => $engine,
+                'application_id' => $applicationId, 'team_id' => $server->team_id, 'server_id' => $server->id, 'engine' => $engine,
                 'username' => $username, 'password' => $password,
             ]);
         } catch (UniqueConstraintViolationException) {

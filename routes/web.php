@@ -116,6 +116,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps/{app}/updates/apply', [AppRuntimeController::class, 'applyUpdates'])->middleware('throttle:10,1')->name('apps.updates.apply');
     Route::post('apps/{app}/template/reapply', [AppRuntimeController::class, 'reapplyTemplate'])->middleware('throttle:10,1')->name('apps.template.reapply');
     Route::post('apps/{app}/auto-database', [AppRuntimeController::class, 'autoDatabase'])->middleware('throttle:10,1')->name('apps.auto-database');
+    Route::post('apps/{app}/clone', [AppRuntimeController::class, 'cloneSite'])->middleware('throttle:10,1')->name('apps.clone');
     Route::post('apps/{app}/laravel/service', [AppRuntimeController::class, 'toggleLaravelService'])->middleware('throttle:20,1')->name('apps.laravel.service');
     Route::post('apps/{app}/laravel/plugin', [AppRuntimeController::class, 'installLaravelPlugin'])->middleware('throttle:15,1')->name('apps.laravel.plugin');
     Route::get('apps/{app}/laravel/{dashboard}/credentials', [AppRuntimeController::class, 'dashboardCredentials'])->whereIn('dashboard', ['horizon', 'pulse'])->middleware('throttle:20,1')->name('apps.laravel.dashboard.credentials');
@@ -174,6 +175,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('servers/{server}/snapshots', [ServerActionController::class, 'storeSnapshot'])->middleware('throttle:10,1')->name('servers.snapshots.store');
     Route::delete('servers/{server}/snapshots/{snapshot}', [ServerActionController::class, 'destroySnapshot'])->scopeBindings()->name('servers.snapshots.destroy');
     Route::post('servers/{server}/agent', [ServerActionController::class, 'updateAgent'])->middleware('throttle:10,1')->name('servers.agent.update');
+    Route::post('servers/{server}/php/inventory', [ServerActionController::class, 'refreshPhpInventory'])->middleware('throttle:15,1')->name('servers.php.inventory');
+    Route::post('servers/{server}/php/install', [ServerActionController::class, 'installPhpVersion'])->middleware('throttle:10,1')->name('servers.php.install');
     Route::patch('servers/{server}/tags', [ServerActionController::class, 'updateTags'])->middleware('throttle:30,1')->name('servers.tags.update');
     Route::patch('servers/{server}/ssh-port', [ServerActionController::class, 'updateSshPort'])->middleware('throttle:30,1')->name('servers.ssh-port.update');
     Route::post('servers/{server}/connection-check', [ServerActionController::class, 'checkConnection'])->middleware('throttle:6,1')->name('servers.connection-check');
@@ -276,6 +279,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('providers.store');
         Route::delete('providers/{account}', [ProviderAccountController::class, 'destroy'])->middleware('step-up')->name('providers.destroy');
         Route::put('members/{member}', [TeamMemberController::class, 'update'])->name('members.update');
+        Route::put('members/{member}/access', [TeamMemberController::class, 'updateAccess'])->name('members.access');
         Route::delete('members/{member}', [TeamMemberController::class, 'destroy'])->name('members.destroy');
     });
 

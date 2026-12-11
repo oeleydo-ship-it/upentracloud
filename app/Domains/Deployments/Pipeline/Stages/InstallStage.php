@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domains\Deployments\Pipeline\Stages;
 
-use App\Domains\BuildBoost\Services\BoostedBuild;
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Services\LaravelAppSetup;
+use App\Domains\BuildBoost\Services\BoostedBuild;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
+use App\Domains\Servers\Services\PhpVersionManager;
 
 /** Composer for Laravel; the lockfile's package manager for Node types. */
 final class InstallStage implements PipelineStage
@@ -40,6 +41,7 @@ final class InstallStage implements PipelineStage
             $data['laravelPackages'] = $setup->packagesForDeploy($context->app);
             // Horizon's and Pulse's gates deny everyone in production; see AppDashboards.
             $data['dashboardInstall'] = $setup->dashboardInstallScript($context->app);
+            $data['phpBin'] = PhpVersionManager::binaryFor($context->app->phpVersion());
             $context->run('deploy.install-laravel', $data, failure: 'composer install failed. See the Installing output.');
 
             return;

@@ -66,6 +66,12 @@ final class CreateApplication
                 'name' => $input['name'],
                 'slug' => $this->uniqueSlug($server, $input['name']),
                 'type' => $type,
+                'php_version' => isset($input['php_version']) && is_string($input['php_version']) && trim($input['php_version']) !== ''
+                    ? trim($input['php_version'])
+                    : null,
+                'php_memory_limit' => isset($input['php_memory_limit']) && is_string($input['php_memory_limit']) && trim($input['php_memory_limit']) !== ''
+                    ? trim($input['php_memory_limit'])
+                    : null,
                 'source' => $input['source'] ?? 'git',
                 'repository_url' => $input['repository_url'],
                 'repository_provider' => match (true) {

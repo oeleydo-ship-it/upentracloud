@@ -8,5 +8,5 @@ fi
 ln -sfn "$release" "$app/current.next"
 mv -Tf "$app/current.next" "$app/current"
 @if ($reloadFpm)
-sudo systemctl reload php8.4-fpm
+sudo systemctl reload @sh($fpmService ?? 'php8.4-fpm')
 @endif

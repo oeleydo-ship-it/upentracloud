@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domains\Deployments\Support;
 
 use App\Domains\Applications\Models\Application;
-use App\Domains\Applications\Models\EnvironmentVariable;
 
 /** Masks the app's environment values in deploy output, so a build that prints them doesn't leak them. */
 final class SecretRedactor
@@ -20,9 +19,28 @@ final class SecretRedactor
 
     public static function for(Application $app): self
     {
-        $secrets = array_values($app->production()->variables()->get()
-            ->map(fn (EnvironmentVariable $v) => (string) $v->value)
-            ->filter(fn (string $value) => strlen($value) >= self::MIN_LENGTH)
+        $candidates = [];
+
+        foreach ($app->production()->variables()->get() as $v) {
+            $value = (string) $v->value;
+            $isSecretKey = preg_match('/(SECRET|PASSWORD|PASSWD|TOKEN|KEY|PIN|PRIVATE|CREDENTIAL)/i', (string) $v->key) === 1;
+            $minLen = $isSecretKey ? 6 : self::MIN_LENGTH;
+            if (strlen($value) >= $minLen) {
+                $candidates[] = $value;
+                $encoded = rawurlencode($value);
+                if ($encoded !== $value && strlen($encoded) >= $minLen) {
+                    $candidates[] = $encoded;
+                }
+            }
+        }
+
+        foreach ([$app->deploy_key_private, $app->webhook_secret, $app->basic_auth_password_hash] as $credential) {
+            if (is_string($credential) && strlen($credential) >= self::MIN_LENGTH) {
+                $candidates[] = $credential;
+            }
+        }
+
+        $secrets = array_values(collect($candidates)
             ->unique()
             ->sortByDesc(fn (string $value) => strlen($value))
             ->all());

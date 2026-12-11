@@ -349,8 +349,10 @@ final class RunDeployment implements ShouldQueue
 
     private function fail_(Deployment $deployment, string $reason): void
     {
+        $redacted = SecretRedactor::for($deployment->application)->redact($reason);
+
         try {
-            $deployment->forceFill(['failure_reason' => $reason])->save();
+            $deployment->forceFill(['failure_reason' => $redacted])->save();
             $deployment->transitionTo(DeploymentStatus::Failed);
         } catch (StaleDeploymentState) {
             return;

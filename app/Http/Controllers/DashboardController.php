@@ -27,12 +27,24 @@ class DashboardController extends Controller
 {
     public function __invoke(Request $request, DashboardOverview $overview): Response
     {
+        /** @var User $user */
+        $user = $request->user();
+        $currentTeam = app(CurrentTeam::class)->get();
+        $restrictedAppIds = ($currentTeam !== null && $user->isRestrictedToAssignedSites($currentTeam))
+            ? $user->assignedApplicationIds($currentTeam)
+            : null;
+
         $allServers = $overview->servers();
 
-        $recentDeployments = Deployment::query()
+        $deploymentsQuery = Deployment::query()
             ->with('application')
             ->latest('id')
-            ->limit(8)
+            ->limit(8);
+        if ($restrictedAppIds !== null) {
+            $deploymentsQuery->whereIn('application_id', $restrictedAppIds);
+        }
+
+        $recentDeployments = $deploymentsQuery
             ->get()
             ->map(fn (Deployment $deployment) => [
                 'ulid' => $deployment->ulid,
@@ -50,10 +62,6 @@ class DashboardController extends Controller
             ])
             ->values()
             ->all();
-
-        /** @var User $user */
-        $user = $request->user();
-        $currentTeam = app(CurrentTeam::class)->get();
 
         $teamsQuery = $user->teams()->orderBy('teams.name');
         if ($currentTeam !== null) {

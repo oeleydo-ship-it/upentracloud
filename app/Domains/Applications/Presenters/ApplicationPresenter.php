@@ -9,6 +9,7 @@ use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Models\EnvironmentVariable;
 use App\Domains\Applications\Services\AppDashboards;
 use App\Domains\Applications\Services\LaravelAppSetup;
+use App\Domains\Applications\Services\PhpRuntimeService;
 use App\Domains\BuildBoost\Presenters\BuildBoostPresenter;
 use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Enums\DeploymentStatus;
@@ -98,6 +99,17 @@ final class ApplicationPresenter
             'healthCheckPath' => $app->health_check_path,
             'deployScript' => $app->deploy_script,
             'buildCommand' => $app->build_command,
+            'phpSupported' => PhpRuntimeService::supports($app),
+            'phpMode' => ! $app->isTemplate() ? 'native' : (PhpRuntimeService::supports($app) ? 'docker' : 'none'),
+            'phpVersions' => PhpRuntimeService::allowedVersions($app),
+            'phpMemoryLimits' => PhpRuntimeService::MEMORY_LIMITS,
+            'installedPhpVersions' => collect($app->server->php_inventory ?? [])
+                ->pluck('version')
+                ->filter(fn ($v): bool => is_string($v) && $v !== '')
+                ->values()
+                ->all(),
+            'phpVersion' => $app->php_version,
+            'phpMemoryLimit' => $app->php_memory_limit,
             'clientMaxBodySize' => $app->client_max_body_size ?: '64m',
             'proxyReadTimeout' => $app->proxy_read_timeout > 0 ? $app->proxy_read_timeout : 300,
             'forceHttps' => $app->force_https,

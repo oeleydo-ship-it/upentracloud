@@ -17,6 +17,7 @@ final class MarkServerReady extends ProvisioningStep
 
         $server->forceFill([
             'provisioned_at' => now(),
+            'postgres_installed_at' => $server->postgres_installed_at ?? now(),
             'failed_step' => null,
             'failure_reason' => null,
         ])->save();

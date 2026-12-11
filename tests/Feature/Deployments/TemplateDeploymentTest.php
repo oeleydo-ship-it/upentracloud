@@ -116,7 +116,8 @@ it('removes containers and their data when the app is deleted', function () {
 
     app(DeleteApplication::class)->handle($app->fresh(), $this->owner);
 
-    expect(allScripts($this->ssh))->toContain("docker compose -p 'blog-app' down -v --remove-orphans");
+    expect(allScripts($this->ssh))->toContain('projects+=("$slug-app")', 'docker volume rm "$volume"', 'label=com.docker.compose.project=$project');
+    expect(Application::withoutTeamScope()->withTrashed()->find($app->id))->toBeNull();
 });
 
 it('names compose projects so a marketplace app can never share one with another app', function () {

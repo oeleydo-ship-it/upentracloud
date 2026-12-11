@@ -572,59 +572,73 @@ export default function DatabasesIndex({
                                                 )}
                                             </td>
                                             <td className="px-4 py-3.5 text-right">
-                                                <div className="inline-flex items-center gap-2">
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="outline"
-                                                        disabled={isTesting}
-                                                        aria-label={`Test connection to ${db.name}`}
-                                                        className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-                                                        onClick={() =>
-                                                            void runRowTest(db)
-                                                        }
-                                                    >
-                                                        <RefreshCw
-                                                            className={`mr-1.5 size-3.5 ${isTesting ? 'animate-spin' : ''}`}
-                                                        />
-                                                        {isTesting
-                                                            ? 'Testing…'
-                                                            : 'Test'}
-                                                    </Button>
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        aria-label={`Connect to ${db.name}`}
-                                                        className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-                                                        onClick={() =>
-                                                            setConnectTargetUlid(
-                                                                db.ulid,
-                                                            )
-                                                        }
-                                                    >
-                                                        <Plug className="mr-1.5 size-3.5" />
-                                                        Connect
-                                                    </Button>
-                                                    {db.canManage ? (
+                                                {db.managedBy === 'docker' ? (
+                                                    <div className="inline-flex items-center gap-2">
+                                                        <Link
+                                                            href={`/apps/${db.appUlid}?tab=environment`}
+                                                            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                                                        >
+                                                            <Link2 className="size-3.5 text-primary" />
+                                                            App Env
+                                                        </Link>
+                                                    </div>
+                                                ) : (
+                                                    <div className="inline-flex items-center gap-2">
                                                         <Button
                                                             type="button"
                                                             size="sm"
-                                                            variant="ghost"
-                                                            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:hover:bg-rose-950/30"
-                                                            aria-label={`Delete database ${db.name}`}
-                                                            onClick={() => {
-                                                                setDeleteConfirm(
-                                                                    '',
-                                                                );
-                                                                setDeleteTarget(
+                                                            variant="outline"
+                                                            disabled={isTesting}
+                                                            aria-label={`Test connection to ${db.name}`}
+                                                            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                                                            onClick={() =>
+                                                                void runRowTest(
                                                                     db,
-                                                                );
-                                                            }}
+                                                                )
+                                                            }
                                                         >
-                                                            <Trash2 className="size-4" />
+                                                            <RefreshCw
+                                                                className={`mr-1.5 size-3.5 ${isTesting ? 'animate-spin' : ''}`}
+                                                            />
+                                                            {isTesting
+                                                                ? 'Testing…'
+                                                                : 'Test'}
                                                         </Button>
-                                                    ) : null}
-                                                </div>
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            aria-label={`Connect to ${db.name}`}
+                                                            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                                                            onClick={() =>
+                                                                setConnectTargetUlid(
+                                                                    db.ulid,
+                                                                )
+                                                            }
+                                                        >
+                                                            <Plug className="mr-1.5 size-3.5" />
+                                                            Connect
+                                                        </Button>
+                                                        {db.canManage ? (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:hover:bg-rose-950/30"
+                                                                aria-label={`Delete database ${db.name}`}
+                                                                onClick={() => {
+                                                                    setDeleteConfirm(
+                                                                        '',
+                                                                    );
+                                                                    setDeleteTarget(
+                                                                        db,
+                                                                    );
+                                                                }}
+                                                            >
+                                                                <Trash2 className="size-4" />
+                                                            </Button>
+                                                        ) : null}
+                                                    </div>
+                                                )}
                                             </td>
                                         </tr>
                                     );

@@ -106,6 +106,8 @@ class Server extends Model
             'ssh_unreachable_since' => 'datetime',
             'postgres_installed_at' => 'datetime',
             'service_status' => 'array',
+            'php_inventory' => 'array',
+            'php_inventory_at' => 'datetime',
             'disk_partitions' => 'array',
             'sshd_ports' => 'array',
             'tags' => 'array',

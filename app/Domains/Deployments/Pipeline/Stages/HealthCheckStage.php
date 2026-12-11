@@ -10,6 +10,7 @@ use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
 use App\Domains\Deployments\Services\SiteConfig;
+use App\Domains\Servers\Services\PhpVersionManager;
 use App\Domains\Ssh\Exceptions\SshException;
 use Throwable;
 
@@ -104,6 +105,7 @@ final class HealthCheckStage implements PipelineStage
             'appPath' => $context->app->path(),
             'release' => $context->previousRelease,
             'reloadFpm' => $context->type === AppType::Laravel,
+            'fpmService' => PhpVersionManager::fpmServiceFor($context->app->phpVersion()),
         ], failure: "The new release didn't pass its health check and switching back failed. Roll back from the deployments list.", timeout: 120);
     }
 

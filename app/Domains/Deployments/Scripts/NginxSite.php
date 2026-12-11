@@ -50,7 +50,8 @@ final class NginxSite
      *     securityHeaders?: bool,
      *     basicAuth?: bool,
      *     maintenanceMode?: bool,
-     *     dashboards?: list<string>
+     *     dashboards?: list<string>,
+     *     phpVersion?: string|null
      * }  $site
      */
     public static function render(array $site): string
@@ -78,11 +79,16 @@ final class NginxSite
             ? "        auth_basic \"Restricted\";\n        auth_basic_user_file /etc/nginx/upentra/{$slug}.htpasswd;\n"
             : '';
 
+        $phpVersion = self::check(trim((string) ($site['phpVersion'] ?? '8.4')), '/^8\.[1-5]$/', 'PHP version');
+        $phpMemoryLimit = isset($site['phpMemoryLimit']) && trim((string) $site['phpMemoryLimit']) !== ''
+            ? self::check(strtoupper(trim((string) $site['phpMemoryLimit'])), '/^(128|256|512|1024|2048)M$/', 'PHP memory limit')
+            : null;
+
         $current = "/home/upentra/apps/{$slug}/current";
         $body = $maintenanceMode
             ? self::maintenance()
             : match ($site['mode']) {
-                'php' => self::php($current.'/'.self::check(trim($site['webDirectory'] ?? 'public', '/'), self::WEB_DIRECTORY, 'web directory'), $authDirectives, $slug, $site['dashboards'] ?? []),
+                'php' => self::php($current.'/'.self::check(trim($site['webDirectory'] ?? 'public', '/'), self::WEB_DIRECTORY, 'web directory'), $authDirectives, $slug, $site['dashboards'] ?? [], $phpVersion, $phpMemoryLimit, $maxBody, $timeout),
                 'static' => self::static(self::root($current, $site['webDirectory'] ?? null), (bool) ($site['spa'] ?? false), $authDirectives),
                 'proxy' => self::proxy($slug, $timeout, $authDirectives),
             };
@@ -140,8 +146,20 @@ final class NginxSite
      *
      * @param  list<string>  $dashboards
      */
-    private static function php(string $root, string $authDirectives, string $slug, array $dashboards = []): string
+    private static function php(string $root, string $authDirectives, string $slug, array $dashboards = [], string $phpVersion = '8.4', ?string $phpMemoryLimit = null, string $maxBody = '64m', int $timeout = 300): string
     {
+        $fpmSock = "unix:/run/php/php{$phpVersion}-fpm.sock";
+        $upload = strtoupper($maxBody);
+        $phpValues = [];
+        if ($phpMemoryLimit !== null) {
+            $phpValues[] = "memory_limit={$phpMemoryLimit}";
+        }
+        $phpValues[] = "upload_max_filesize={$upload}";
+        $phpValues[] = "post_max_size={$upload}";
+        $phpValues[] = "max_execution_time={$timeout}";
+        $phpValueParam = $phpMemoryLimit !== null
+            ? "\n                    fastcgi_param PHP_VALUE \"".implode('\\n', $phpValues).'";'
+            : '';
         $locations = '';
         $csp = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.bunny.net; "
             ."font-src 'self' data: https://fonts.bunny.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
@@ -156,7 +174,7 @@ final class NginxSite
                     location ~* ^/(index\\.php/+)?{$name}(/|$) {
                         auth_basic "{$label}";
                         auth_basic_user_file /etc/nginx/upentra/{$slug}.{$name}.htpasswd;
-                        fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+                        fastcgi_pass {$fpmSock};
                         include fastcgi_params;
                         fastcgi_param SCRIPT_FILENAME \$realpath_root/index.php;
                         fastcgi_param SCRIPT_NAME /index.php;
@@ -180,9 +198,10 @@ final class NginxSite
                 }
 
                 location ~ \.php$ {
-                    fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+            {$authDirectives}        try_files \$uri =404;
+                    fastcgi_pass {$fpmSock};
                     fastcgi_param SCRIPT_FILENAME \$realpath_root\$fastcgi_script_name;
-                    fastcgi_param DOCUMENT_ROOT \$realpath_root;
+                    fastcgi_param DOCUMENT_ROOT \$realpath_root;{$phpValueParam}
                     include fastcgi_params;
                     fastcgi_hide_header X-Powered-By;
                 }

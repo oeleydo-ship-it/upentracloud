@@ -161,7 +161,7 @@ it('deletes an app and cleans up the server, DNS and GitHub', function () {
         ->and($this->dns->records)->not->toHaveKey($platform->hostname)
         ->and(AuditLog::query()->where('action', 'app.deleted')->exists())->toBeTrue();
     $this->ssh->assertRanScriptContaining("app='/home/upentra/apps/shop'");
-    $this->ssh->assertRanScriptContaining('rm -rf "$app"');
+    $this->ssh->assertRanScriptContaining('rm -rf -- "$app"');
     $this->ssh->assertRanScriptContaining("rm -f '/etc/nginx/sites-enabled/upentra-shop.conf'");
     Http::assertSent(fn ($r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/repos/acme/shop/keys/77'));
     Http::assertSent(fn ($r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/repos/acme/shop/hooks/99'));

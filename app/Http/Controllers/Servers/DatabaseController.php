@@ -281,7 +281,7 @@ class DatabaseController extends Controller
             ? "mysqldump --protocol=socket -u root --single-transaction --quick {$safeName}"
             : "sudo -u postgres pg_dump {$safeName}";
 
-        $cmd = "mkdir -p /var/backups/upentra/databases && FILE=\"/var/backups/upentra/databases/{$safeName}_$(date +%Y%m%d_%H%M%S).sql.gz\" && {$dumpCmd} | gzip > \"\$FILE\" && echo \"BACKUP:\$FILE:\$(stat -c%s \"\$FILE\" 2>/dev/null || echo 0)\"";
+        $cmd = "install -d -m 700 /var/backups/upentra/databases && FILE=\"/var/backups/upentra/databases/{$safeName}_$(date +%Y%m%d_%H%M%S).sql.gz\" && (umask 077; {$dumpCmd} | gzip > \"\$FILE\") && chmod 600 \"\$FILE\" && echo \"BACKUP:\$FILE:\$(stat -c%s \"\$FILE\" 2>/dev/null || echo 0)\"";
 
         try {
             $result = $ssh->execute($server, $cmd, timeout: 60);

@@ -63,7 +63,14 @@ it('installs the whole provisioning stack with step markers', function () {
 
     expect($script)->toContain('PasswordAuthentication no')
         ->toContain('PermitRootLogin prohibit-password')
+        ->toContain('ufw default deny incoming')
+        ->toContain('ufw default allow outgoing')
         ->toContain('ufw allow 22/tcp')->toContain('ufw allow 80/tcp')->toContain('ufw allow 443/tcp')
+        ->toContain('/etc/fail2ban/jail.d/upentra.local')
+        ->toContain('banaction = ufw')
+        ->toContain('mode = aggressive')
+        ->toContain('[nginx-http-auth]')
+        ->toContain('[nginx-botsearch]')
         ->toContain('id -u upentra');
 });
 

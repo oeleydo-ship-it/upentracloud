@@ -66,9 +66,9 @@ it('queues queue, horizon, reverb, and plugins on a laravel app before deploymen
         'laravelPackages' => ['laravel/telescope', 'laravel/horizon', 'laravel/reverb'],
     ]);
     expect($rendered)
-        ->toContain("composer require 'laravel/telescope' --no-interaction")
-        ->toContain("composer require 'laravel/horizon' --no-interaction")
-        ->toContain("composer require 'laravel/reverb' --no-interaction");
+        ->toContain('"$PHP_BIN" "$COMPOSER_BIN" require \'laravel/telescope\' --no-interaction')
+        ->toContain('"$PHP_BIN" "$COMPOSER_BIN" require \'laravel/horizon\' --no-interaction')
+        ->toContain('"$PHP_BIN" "$COMPOSER_BIN" require \'laravel/reverb\' --no-interaction');
 });
 
 it('installs and enables laravel services and plugins immediately on a live laravel app', function (): void {
@@ -90,14 +90,14 @@ it('installs and enables laravel services and plugins immediately on a live lara
         ->post("/apps/{$app->ulid}/laravel/plugin", ['package' => 'laravel/pulse'])
         ->assertRedirect();
 
-    expect(Worker::withoutTeamScope()->where('application_id', $app->id)->where('command', 'php artisan horizon')->exists())->toBeTrue()
+    expect(Worker::withoutTeamScope()->where('application_id', $app->id)->where('command', 'php8.4 artisan horizon')->exists())->toBeTrue()
         ->and($app->fresh()->laravel_plugins)->toContain('laravel/pulse');
 
     $this->actingAs($user)
         ->post("/apps/{$app->ulid}/laravel/service", ['service' => 'horizon', 'enabled' => false])
         ->assertRedirect();
 
-    expect(Worker::withoutTeamScope()->where('application_id', $app->id)->where('command', 'php artisan horizon')->exists())->toBeFalse();
+    expect(Worker::withoutTeamScope()->where('application_id', $app->id)->where('command', 'php8.4 artisan horizon')->exists())->toBeFalse();
 });
 
 it('rejects laravel services and plugins on non-laravel apps or invalid packages', function (): void {

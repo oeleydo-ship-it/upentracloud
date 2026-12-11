@@ -33,9 +33,13 @@ final class OperatePresenter
 
         $connected = self::connectedAppsByDatabase($databases);
 
-        return array_values($databases
+        $hostDatabases = array_values($databases
             ->map(fn (DatabaseInstance $db) => self::database($db, $connected[$db->id] ?? []))
             ->all());
+
+        $dockerDatabases = self::dockerDatabasesForServers(collect([$server]), $databases);
+
+        return [...$hostDatabases, ...$dockerDatabases];
     }
 
     /**
@@ -53,6 +57,185 @@ final class OperatePresenter
             'port' => $db->engine->port(),
             'users' => array_values($db->users->sortBy('username')->map(fn (DatabaseUser $u) => $u->username)->all()),
             'connectedApps' => $connectedApps,
+            'managedBy' => 'server',
+        ];
+    }
+
+    /**
+     * Discovers databases running inside Docker / Marketplace app containers on the given servers.
+     *
+     * @param  Collection<int, Server>  $servers
+     * @param  Collection<int, DatabaseInstance>|null  $existingHostDbs
+     * @return list<array<string, mixed>>
+     */
+    public static function dockerDatabasesForServers(Collection $servers, ?Collection $existingHostDbs = null): array
+    {
+        $serverIds = $servers->pluck('id')->all();
+        if ($serverIds === []) {
+            return [];
+        }
+
+        $serversById = $servers->keyBy('id');
+        $hostDbKeys = [];
+        if ($existingHostDbs !== null) {
+            foreach ($existingHostDbs as $db) {
+                $hostDbKeys[$db->server_id.':'.$db->name] = true;
+            }
+        }
+
+        $envKeys = [
+            'DB_CONNECTION', 'DB_DATABASE', 'DB_HOST', 'DB_PORT', 'DB_USERNAME',
+            'DATABASE_URL', 'MYSQL_DATABASE', 'MYSQL_USER', 'MARIADB_DATABASE',
+            'MARIADB_USER', 'POSTGRES_DB', 'POSTGRES_USER', 'WORDPRESS_DB_NAME',
+            'WORDPRESS_DB_HOST', 'WORDPRESS_DB_USER',
+        ];
+
+        $apps = Application::withoutTeamScope()
+            ->whereIn('server_id', $serverIds)
+            ->where(function ($q): void {
+                $q->where('source', 'template')
+                    ->orWhere('type', AppType::Docker->value)
+                    ->orWhere('detected_type', AppType::Docker->value);
+            })
+            ->with([
+                'domains',
+                'templateInstall.template',
+                'environments' => fn ($q) => $q
+                    ->where('name', 'production')
+                    ->with(['variables' => fn ($vq) => $vq->whereIn('key', $envKeys)]),
+            ])
+            ->orderBy('name')
+            ->get();
+
+        $rows = [];
+
+        foreach ($apps as $app) {
+            $prod = $app->environments->first();
+            if (! $prod) {
+                continue;
+            }
+
+            $vars = $prod->variables->mapWithKeys(fn ($v) => [$v->key => trim((string) $v->value)])->all();
+            $parsed = self::extractDockerDatabase($vars);
+            if ($parsed === null) {
+                continue;
+            }
+
+            // Skip if it points to localhost and is already represented as a host-level DatabaseInstance.
+            if (in_array($parsed['host'], ['127.0.0.1', 'localhost'], true)
+                && isset($hostDbKeys[$app->server_id.':'.$parsed['name']])) {
+                continue;
+            }
+
+            $primaryDomain = $app->domains->sortByDesc('is_primary')->first();
+            $scheme = ($primaryDomain?->certificate_status ?? null) === 'issued' ? 'https' : 'http';
+            $server = $serversById->get($app->server_id);
+
+            $rows[] = [
+                'ulid' => 'docker-'.$app->ulid,
+                'name' => $parsed['name'],
+                'engine' => $parsed['engine'],
+                'engineLabel' => $parsed['engine'] === 'postgresql' ? 'PostgreSQL (Docker)' : 'MySQL (Docker)',
+                'host' => $parsed['host'],
+                'port' => $parsed['port'],
+                'users' => $parsed['username'] !== '' ? [$parsed['username']] : [],
+                'connectedApps' => [[
+                    'ulid' => $app->ulid,
+                    'name' => $app->name,
+                    'typeLabel' => ($app->detected_type ?? $app->type)->label(),
+                    'url' => $primaryDomain !== null ? "{$scheme}://{$primaryDomain->hostname}" : null,
+                    'domain' => $primaryDomain?->hostname,
+                ]],
+                'managedBy' => 'docker',
+                'appUlid' => $app->ulid,
+                'appName' => $app->name,
+                'templateName' => $app->templateInstall?->template?->name,
+                'serverUlid' => $server?->ulid,
+                'serverName' => $server?->name,
+                'serverIpv4' => $server?->ipv4,
+                'serverSshPort' => $server?->ssh_port ?? 22,
+                'canManage' => false,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<string, string>  $vars
+     * @return array{name: string, engine: 'mysql'|'postgresql', host: string, port: int, username: string}|null
+     */
+    private static function extractDockerDatabase(array $vars): ?array
+    {
+        $name = $vars['DB_DATABASE']
+            ?? $vars['POSTGRES_DB']
+            ?? $vars['MYSQL_DATABASE']
+            ?? $vars['MARIADB_DATABASE']
+            ?? $vars['WORDPRESS_DB_NAME']
+            ?? '';
+
+        $connection = strtolower($vars['DB_CONNECTION'] ?? '');
+        $host = $vars['DB_HOST'] ?? $vars['WORDPRESS_DB_HOST'] ?? 'db';
+        $port = (int) ($vars['DB_PORT'] ?? 0);
+        $username = $vars['DB_USERNAME']
+            ?? $vars['POSTGRES_USER']
+            ?? $vars['MYSQL_USER']
+            ?? $vars['MARIADB_USER']
+            ?? $vars['WORDPRESS_DB_USER']
+            ?? '';
+
+        if ($name === '' && ! empty($vars['DATABASE_URL'])) {
+            $url = parse_url($vars['DATABASE_URL']);
+            if (is_array($url)) {
+                $path = ltrim((string) ($url['path'] ?? ''), '/');
+                if ($path !== '') {
+                    $name = $path;
+                    $scheme = strtolower((string) ($url['scheme'] ?? ''));
+                    if ($connection === '' && $scheme !== '') {
+                        $connection = $scheme;
+                    }
+                    if (! empty($url['host'])) {
+                        $host = (string) $url['host'];
+                    }
+                    if (! empty($url['port'])) {
+                        $port = (int) $url['port'];
+                    }
+                    if ($username === '' && ! empty($url['user'])) {
+                        $username = (string) $url['user'];
+                    }
+                }
+            }
+        }
+
+        if ($name === '') {
+            return null;
+        }
+
+        $isPostgres = str_contains($connection, 'pg')
+            || str_contains($connection, 'postgres')
+            || isset($vars['POSTGRES_DB'])
+            || $port === 5432;
+
+        $engine = $isPostgres ? 'postgresql' : 'mysql';
+        if ($port <= 0) {
+            $port = $isPostgres ? 5432 : 3306;
+        }
+
+        // Strip trailing :port from WORDPRESS_DB_HOST (e.g. db:3306)
+        if (str_contains($host, ':')) {
+            [$hostOnly, $hostPort] = explode(':', $host, 2);
+            $host = $hostOnly;
+            if (is_numeric($hostPort)) {
+                $port = (int) $hostPort;
+            }
+        }
+
+        return [
+            'name' => $name,
+            'engine' => $engine,
+            'host' => $host !== '' ? $host : 'db',
+            'port' => $port,
+            'username' => $username,
         ];
     }
 

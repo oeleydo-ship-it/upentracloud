@@ -12,6 +12,7 @@ use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerSnapshot;
 use App\Domains\Servers\Models\ServerTask;
+use App\Domains\Servers\Services\PhpVersionManager;
 
 /**
  * Shapes servers for Inertia pages. Only public fields: never keys, tokens,
@@ -110,6 +111,9 @@ final class ServerPresenter
             'hourlyCost' => $server->hourly_cost,
             'monthlyCost' => $server->monthly_cost,
             'publicKey' => $server->sshKey?->public_key,
+            'phpInventory' => $server->php_inventory ?? [],
+            'phpInventoryAt' => $server->php_inventory_at?->toIso8601String(),
+            'supportedPhpVersions' => PhpVersionManager::SUPPORTED,
             // Monthly managed servers: their price, and whether the first payment is still due.
             'billedMonthly' => $server->billedMonthly(),
             'priceMonthly' => $server->billedMonthly() ? $server->monthly_cap : null,

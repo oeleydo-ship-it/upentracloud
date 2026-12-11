@@ -104,6 +104,9 @@ final class PhpseclibSshService implements SshService
         try {
             $sftp = $this->connect($server);
             $ok = $sftp->put($remotePath, $contents);
+            if ($ok) {
+                $sftp->chmod(0600, $remotePath);
+            }
             $sftp->disconnect();
 
             if ($ok) {
@@ -117,7 +120,7 @@ final class PhpseclibSshService implements SshService
 
         $encoded = Shell::quote(base64_encode($contents));
         $target = Shell::quote($remotePath);
-        $result = $this->execute($server, "printf '%s' {$encoded} | base64 -d > {$target}", timeout: 60);
+        $result = $this->execute($server, "umask 077 && printf '%s' {$encoded} | base64 -d > {$target} && chmod 600 {$target}", timeout: 60);
 
         if ($result->exitCode !== 0) {
             $detail = trim($result->output);

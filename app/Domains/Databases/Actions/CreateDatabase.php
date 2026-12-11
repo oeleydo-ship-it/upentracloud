@@ -31,19 +31,19 @@ final class CreateDatabase
      *
      * @throws ValidationException
      */
-    public function handle(Server $server, string $name, DatabaseEngine $engine, ?User $by = null, bool $enforcePlan = true): DatabaseInstance
+    public function handle(Server $server, string $name, DatabaseEngine $engine, ?User $by = null, bool $enforcePlan = true, ?int $applicationId = null): DatabaseInstance
     {
         DatabaseNames::validate($name, 'name');
         self::ensureUsable($server, $engine, 'name');
 
         try {
-            $db = DB::transaction(function () use ($server, $engine, $name, $enforcePlan): DatabaseInstance {
+            $db = DB::transaction(function () use ($server, $engine, $name, $enforcePlan, $applicationId): DatabaseInstance {
                 if ($enforcePlan) {
                     app(PlanLimitGuard::class)->ensure(Team::query()->findOrFail($server->team_id), 'databases');
                 }
 
                 return DatabaseInstance::query()->create([
-                    'team_id' => $server->team_id, 'server_id' => $server->id, 'engine' => $engine, 'name' => $name,
+                    'application_id' => $applicationId, 'team_id' => $server->team_id, 'server_id' => $server->id, 'engine' => $engine, 'name' => $name,
                 ]);
             });
         } catch (UniqueConstraintViolationException) {

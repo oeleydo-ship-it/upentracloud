@@ -17,6 +17,7 @@ use App\Domains\Scheduling\Actions\SyncWorkers;
 use App\Domains\Scheduling\Models\Worker;
 use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Enums\ServerTaskStatus;
+use App\Domains\Servers\Services\PhpVersionManager;
 use App\Domains\Shared\Support\Shell;
 use App\Domains\Ssh\Exceptions\SshException;
 use App\Models\User;
@@ -419,12 +420,16 @@ final class LaravelAppSetup
         }
     }
 
-    private function commandFor(string $service, int $reverbPort): string
+    private function commandFor(string $service, int $reverbPort, ?Application $app = null): string
     {
+        $php = $app !== null
+            ? PhpVersionManager::binaryFor($app->phpVersion())
+            : 'php8.4';
+
         return match ($service) {
-            'queue' => SaveWorker::LARAVEL_QUEUE,
-            'horizon' => 'php artisan horizon',
-            'reverb' => "php artisan reverb:start --host=127.0.0.1 --port={$reverbPort}",
+            'queue' => "{$php} artisan queue:work --sleep=3 --tries=3 --max-time=3600",
+            'horizon' => "{$php} artisan horizon",
+            'reverb' => "{$php} artisan reverb:start --host=127.0.0.1 --port={$reverbPort}",
             default => throw new \InvalidArgumentException("Unknown service {$service}"),
         };
     }
@@ -432,16 +437,16 @@ final class LaravelAppSetup
     private function workerPattern(string $service): string
     {
         return match ($service) {
-            'queue' => 'php artisan queue:work%',
-            'horizon' => 'php artisan horizon%',
-            'reverb' => 'php artisan reverb:start%',
+            'queue' => '%artisan queue:work%',
+            'horizon' => '%artisan horizon%',
+            'reverb' => '%artisan reverb:start%',
             default => throw new \InvalidArgumentException("Unknown service {$service}"),
         };
     }
 
     private function ensureWorker(Application $app, string $service, int $reverbPort, ?User $by): void
     {
-        $command = $this->commandFor($service, $reverbPort);
+        $command = $this->commandFor($service, $reverbPort, $app);
         $existing = Worker::withoutTeamScope()
             ->where('application_id', $app->id)
             ->where('command', 'like', $this->workerPattern($service))

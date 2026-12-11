@@ -8,6 +8,7 @@ use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Exceptions\DetectionFailed;
 use App\Domains\Applications\Services\EnvRenderer;
 use App\Domains\Applications\Services\LaravelAppSetup;
+use App\Domains\Applications\Services\PhpRuntimeService;
 use App\Domains\Applications\Services\ProjectDetector;
 use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Enums\DeploymentStatus;
@@ -15,6 +16,7 @@ use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
 use App\Domains\Deployments\Services\NodeVersion;
+use App\Domains\Deployments\Support\SecretRedactor;
 use App\Domains\Ssh\Contracts\SshService;
 use Illuminate\Support\Str;
 use Throwable;
@@ -50,7 +52,7 @@ final class CloneStage implements PipelineStage
             $context->run('deploy.write-compose', [
                 'release' => $context->releasePath,
                 'appPath' => $app->path(),
-                'compose' => $install->compose,
+                ...PhpRuntimeService::releaseForTemplate($app, $install),
             ], failure: "Couldn't write the app's compose file on the server.", timeout: 120);
             $app->forceFill(['detected_type' => AppType::Docker->value])->save();
 
@@ -123,6 +125,7 @@ final class CloneStage implements PipelineStage
         if (! $context->isRollback()) {
             $envSynced = false;
             if ($context->type === AppType::Laravel && app(LaravelAppSetup::class)->ensureLaravelEnvDefaults($app)) {
+                $context->useRedactor(SecretRedactor::for($app));
                 $this->syncUpdatedEnv($context);
                 $envSynced = true;
                 $context->output("Generated APP_KEY and production defaults for Laravel .env.\n");
@@ -131,6 +134,7 @@ final class CloneStage implements PipelineStage
             try {
                 $provisioned = $this->dbProvisioner->provisionForGitApp($app, $context->type, $files, $context->package, $envExample);
                 if ($provisioned !== null) {
+                    $context->useRedactor(SecretRedactor::for($app));
                     $this->syncUpdatedEnv($context);
                     $context->output("Auto-provisioned {$provisioned['engine']} database '{$provisioned['database']}' and user '{$provisioned['username']}', and updated .env.\n");
                 } elseif (! $envSynced && $context->type === AppType::Laravel) {

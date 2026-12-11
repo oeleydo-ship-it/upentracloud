@@ -30,7 +30,7 @@ class DatabaseInstance extends Model
     /** @use HasFactory<DatabaseInstanceFactory> */
     use BelongsToTeam, HasFactory, HasPublicUlid;
 
-    protected $fillable = ['team_id', 'server_id', 'engine', 'name'];
+    protected $fillable = ['application_id', 'team_id', 'server_id', 'engine', 'name'];
 
     protected function casts(): array
     {

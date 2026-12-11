@@ -4,5 +4,9 @@ set -euo pipefail
 release=@sh($release)
 mkdir -p "$release"
 printf '%s' @sh(base64_encode($compose)) | base64 -d > "$release/compose.yaml"
+@if(isset($phpIni))
+printf '%s' @sh(base64_encode($phpIni)) | base64 -d > "$release/upentra.ini"
+chmod 0644 "$release/upentra.ini"
+@endif
 ln -sfn @sh($appPath.'/shared/.env') "$release/.env"
 echo 'Wrote compose.yaml.'

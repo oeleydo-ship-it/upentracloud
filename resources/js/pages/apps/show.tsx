@@ -50,6 +50,10 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AdminLoginCard } from '@/components/upentra/admin-login-card';
+import {
+    CloneSiteDialog,
+    type CloneServerOption,
+} from '@/components/upentra/clone-site-dialog';
 import { DeploymentLog } from '@/components/upentra/deployment-log';
 import { DeploymentStatusDot } from '@/components/upentra/deployment-status';
 import { DomainsPanel } from '@/components/upentra/domains-panel';
@@ -186,6 +190,7 @@ export default function ShowApp({
     deployQuota = null,
     domainQuota = null,
     buildBoost = null,
+    cloneServers = [],
 }: {
     app: AppDetail;
     latestDeployment: LatestDeployment | null;
@@ -198,7 +203,9 @@ export default function ShowApp({
     deployQuota?: QuotaStatus | null;
     domainQuota?: QuotaStatus | null;
     buildBoost?: AppBuildBoost | null;
+    cloneServers?: CloneServerOption[];
     can: {
+        create?: boolean;
         update: boolean;
         deploy: boolean;
         manageDomains: boolean;
@@ -217,6 +224,7 @@ export default function ShowApp({
     const { isFavorite, toggleFavorite } = useFavorites();
     const [copiedDb, copyDb] = useClipboard();
     const [autoDbLoading, setAutoDbLoading] = useState(false);
+    const [cloneOpen, setCloneOpen] = useState(false);
     const favId = `app:${app.ulid}`;
     const starred = isFavorite(favId);
 
@@ -686,7 +694,7 @@ export default function ShowApp({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        {can.deploy || can.update ? (
+                        {can.deploy || can.update || can.create ? (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button
@@ -769,6 +777,21 @@ export default function ShowApp({
                                             </DropdownMenuItem>
                                         </>
                                     ) : null}
+                                    {can.create && cloneServers.length > 0 ? (
+                                        <>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem
+                                                onClick={() =>
+                                                    setCloneOpen(true)
+                                                }
+                                                className="cursor-pointer"
+                                            >
+                                                <Copy className="mr-2 size-4" />
+                                                Clone Site
+                                            </DropdownMenuItem>
+                                        </>
+                                    ) : null}
+                                    <DropdownMenuSeparator />
                                     <DropdownMenuItem
                                         onClick={() => changeTab('logs')}
                                         className="cursor-pointer"
@@ -1816,6 +1839,17 @@ export default function ShowApp({
                     </div>
                 </div>
             </div>
+
+            {can.create && cloneServers.length > 0 ? (
+                <CloneSiteDialog
+                    open={cloneOpen}
+                    onOpenChange={setCloneOpen}
+                    appUlid={app.ulid}
+                    appName={app.name}
+                    currentServerUlid={app.server.ulid}
+                    servers={cloneServers}
+                />
+            ) : null}
         </>
     );
 }
@@ -1972,6 +2006,8 @@ function SettingsPanel({
         deploy_script: app.deployScript ?? '',
         build_command: app.buildCommand ?? '',
         build_boost: buildBoost?.setting ?? '',
+        php_version: app.phpVersion ?? '',
+        php_memory_limit: app.phpMemoryLimit ?? '',
         client_max_body_size: app.clientMaxBodySize || '64m',
         proxy_read_timeout: app.proxyReadTimeout || 300,
         force_https: app.forceHttps,
@@ -2102,6 +2138,120 @@ function SettingsPanel({
                     </div>
                 </section>
 
+                {(app.phpSupported ||
+                    app.phpVersions.length > 0 ||
+                    app.phpVersion ||
+                    app.phpMemoryLimit) && (
+                    <section className="rounded-xl border bg-card p-6 shadow-2xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-base font-semibold">
+                                PHP runtime
+                            </h3>
+                            {app.phpMode === 'native' ? (
+                                <span className="rounded-full border bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                    Native PHP-FPM · {app.server.name}
+                                </span>
+                            ) : (
+                                <span className="rounded-full border bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                    Container PHP runtime
+                                </span>
+                            )}
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            {app.phpMode === 'native'
+                                ? `Binds Nginx PHP-FPM, Composer, Artisan, queue workers, and scheduled jobs to the selected PHP version. Nginx reloads immediately on ${app.server.name}; redeploy to rebuild with the new CLI version.`
+                                : 'Deploy this site to apply saved PHP settings. When you select an override, PHP also uses the upload limit and timeout below.'}
+                        </p>
+                        <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                            {app.phpVersions.length > 0 || app.phpVersion ? (
+                                <div className="grid gap-2">
+                                    <Label htmlFor="php_version">
+                                        PHP version
+                                    </Label>
+                                    <select
+                                        id="php_version"
+                                        value={form.data.php_version}
+                                        disabled={!canUpdate}
+                                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'php_version',
+                                                event.target.value,
+                                            )
+                                        }
+                                    >
+                                        <option value="">
+                                            {app.phpMode === 'native'
+                                                ? 'Server default (PHP 8.4)'
+                                                : 'Template default'}
+                                        </option>
+                                        {app.phpVersions.map((value) => {
+                                            const installed =
+                                                app.phpMode === 'native' &&
+                                                (
+                                                    app.installedPhpVersions ??
+                                                    []
+                                                ).includes(value);
+                                            return (
+                                                <option
+                                                    key={value}
+                                                    value={value}
+                                                >
+                                                    PHP {value}
+                                                    {installed
+                                                        ? ' (installed)'
+                                                        : ''}
+                                                </option>
+                                            );
+                                        })}
+                                    </select>
+                                    <InputError
+                                        message={form.errors.php_version}
+                                    />
+                                </div>
+                            ) : (
+                                <div className="grid gap-2">
+                                    <Label>PHP version</Label>
+                                    <div className="flex h-9 items-center rounded-md border border-input bg-muted/40 px-3 text-sm text-muted-foreground">
+                                        Managed by container image
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="php_memory_limit">
+                                    Memory limit per request
+                                </Label>
+                                <select
+                                    id="php_memory_limit"
+                                    value={form.data.php_memory_limit}
+                                    disabled={!canUpdate}
+                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'php_memory_limit',
+                                            event.target.value,
+                                        )
+                                    }
+                                >
+                                    <option value="">
+                                        {app.phpMode === 'native'
+                                            ? 'Server default'
+                                            : 'Template default'}
+                                    </option>
+                                    {app.phpMemoryLimits.map((value) => (
+                                        <option key={value} value={value}>
+                                            {value}
+                                        </option>
+                                    ))}
+                                </select>
+                                <InputError
+                                    message={form.errors.php_memory_limit}
+                                />
+                            </div>
+                        </div>
+                    </section>
+                )}
                 {/* 2. WEB SERVER, UPLOAD LIMITS & BUILD SETTINGS */}
                 <section className="rounded-xl border bg-card p-6 shadow-2xs">
                     <h3 className="flex items-center gap-2 text-base font-semibold">
@@ -2640,13 +2790,10 @@ function SettingsPanel({
                         {app.server.name}, and deletes its deploy history. The
                         server itself stays intact.
                     </p>
-                    {app.template ? (
-                        <p className="text-sm font-medium text-halt">
-                            Warning: This permanently deletes the app&apos;s
-                            containers, database volumes, and uploaded files.
-                            This cannot be undone.
-                        </p>
-                    ) : null}
+                    <p className="text-sm font-medium text-halt">
+                        Deletion permanently removes the site’s managed databases,
+                        Docker volumes, and uploaded files.
+                    </p>
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();

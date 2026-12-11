@@ -49,6 +49,10 @@ echo '::step:: mysql'
 $APT install mysql-server
 systemctl enable --now mysql
 
+echo '::step:: postgresql'
+$APT install postgresql postgresql-contrib
+systemctl enable --now postgresql
+
 echo '::step:: redis'
 $APT install redis-server
 sed -i 's/^supervised .*/supervised systemd/' /etc/redis/redis.conf
@@ -78,11 +82,57 @@ if ! command -v bun >/dev/null 2>&1; then
 fi
 
 echo '::step:: firewall'
-# The server's own SSH port, so a server whose SSH isn't on 22 doesn't lock Upentra out.
+# Explicit default-deny policy + allow the server's SSH port first so Upentra never locks itself out.
+ufw default deny incoming
+ufw default allow outgoing
 ufw allow {{ (int) ($sshPort ?? 22) }}/tcp
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw --force enable
+
+# Harden fail2ban with UFW ban action, custom SSH port protection, and Nginx auth/bot jails.
+mkdir -p /etc/fail2ban/jail.d
+cat > /etc/fail2ban/jail.d/upentra.local <<'JAIL'
+[DEFAULT]
+bantime = 1h
+findtime = 10m
+maxretry = 5
+banaction = ufw
+backend = systemd
+ignoreip = 127.0.0.1/8 ::1
+
+[sshd]
+enabled = true
+port = {{ (int) ($sshPort ?? 22) }}
+mode = aggressive
+maxretry = 5
+bantime = 1h
+JAIL
+if [ -f /etc/fail2ban/filter.d/nginx-http-auth.conf ]; then
+    cat >> /etc/fail2ban/jail.d/upentra.local <<'JAIL'
+
+[nginx-http-auth]
+enabled = true
+port = http,https
+logpath = /var/log/nginx/*error.log
+maxretry = 5
+bantime = 1h
+JAIL
+fi
+if [ -f /etc/fail2ban/filter.d/nginx-botsearch.conf ]; then
+    cat >> /etc/fail2ban/jail.d/upentra.local <<'JAIL'
+
+[nginx-botsearch]
+enabled = true
+port = http,https
+logpath = /var/log/nginx/*access.log
+maxretry = 10
+findtime = 2m
+bantime = 1h
+JAIL
+fi
+chmod 644 /etc/fail2ban/jail.d/upentra.local
+systemctl restart fail2ban
 
 echo '::step:: user'
 if ! id -u upentra >/dev/null 2>&1; then

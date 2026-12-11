@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Apps;
 
+use App\Domains\Applications\Actions\CloneApplication;
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Services\AppDashboards;
@@ -19,7 +20,9 @@ use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Shared\Support\Shell;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
+use App\Domains\Teams\Models\Team;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -521,6 +524,36 @@ class AppRuntimeController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
         return back();
+    }
+
+    /**
+     * Clone a site (files + .env + configuration) to the current server or another ready server with zero downtime.
+     */
+    public function cloneSite(Request $request, Application $app, CloneApplication $cloneApplication): RedirectResponse
+    {
+        Gate::authorize('view', $app);
+        Gate::authorize('create', Application::class);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:50', 'regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/'],
+            'server' => ['required', 'string', 'size:26'],
+            'domain' => ['nullable', 'string', 'max:253'],
+        ], [
+            'name.regex' => 'Use lowercase letters, numbers and dashes, like shop-staging.',
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $team = Team::query()->findOrFail($app->team_id);
+
+        $cloned = $cloneApplication->handle($team, $user, $app, $data);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "Cloning {$app->name} to {$cloned->name} with zero downtime. You'll be notified once it completes.",
+        ]);
+
+        return to_route('apps.show', $cloned);
     }
 
     private function dockerDirSnippet(Application $app, string $quotedProject): string

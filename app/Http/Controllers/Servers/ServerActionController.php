@@ -18,8 +18,10 @@ use App\Domains\Servers\Enums\ServerStatus;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Models\ServerSnapshot;
 use App\Domains\Servers\Services\ConnectionDoctor;
+use App\Domains\Servers\Services\PhpVersionManager;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
+use App\Domains\Teams\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -262,6 +264,30 @@ class ServerActionController extends Controller
         return $this->done('Metrics agent updated.');
     }
 
+    public function refreshPhpInventory(Server $server, PhpVersionManager $php): JsonResponse
+    {
+        Gate::authorize('manage', $server);
+        $inventory = $php->inventory($server);
+
+        return response()->json([
+            'phpInventory' => $inventory,
+            'phpInventoryAt' => $server->fresh()?->php_inventory_at?->toIso8601String(),
+        ]);
+    }
+
+    public function installPhpVersion(Request $request, Server $server, PhpVersionManager $php): RedirectResponse
+    {
+        Gate::authorize('manage', $server);
+
+        $data = $request->validate([
+            'version' => ['required', 'string', Rule::in(PhpVersionManager::SUPPORTED)],
+        ]);
+
+        $php->install($server, $data['version'], $request->user());
+
+        return $this->done("Installed PHP {$data['version']} and started php{$data['version']}-fpm on {$server->name}.");
+    }
+
     public function destroy(Request $request, Server $server, DeleteServer $deleteServer): RedirectResponse
     {
         Gate::authorize('manage', $server);
@@ -348,6 +374,11 @@ class ServerActionController extends Controller
 
         if ($target === null) {
             throw ValidationException::withMessages(['project' => 'Choose a project you belong to.']);
+        }
+
+        $targetRole = $user->roleOn($target);
+        if ($targetRole === null || ! $targetRole->can(Permission::ManageServers)) {
+            abort(403, 'You must be an Owner or Admin on the target project to move a server into it.');
         }
 
         $server->forceFill(['team_id' => $target->id])->save();

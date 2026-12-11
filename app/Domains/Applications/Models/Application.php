@@ -49,6 +49,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $active_color
  * @property string|null $web_directory
  * @property string $health_check_path
+ * @property string|null $php_version
+ * @property string|null $php_memory_limit
  * @property string $client_max_body_size
  * @property int $proxy_read_timeout
  * @property bool $force_https
@@ -77,7 +79,7 @@ class Application extends Model
     public const BASE_PATH = '/home/upentra/apps';
 
     protected $fillable = [
-        'team_id', 'server_id', 'name', 'slug', 'type', 'source', 'detected_type', 'repository_url', 'repository_provider',
+        'team_id', 'server_id', 'name', 'slug', 'type', 'php_version', 'source', 'detected_type', 'repository_url', 'repository_provider',
         'repository_full_name', 'branch', 'auto_deploy', 'port_blue', 'port_green', 'web_directory', 'health_check_path',
         'client_max_body_size', 'proxy_read_timeout', 'force_https', 'security_headers', 'maintenance_mode',
         'basic_auth_enabled', 'basic_auth_user', 'basic_auth_password_hash', 'deploy_script', 'build_command', 'build_boost',
@@ -150,6 +152,13 @@ class Application extends Model
     public function path(): string
     {
         return self::BASE_PATH.'/'.$this->slug;
+    }
+
+    public function phpVersion(): string
+    {
+        $v = trim((string) ($this->php_version ?? ''));
+
+        return $v !== '' ? $v : '8.4';
     }
 
     public function production(): Environment

@@ -88,7 +88,7 @@ class Team extends Model
         return $this->belongsToMany(User::class, 'team_members')
             ->using(TeamMember::class)
             ->as('membership')
-            ->withPivot('role')
+            ->withPivot(['role', 'permissions', 'restrict_to_assigned_sites'])
             ->withTimestamps();
     }
 

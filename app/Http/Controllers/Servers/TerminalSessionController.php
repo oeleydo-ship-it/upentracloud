@@ -111,12 +111,22 @@ class TerminalSessionController extends Controller
             ->update(['status' => 'failed', 'ended_at' => now(), 'end_reason' => 'The terminal worker stopped.']);
     }
 
-    /** The caller's own session; anyone else's is simply not found. */
+    /** The caller's own session, only while they still have manage permission on the server. */
     private function mine(Request $request, string $ulid): TerminalSession
     {
         /** @var User $user */
         $user = $request->user();
 
-        return TerminalSession::withoutTeamScope()->where('ulid', $ulid)->where('user_id', $user->id)->firstOrFail();
+        $terminal = TerminalSession::withoutTeamScope()
+            ->with('server')
+            ->where('ulid', $ulid)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        if ($terminal->server === null || ! Gate::forUser($user)->allows('manage', $terminal->server)) {
+            abort(403, 'You no longer have permission to manage this server.');
+        }
+
+        return $terminal;
     }
 }

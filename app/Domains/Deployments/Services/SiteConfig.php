@@ -102,7 +102,7 @@ final class SiteConfig
 
         return NginxSite::render(match (true) {
             $type->isProxied() => ['slug' => $app->slug, 'mode' => 'proxy', 'serverNames' => $names, 'certificates' => $certificates, 'origin' => $origin, ...$runtimeOptions],
-            $type === AppType::Laravel => ['slug' => $app->slug, 'mode' => 'php', 'serverNames' => $names, 'webDirectory' => $app->web_directory ?? 'public', 'certificates' => $certificates, 'origin' => $origin, ...$runtimeOptions],
+            $type === AppType::Laravel => ['slug' => $app->slug, 'mode' => 'php', 'serverNames' => $names, 'webDirectory' => $app->web_directory ?? 'public', 'phpVersion' => $app->phpVersion(), 'phpMemoryLimit' => $app->php_memory_limit, 'certificates' => $certificates, 'origin' => $origin, ...$runtimeOptions],
             default => ['slug' => $app->slug, 'mode' => 'static', 'serverNames' => $names, 'webDirectory' => $this->webDirectory($app, $type, $package), 'spa' => $type === AppType::React, 'certificates' => $certificates, 'origin' => $origin, ...$runtimeOptions],
         });
     }

@@ -51,6 +51,10 @@ export type DatabaseRow = {
     port: number;
     users: string[];
     connectedApps?: ConnectedAppBadge[];
+    managedBy?: 'server' | 'docker';
+    appUlid?: string | null;
+    appName?: string | null;
+    templateName?: string | null;
 };
 
 export type TeamDatabaseRow = DatabaseRow & {

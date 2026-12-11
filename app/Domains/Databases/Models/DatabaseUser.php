@@ -32,7 +32,7 @@ class DatabaseUser extends Model
     /** @use HasFactory<DatabaseUserFactory> */
     use BelongsToTeam, HasFactory, HasPublicUlid;
 
-    protected $fillable = ['team_id', 'server_id', 'engine', 'username', 'password'];
+    protected $fillable = ['application_id', 'team_id', 'server_id', 'engine', 'username', 'password'];
 
     protected $hidden = ['password'];
 

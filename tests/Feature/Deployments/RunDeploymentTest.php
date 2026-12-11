@@ -39,17 +39,10 @@ function laravelApp(array $attributes = []): Application
     return Application::factory()->type(AppType::Laravel)->create($attributes);
 }
 
-function appOwner(Application $app): User
-{
-    $owner = User::query()->whereKey(Team::query()->whereKey($app->team_id)->value('owner_id'))->sole();
-    $owner->forceFill(['current_team_id' => $app->team_id])->save();
-
-    return $owner;
-}
-
 it('deploys a laravel app through every stage', function () {
     $ssh = laravelServer();
     $app = laravelApp();
+    $app->production()->variables()->create(['key' => 'DB_DATABASE', 'value' => 'existing_app']);
     $app->production()->variables()->create(['key' => 'DB_PASSWORD', 'value' => 's3cr3t-value']);
 
     $deployment = app(QueueDeployment::class)->handle($app, 'manual', appOwner($app));
@@ -63,8 +56,8 @@ it('deploys a laravel app through every stage', function () {
         ->and($deployment->stages()->pluck('status', 'stage')->map->value->all())
         ->toBe(['cloning' => 'done', 'installing' => 'done', 'building' => 'done', 'deploying' => 'done', 'testing' => 'done']);
     $ssh->assertRanScriptContaining('install -o upentra -g upentra -m 600');
-    $ssh->assertRanScriptContaining('composer install --no-dev --optimize-autoloader --no-interaction');
-    $ssh->assertRanScriptContaining('php artisan migrate --force');
+    $ssh->assertRanScriptContaining('"$PHP_BIN" "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction');
+    $ssh->assertRanScriptContaining('"$PHP_BIN" artisan migrate --force');
     expect($ssh->files["/root/.upentra/uploads/{$deployment->ulid}.env"])->toContain('DB_PASSWORD="s3cr3t-value"')
         ->and($ssh->files["/root/.upentra/uploads/{$deployment->ulid}.key"])->toBe('test-private-key');
 });
@@ -151,7 +144,7 @@ it('retries only for the lock, never after a real exception', function () {
 });
 
 it('fails at the stage that failed and keeps the reason', function () {
-    laravelServer()->respondTo('/composer install/', new CommandResult(1, "Your lock file is out of date\n", false));
+    laravelServer()->respondTo('/"\$COMPOSER_BIN" install --no-dev/', new CommandResult(1, "Your lock file is out of date\n", false));
     $app = laravelApp();
 
     $deployment = app(QueueDeployment::class)->handle($app, 'manual');
@@ -231,7 +224,7 @@ it('returns 404 for a deployment of another app', function () {
 });
 
 it('fails the deploy with a clear reason when something unexpected breaks', function () {
-    laravelServer()->respondTo('/composer install/', new CommandResult(0, '', false));
+    laravelServer()->respondTo('/"\$COMPOSER_BIN" install --no-dev/', new CommandResult(0, '', false));
     $app = laravelApp();
     app()->bind(BuildStage::class, fn () => throw new LogicException('boom'));
 

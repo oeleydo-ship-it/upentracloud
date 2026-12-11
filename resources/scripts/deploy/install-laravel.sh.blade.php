@@ -18,13 +18,15 @@ mkdir -p "$release/bootstrap/cache"
 chgrp -R www-data "$app/shared/storage" "$release/bootstrap/cache" 2>/dev/null || true
 chmod -R g+rwX "$app/shared/storage" "$release/bootstrap/cache" 2>/dev/null || true
 find "$app/shared/storage" "$release/bootstrap/cache" -type d -exec chmod g+s {} + 2>/dev/null || true
-composer install --no-dev --optimize-autoloader --no-interaction
+PHP_BIN=@sh($phpBin ?? 'php8.4')
+COMPOSER_BIN=$(command -v composer)
+"$PHP_BIN" "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction
 if ! grep -qE '^APP_KEY="?base64:.+' "$app/shared/.env" 2>/dev/null; then
-    php artisan key:generate --force --no-interaction || true
+    "$PHP_BIN" artisan key:generate --force --no-interaction || true
 fi
 @foreach ($laravelPackages ?? [] as $pkg)
 if ! grep -qF @sh('"' . $pkg . '"') composer.json 2>/dev/null; then
-    composer require @sh($pkg) --no-interaction
+    "$PHP_BIN" "$COMPOSER_BIN" require @sh($pkg) --no-interaction
 fi
 @endforeach
 @if (($dashboardInstall ?? null) !== null)

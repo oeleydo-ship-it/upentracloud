@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
  * @property int $team_id
  * @property int $user_id
  * @property TeamRole $role
+ * @property list<string>|null $permissions
+ * @property bool $restrict_to_assigned_sites
  */
 class TeamMember extends Pivot
 {
@@ -20,6 +22,10 @@ class TeamMember extends Pivot
 
     protected function casts(): array
     {
-        return ['role' => TeamRole::class];
+        return [
+            'role' => TeamRole::class,
+            'permissions' => 'array',
+            'restrict_to_assigned_sites' => 'boolean',
+        ];
     }
 }

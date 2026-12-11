@@ -208,8 +208,8 @@ final class AppDatabaseProvisioner
         $dbName = $this->uniqueDbName($server->id, $engine, substr($base, 0, 26).'_db');
         $username = $this->uniqueUsername($server->id, $engine, substr($base, 0, 24).'_user');
 
-        $db = $this->createDatabase->handle($server, $dbName, $engine, $by, $enforcePlan);
-        [, $password] = $this->createUser->handle($server, $username, $engine, [$db->ulid], $by);
+        $db = $this->createDatabase->handle($server, $dbName, $engine, $by, $enforcePlan, $app->id);
+        [, $password] = $this->createUser->handle($server, $username, $engine, [$db->ulid], $by, $app->id);
 
         $host = $type === AppType::Docker ? 'host.docker.internal' : '127.0.0.1';
         $port = $engine->port();

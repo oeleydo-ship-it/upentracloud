@@ -28,6 +28,8 @@ final class UpdateApplication
 {
     private const NGINX_FIELDS = [
         'web_directory',
+        'php_version',
+        'php_memory_limit',
         'client_max_body_size',
         'proxy_read_timeout',
         'force_https',
@@ -115,6 +117,8 @@ final class UpdateApplication
                 $command = trim((string) ($input['build_command'] ?? ''));
                 $attributes['build_command'] = $command !== '' ? $command : null;
             }
+
+            $attributes += Arr::only($input, ['php_version', 'php_memory_limit']);
 
             if (isset($input['client_max_body_size']) && is_string($input['client_max_body_size'])) {
                 $attributes['client_max_body_size'] = $input['client_max_body_size'];

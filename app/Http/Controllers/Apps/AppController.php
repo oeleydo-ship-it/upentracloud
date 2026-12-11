@@ -10,6 +10,7 @@ use App\Domains\Applications\Actions\UpdateApplication;
 use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Presenters\ApplicationPresenter;
+use App\Domains\Applications\Services\PhpRuntimeService;
 use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\BuildBoost\Presenters\BuildBoostPresenter;
@@ -38,12 +39,21 @@ class AppController extends Controller
 {
     public function __construct(private readonly ApplicationPresenter $presenter) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         Gate::authorize('viewAny', Application::class);
 
+        /** @var User $user */
+        $user = $request->user();
+        $team = app(CurrentTeam::class)->get();
+
+        $query = Application::query()->with(['server', 'templateInstall.template'])->latest('id');
+        if ($team !== null && $user->isRestrictedToAssignedSites($team)) {
+            $query->whereIn('id', $user->assignedApplicationIds($team));
+        }
+
         return Inertia::render('apps/index', [
-            'apps' => Application::query()->with(['server', 'templateInstall.template'])->latest('id')->get()
+            'apps' => $query->get()
                 ->map(fn (Application $a) => $this->presenter->summary($a))->values()->all(),
             'can' => ['create' => Gate::allows('create', Application::class)],
         ]);
@@ -119,7 +129,18 @@ class AppController extends Controller
             'deployQuota' => $canDeploy ? $limits->quota(Team::query()->findOrFail($app->team_id), 'deploys') : null,
             // Custom domains used and allowed, shown before an add is refused.
             'domainQuota' => $canManageDomains ? $limits->quota(Team::query()->findOrFail($app->team_id), 'domains') : null,
+            'cloneServers' => Server::query()
+                ->where('status', ServerStatus::Ready)
+                ->orderBy('name')
+                ->get(['ulid', 'name', 'ipv4', 'region'])
+                ->map(fn (Server $s): array => [
+                    'ulid' => $s->ulid,
+                    'name' => $s->name,
+                    'ipv4' => $s->ipv4,
+                    'region' => $s->region,
+                ])->values()->all(),
             'can' => [
+                'create' => $user->can('create', Application::class),
                 'update' => $user->can('update', $app),
                 'deploy' => $canDeploy,
                 'manageDomains' => $canManageDomains,
@@ -168,7 +189,12 @@ class AppController extends Controller
 
         $isTemplate = $app->isTemplate();
 
+        $supportsPhp = PhpRuntimeService::supports($app);
+        $allowedPhpVersions = PhpRuntimeService::allowedVersions($app);
+
         $input = $request->validate([
+            'php_version' => [Rule::prohibitedIf($allowedPhpVersions === []), 'nullable', 'string', Rule::in($allowedPhpVersions)],
+            'php_memory_limit' => [Rule::prohibitedIf(! $supportsPhp), 'nullable', 'string', Rule::in(PhpRuntimeService::MEMORY_LIMITS)],
             'name' => ['sometimes', 'required', 'string', 'max:50'],
             'branch' => [$isTemplate ? 'sometimes' : 'required', 'string', 'max:200', 'regex:'.StoreAppRequest::BRANCH],
             'auto_deploy' => [$isTemplate ? 'sometimes' : 'required', 'boolean'],
@@ -197,12 +223,17 @@ class AppController extends Controller
 
         $reloadedLive = $updateApplication->handle($app, $input);
 
-        Inertia::flash('toast', [
-            'type' => 'success',
-            'message' => $reloadedLive
-                ? 'Settings saved and applied live on '.$app->server->name.'.'
-                : 'Settings saved.',
-        ]);
+        $message = $reloadedLive
+            ? 'Settings saved. Nginx reloaded on '.$app->server->name.'.'
+            : 'Settings saved.';
+        if ($isTemplate && ($app->wasChanged(['php_version', 'php_memory_limit'])
+            || ($app->wasChanged('client_max_body_size') && ($app->php_version !== null || $app->php_memory_limit !== null)))) {
+            $message .= ' Deploy this site to apply the PHP settings.';
+        } elseif (! $isTemplate && $app->wasChanged('php_version')) {
+            $message .= ' Redeploy to bind Composer, Artisan, workers, and cron to PHP '.$app->phpVersion().'.';
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
         return back();
     }

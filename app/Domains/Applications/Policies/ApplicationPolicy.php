@@ -20,32 +20,38 @@ final class ApplicationPolicy
 
     public function view(User $user, Application $app): bool
     {
-        return $this->can($user, $this->team($app), Permission::ViewResources);
+        return $this->canAccessApp($user, $app, Permission::ViewResources);
     }
 
     public function create(User $user): bool
     {
-        return $this->can($user, app(CurrentTeam::class)->get(), Permission::ManageApplications);
+        $team = app(CurrentTeam::class)->get();
+
+        if ($team === null || $user->isRestrictedToAssignedSites($team)) {
+            return false;
+        }
+
+        return $this->can($user, $team, Permission::ManageApplications);
     }
 
     public function update(User $user, Application $app): bool
     {
-        return $this->can($user, $this->team($app), Permission::ManageApplications);
+        return $this->canAccessApp($user, $app, Permission::ManageApplications);
     }
 
     public function deploy(User $user, Application $app): bool
     {
-        return $this->can($user, $this->team($app), Permission::Deploy);
+        return $this->canAccessApp($user, $app, Permission::Deploy);
     }
 
     public function manageDomains(User $user, Application $app): bool
     {
-        return $this->can($user, $this->team($app), Permission::ManageDomains);
+        return $this->canAccessApp($user, $app, Permission::ManageDomains);
     }
 
     public function delete(User $user, Application $app): bool
     {
-        return $this->can($user, $this->team($app), Permission::ManageApplications);
+        return $this->canAccessApp($user, $app, Permission::ManageApplications);
     }
 
     /** Env values are shown to anyone who may change the app; others see masked values. */
@@ -57,6 +63,13 @@ final class ApplicationPolicy
     private function team(Application $app): ?Team
     {
         return Team::query()->whereKey($app->team_id)->first();
+    }
+
+    private function canAccessApp(User $user, Application $app, Permission $permission): bool
+    {
+        $team = $this->team($app);
+
+        return $this->can($user, $team, $permission) && $user->canAccessApplication($app);
     }
 
     private function can(User $user, ?Team $team, Permission $permission): bool

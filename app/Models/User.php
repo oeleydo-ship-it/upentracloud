@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domains\Applications\Models\Application;
 use App\Domains\Shared\Concerns\HasPublicUlid;
 use App\Domains\Teams\Contracts\TeamRepository;
 use App\Domains\Teams\Enums\Permission;
@@ -19,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -95,7 +97,19 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->belongsToMany(Team::class, 'team_members')
             ->using(TeamMember::class)
             ->as('membership')
-            ->withPivot('role')
+            ->withPivot(['role', 'permissions', 'restrict_to_assigned_sites'])
+            ->withTimestamps();
+    }
+
+    /**
+     * Sites explicitly assigned to this user across teams.
+     *
+     * @return BelongsToMany<Application, $this>
+     */
+    public function assignedApplications(): BelongsToMany
+    {
+        return $this->belongsToMany(Application::class, 'team_member_applications', 'user_id', 'application_id')
+            ->withPivot('team_id')
             ->withTimestamps();
     }
 
@@ -120,20 +134,108 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return app(TeamRepository::class)->personalTeamOf($this);
     }
 
-    public function roleOn(?Team $team): ?TeamRole
+    public function membershipOn(?Team $team): ?TeamMember
     {
         if ($team === null) {
             return null;
         }
 
-        $role = $this->teams()->whereKey($team->getKey())->first()?->membership?->getAttribute('role');
+        $membership = $this->teams()->whereKey($team->getKey())->first()?->membership;
+
+        return $membership instanceof TeamMember ? $membership : null;
+    }
+
+    public function roleOn(?Team $team): ?TeamRole
+    {
+        $role = $this->membershipOn($team)?->getAttribute('role');
 
         return $role instanceof TeamRole ? $role : null;
     }
 
+    /**
+     * Effective permissions for this user on the given team (role defaults or per-member override).
+     *
+     * @return list<Permission>
+     */
+    public function effectivePermissions(Team $team): array
+    {
+        $membership = $this->membershipOn($team);
+        if ($membership === null) {
+            return [];
+        }
+
+        $role = $membership->role;
+        if ($role === TeamRole::Owner) {
+            return Permission::cases();
+        }
+
+        $custom = $membership->permissions;
+        if (is_array($custom)) {
+            $resolved = [];
+            foreach ($custom as $value) {
+                if (! is_string($value)) {
+                    continue;
+                }
+                $perm = Permission::tryFrom($value);
+                if ($perm !== null) {
+                    $resolved[$perm->value] = $perm;
+                }
+            }
+
+            return array_values($resolved);
+        }
+
+        return $role->permissions();
+    }
+
     public function hasPermission(Team $team, Permission $permission): bool
     {
-        return $this->roleOn($team)?->can($permission) ?? false;
+        return in_array($permission, $this->effectivePermissions($team), true);
+    }
+
+    public function isRestrictedToAssignedSites(?Team $team): bool
+    {
+        if ($team === null) {
+            return false;
+        }
+
+        $membership = $this->membershipOn($team);
+        if ($membership === null || $membership->role === TeamRole::Owner) {
+            return false;
+        }
+
+        return (bool) $membership->restrict_to_assigned_sites;
+    }
+
+    /**
+     * Application IDs explicitly assigned to this user within the given team.
+     *
+     * @return list<int>
+     */
+    public function assignedApplicationIds(Team $team): array
+    {
+        return array_map(
+            'intval',
+            DB::table('team_member_applications')
+                ->where('team_id', $team->id)
+                ->where('user_id', $this->id)
+                ->pluck('application_id')
+                ->all(),
+        );
+    }
+
+    public function canAccessApplication(Application $app): bool
+    {
+        $team = Team::query()->whereKey($app->team_id)->first();
+        if ($team === null || ! $this->belongsToTeam($team)) {
+            return false;
+        }
+
+        if (! $this->isRestrictedToAssignedSites($team)) {
+            return true;
+        }
+
+        return in_array($app->id, $this->assignedApplicationIds($team), true);
     }
 
     public function belongsToTeam(Team $team): bool

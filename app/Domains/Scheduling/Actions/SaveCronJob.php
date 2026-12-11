@@ -10,6 +10,7 @@ use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Scheduling\Models\CronJob;
 use App\Domains\Scheduling\Services\CronSchedule;
 use App\Domains\Servers\Models\Server;
+use App\Domains\Servers\Services\PhpVersionManager;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
@@ -85,9 +86,11 @@ final class SaveCronJob
             throw ValidationException::withMessages(['scheduler_for' => "{$app->name} already has the Laravel scheduler."]);
         }
 
+        $phpBin = PhpVersionManager::binaryFor($app->phpVersion());
+
         return [
             'expression' => '* * * * *',
-            'command' => "cd /home/upentra/apps/{$app->slug}/current && php artisan schedule:run >> /dev/null 2>&1",
+            'command' => "cd /home/upentra/apps/{$app->slug}/current && {$phpBin} artisan schedule:run >> /dev/null 2>&1",
             'description' => "Laravel scheduler for {$app->name}",
             'application_id' => $app->id,
         ];

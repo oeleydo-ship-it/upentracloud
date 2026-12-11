@@ -24,15 +24,21 @@ class DatabasesController extends Controller
         $dbModels = DatabaseInstance::query()->with(['users', 'server'])->orderBy('name')->get();
         $connectedApps = OperatePresenter::connectedAppsByDatabase($dbModels);
 
-        $databases = $dbModels
-            ->map(fn (DatabaseInstance $db) => [
-                ...OperatePresenter::database($db, $connectedApps[$db->id] ?? []),
-                'serverUlid' => $db->server->ulid,
-                'serverName' => $db->server->name,
-                'serverIpv4' => $db->server->ipv4,
-                'serverSshPort' => $db->server->ssh_port,
-                'canManage' => Gate::allows('update', $db),
-            ])->values()->all();
+        $allServers = Server::query()->orderBy('name')->get();
+        $dockerDatabases = OperatePresenter::dockerDatabasesForServers($allServers, $dbModels);
+
+        $databases = [
+            ...$dbModels
+                ->map(fn (DatabaseInstance $db) => [
+                    ...OperatePresenter::database($db, $connectedApps[$db->id] ?? []),
+                    'serverUlid' => $db->server->ulid,
+                    'serverName' => $db->server->name,
+                    'serverIpv4' => $db->server->ipv4,
+                    'serverSshPort' => $db->server->ssh_port,
+                    'canManage' => Gate::allows('update', $db),
+                ])->values()->all(),
+            ...$dockerDatabases,
+        ];
 
         $readyServers = Server::query()
             ->where('status', ServerStatus::Ready)

@@ -161,6 +161,13 @@ export type AppDetail = AppSummary & {
     healthCheckPath: string;
     deployScript: string | null;
     buildCommand: string | null;
+    phpSupported?: boolean;
+    phpMode?: 'native' | 'docker' | 'none';
+    phpVersions: string[];
+    phpMemoryLimits: string[];
+    installedPhpVersions?: string[];
+    phpVersion: string | null;
+    phpMemoryLimit: string | null;
     clientMaxBodySize: string;
     proxyReadTimeout: number;
     forceHttps: boolean;
