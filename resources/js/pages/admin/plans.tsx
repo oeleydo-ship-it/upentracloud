@@ -1,12 +1,19 @@
-import { Head, useForm } from '@inertiajs/react';
-import { Check, Minus, Pencil } from 'lucide-react';
-import type { FormEvent, ReactNode } from 'react';
-import { useState } from 'react';
-import InputError from '@/components/input-error';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Head, useForm } from "@inertiajs/react";
+import { Check, Minus, Pencil } from "lucide-react";
+import type { FormEvent, ReactNode } from "react";
+import { useState } from "react";
+import InputError from "@/components/input-error";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
 import {
     Sheet,
     SheetContent,
@@ -14,13 +21,13 @@ import {
     SheetFooter,
     SheetHeader,
     SheetTitle,
-} from '@/components/ui/sheet';
-import { ManagedPlansAdmin } from '@/components/upentra/managed-plans-admin';
+} from "@/components/ui/sheet";
+import { ManagedPlansAdmin } from "@/components/upentra/managed-plans-admin";
 import type {
     ManagedPlan,
     ManagedSize,
-} from '@/components/upentra/managed-plans-admin';
-import { cn } from '@/lib/utils';
+} from "@/components/upentra/managed-plans-admin";
+import { cn } from "@/lib/utils";
 
 type AdminPlan = {
     ulid: string;
@@ -49,6 +56,9 @@ type AdminPlan = {
     priceLifetime: string | null;
     lifetimeStripePriceId: string | null;
     trialDays: number;
+    /** null: follows the platform default. */
+    trialRequiresCard: boolean | null;
+    trialRequiresCardEffective: boolean;
     isActive: boolean;
     available: boolean;
     availableYearly: boolean;
@@ -57,53 +67,53 @@ type AdminPlan = {
 };
 
 type LimitKey =
-    | 'max_servers'
-    | 'max_apps'
-    | 'max_deploys_per_month'
-    | 'max_members'
-    | 'max_databases'
-    | 'max_domains'
-    | 'max_backup_schedules'
-    | 'max_backup_retention_days'
-    | 'max_api_tokens';
+    | "max_servers"
+    | "max_apps"
+    | "max_deploys_per_month"
+    | "max_members"
+    | "max_databases"
+    | "max_domains"
+    | "max_backup_schedules"
+    | "max_backup_retention_days"
+    | "max_api_tokens";
 
 type FeatureKey =
-    | 'api_access'
-    | 'ip_allowlist'
-    | 'hourly_backups'
-    | 'priority_support'
-    | 'build_boost'
-    | 'is_active';
+    | "api_access"
+    | "ip_allowlist"
+    | "hourly_backups"
+    | "priority_support"
+    | "build_boost"
+    | "is_active";
 
 const money = (value: string | null): string | null =>
-    value === null || value === '' ? null : `$${Number(value).toFixed(2)}`;
+    value === null || value === "" ? null : `$${Number(value).toFixed(2)}`;
 
 /** Where the plan is on sale, as one short badge. */
 function saleBadge(plan: AdminPlan): { label: string; tone: string } {
     if (!plan.isActive) {
         return {
-            label: 'Hidden',
-            tone: 'border-border text-muted-foreground',
+            label: "Hidden",
+            tone: "border-border text-muted-foreground",
         };
     }
     const terms = [
-        plan.available ? 'monthly' : null,
-        plan.availableYearly ? 'yearly' : null,
-        plan.availableLifetime ? 'lifetime' : null,
+        plan.available ? "monthly" : null,
+        plan.availableYearly ? "yearly" : null,
+        plan.availableLifetime ? "lifetime" : null,
     ].filter(Boolean);
 
     if (terms.length === 0) {
-        return plan.slug === 'free'
-            ? { label: 'Default', tone: 'border-border text-foreground' }
+        return plan.slug === "free"
+            ? { label: "Default", tone: "border-border text-foreground" }
             : {
-                  label: 'No Stripe price',
-                  tone: 'border-caution/50 bg-caution/10 text-caution',
+                  label: "No Stripe price",
+                  tone: "border-caution/50 bg-caution/10 text-caution",
               };
     }
 
     return {
-        label: `On sale ${terms.join(', ')}`,
-        tone: 'border-live/40 bg-live/10 text-live',
+        label: `On sale ${terms.join(", ")}`,
+        tone: "border-live/40 bg-live/10 text-live",
     };
 }
 
@@ -137,117 +147,120 @@ type Row = { label: string; hint?: string; cell: (p: AdminPlan) => ReactNode };
 
 const GROUPS: { title: string; rows: Row[] }[] = [
     {
-        title: 'Pricing',
+        title: "Pricing",
         rows: [
             {
-                label: 'Monthly',
+                label: "Monthly",
                 cell: (p) =>
-                    money(p.priceMonthly) ?? (p.slug === 'free' ? '$0' : '—'),
+                    money(p.priceMonthly) ?? (p.slug === "free" ? "$0" : "—"),
             },
             {
-                label: 'Yearly',
-                cell: (p) => money(p.priceYearly) ?? '—',
+                label: "Yearly",
+                cell: (p) => money(p.priceYearly) ?? "—",
             },
             {
-                label: 'Lifetime',
-                cell: (p) => money(p.priceLifetime) ?? '—',
+                label: "Lifetime",
+                cell: (p) => money(p.priceLifetime) ?? "—",
             },
             {
-                label: 'Free trial',
-                cell: (p) => (p.trialDays > 0 ? `${p.trialDays} days` : '—'),
+                label: "Free trial",
+                cell: (p) =>
+                    p.trialDays > 0
+                        ? `${p.trialDays} days · ${p.trialRequiresCardEffective ? "card first" : "no card"}`
+                        : "—",
             },
         ],
     },
     {
-        title: 'Resources',
+        title: "Resources",
         rows: [
             {
-                label: 'Own & connected servers',
-                hint: 'Managed servers are billed one by one',
+                label: "Own & connected servers",
+                hint: "Managed servers are billed one by one",
                 cell: (p) => <Limit value={p.maxServers} />,
             },
-            { label: 'Apps', cell: (p) => <Limit value={p.maxApps} /> },
-            { label: 'Members', cell: (p) => <Limit value={p.maxMembers} /> },
+            { label: "Apps", cell: (p) => <Limit value={p.maxApps} /> },
+            { label: "Members", cell: (p) => <Limit value={p.maxMembers} /> },
             {
-                label: 'Databases',
+                label: "Databases",
                 cell: (p) => <Limit value={p.maxDatabases} />,
             },
             {
-                label: 'Custom domains',
+                label: "Custom domains",
                 cell: (p) => <Limit value={p.maxDomains} />,
             },
         ],
     },
     {
-        title: 'Each month',
+        title: "Each month",
         rows: [
             {
-                label: 'Deploys',
+                label: "Deploys",
                 cell: (p) => <Limit value={p.maxDeploysPerMonth} />,
             },
         ],
     },
     {
-        title: 'Backups',
+        title: "Backups",
         rows: [
             {
-                label: 'Backup schedules',
+                label: "Backup schedules",
                 cell: (p) => <Limit value={p.maxBackupSchedules} />,
             },
             {
-                label: 'Retention',
+                label: "Retention",
                 cell: (p) => (
                     <Limit value={p.maxBackupRetentionDays} unit="days" />
                 ),
             },
             {
-                label: 'Hourly backups',
+                label: "Hourly backups",
                 cell: (p) => <Included on={p.hourlyBackups} />,
             },
         ],
     },
     {
-        title: 'API',
+        title: "API",
         rows: [
             {
-                label: 'API access',
+                label: "API access",
                 cell: (p) => <Included on={p.apiAccess} />,
             },
             {
-                label: 'API tokens',
+                label: "API tokens",
                 cell: (p) =>
-                    p.apiAccess ? <Limit value={p.maxApiTokens} /> : '—',
+                    p.apiAccess ? <Limit value={p.maxApiTokens} /> : "—",
             },
             {
-                label: 'Requests a minute',
-                hint: 'Per token',
+                label: "Requests a minute",
+                hint: "Per token",
                 cell: (p) => <Limit value={p.apiRequestsPerMinute} />,
             },
         ],
     },
     {
-        title: 'Features',
+        title: "Features",
         rows: [
             {
-                label: 'IP allowlist',
+                label: "IP allowlist",
                 cell: (p) => <Included on={p.ipAllowlist} />,
             },
             {
-                label: 'Priority support',
+                label: "Priority support",
                 cell: (p) => <Included on={p.prioritySupport} />,
             },
             {
-                label: 'Build boost',
+                label: "Build boost",
                 cell: (p) => <Included on={p.buildBoost} />,
             },
             {
-                label: 'Free boost minutes',
-                hint: 'Each month',
+                label: "Free boost minutes",
+                hint: "Each month",
                 cell: (p) =>
                     p.buildBoost ? (
                         <Limit value={p.buildBoostFreeMinutes} />
                     ) : (
-                        '—'
+                        "—"
                     ),
             },
         ],
@@ -285,7 +298,7 @@ function PlanTable({
                                         <Badge
                                             variant="outline"
                                             className={cn(
-                                                'font-normal',
+                                                "font-normal",
                                                 badge.tone,
                                             )}
                                         >
@@ -293,7 +306,7 @@ function PlanTable({
                                         </Badge>
                                         <span className="text-xs text-muted-foreground">
                                             {plan.teams === 1
-                                                ? '1 team'
+                                                ? "1 team"
                                                 : `${plan.teams.toLocaleString()} teams`}
                                         </span>
                                         <Button
@@ -372,14 +385,14 @@ function Toggle({
             aria-label={label}
             onClick={() => onChange(!checked)}
             className={cn(
-                'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                checked ? 'border-signal bg-signal' : 'border-border bg-muted',
+                "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                checked ? "border-signal bg-signal" : "border-border bg-muted",
             )}
         >
             <span
                 className={cn(
-                    'inline-block size-4 rounded-full bg-background shadow transition-transform',
-                    checked ? 'translate-x-4' : 'translate-x-0.5',
+                    "inline-block size-4 rounded-full bg-background shadow transition-transform",
+                    checked ? "translate-x-4" : "translate-x-0.5",
                 )}
             />
         </button>
@@ -411,23 +424,33 @@ function Section({
 }
 
 const toLimit = (value: string): number | null =>
-    value.trim() === '' ? null : Number(value);
+    value.trim() === "" ? null : Number(value);
 const orNull = (value: string): string | null =>
-    value.trim() === '' ? null : value.trim();
+    value.trim() === "" ? null : value.trim();
 
-function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
+type TrialCard = "default" | "required" | "none";
+
+function PlanEditor({
+    plan,
+    trialDefaultRequiresCard,
+    onDone,
+}: {
+    plan: AdminPlan;
+    trialDefaultRequiresCard: boolean;
+    onDone: () => void;
+}) {
     const form = useForm({
         name: plan.name,
-        max_servers: plan.maxServers?.toString() ?? '',
-        max_apps: plan.maxApps?.toString() ?? '',
-        max_deploys_per_month: plan.maxDeploysPerMonth?.toString() ?? '',
-        max_members: plan.maxMembers?.toString() ?? '',
-        max_databases: plan.maxDatabases?.toString() ?? '',
-        max_domains: plan.maxDomains?.toString() ?? '',
-        max_backup_schedules: plan.maxBackupSchedules?.toString() ?? '',
+        max_servers: plan.maxServers?.toString() ?? "",
+        max_apps: plan.maxApps?.toString() ?? "",
+        max_deploys_per_month: plan.maxDeploysPerMonth?.toString() ?? "",
+        max_members: plan.maxMembers?.toString() ?? "",
+        max_databases: plan.maxDatabases?.toString() ?? "",
+        max_domains: plan.maxDomains?.toString() ?? "",
+        max_backup_schedules: plan.maxBackupSchedules?.toString() ?? "",
         max_backup_retention_days:
-            plan.maxBackupRetentionDays?.toString() ?? '',
-        max_api_tokens: plan.maxApiTokens?.toString() ?? '',
+            plan.maxBackupRetentionDays?.toString() ?? "",
+        max_api_tokens: plan.maxApiTokens?.toString() ?? "",
         api_requests_per_minute: plan.apiRequestsPerMinute.toString(),
         api_access: plan.apiAccess,
         ip_allowlist: plan.ipAllowlist,
@@ -435,13 +458,18 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
         priority_support: plan.prioritySupport,
         build_boost: plan.buildBoost,
         build_boost_free_minutes: plan.buildBoostFreeMinutes.toString(),
-        price_monthly: plan.priceMonthly ?? '',
-        stripe_price_id: plan.stripePriceId ?? '',
-        price_yearly: plan.priceYearly ?? '',
-        yearly_stripe_price_id: plan.yearlyStripePriceId ?? '',
-        price_lifetime: plan.priceLifetime ?? '',
-        lifetime_stripe_price_id: plan.lifetimeStripePriceId ?? '',
+        price_monthly: plan.priceMonthly ?? "",
+        stripe_price_id: plan.stripePriceId ?? "",
+        price_yearly: plan.priceYearly ?? "",
+        yearly_stripe_price_id: plan.yearlyStripePriceId ?? "",
+        price_lifetime: plan.priceLifetime ?? "",
+        lifetime_stripe_price_id: plan.lifetimeStripePriceId ?? "",
         trial_days: plan.trialDays.toString(),
+        trial_card: (plan.trialRequiresCard === null
+            ? "default"
+            : plan.trialRequiresCard
+              ? "required"
+              : "none") as TrialCard,
         is_active: plan.isActive,
     });
     // The number a limit goes back to when "Unlimited" is switched off.
@@ -468,7 +496,11 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
             price_lifetime: orNull(data.price_lifetime),
             lifetime_stripe_price_id: orNull(data.lifetime_stripe_price_id),
             trial_days:
-                data.trial_days.trim() === '' ? 0 : Number(data.trial_days),
+                data.trial_days.trim() === "" ? 0 : Number(data.trial_days),
+            trial_requires_card:
+                data.trial_card === "default"
+                    ? null
+                    : data.trial_card === "required",
         }));
         form.put(`/admin/plans/${plan.ulid}`, {
             preserveScroll: true,
@@ -479,7 +511,7 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
     const id = (key: string) => `${plan.slug}-${key}`;
 
     const limit = (key: LimitKey, label: string, unit?: string) => {
-        const unlimited = form.data[key] === '';
+        const unlimited = form.data[key] === "";
 
         return (
             <div className="grid gap-1.5">
@@ -497,14 +529,14 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
                                         ...n,
                                         [key]: form.data[key],
                                     }));
-                                    form.setData(key, '');
+                                    form.setData(key, "");
                                 } else {
                                     form.setData(
                                         key,
                                         lastNumber[key] ||
-                                            (key === 'max_backup_retention_days'
-                                                ? '7'
-                                                : '1'),
+                                            (key === "max_backup_retention_days"
+                                                ? "7"
+                                                : "1"),
                                     );
                                 }
                             }}
@@ -516,10 +548,10 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
                         id={id(key)}
                         inputMode="numeric"
                         disabled={unlimited}
-                        value={unlimited ? '' : form.data[key]}
-                        placeholder={unlimited ? 'Unlimited' : undefined}
+                        value={unlimited ? "" : form.data[key]}
+                        placeholder={unlimited ? "Unlimited" : undefined}
                         onChange={(e) => form.setData(key, e.target.value)}
-                        className={cn(unit && 'pr-14')}
+                        className={cn(unit && "pr-14")}
                     />
                     {unit && !unlimited ? (
                         <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
@@ -548,11 +580,11 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
     );
 
     const price = (
-        priceKey: 'price_monthly' | 'price_yearly' | 'price_lifetime',
+        priceKey: "price_monthly" | "price_yearly" | "price_lifetime",
         stripeKey:
-            | 'stripe_price_id'
-            | 'yearly_stripe_price_id'
-            | 'lifetime_stripe_price_id',
+            | "stripe_price_id"
+            | "yearly_stripe_price_id"
+            | "lifetime_stripe_price_id",
         label: string,
     ) => (
         <div className="grid gap-1.5 sm:grid-cols-[8rem_1fr] sm:gap-3">
@@ -586,22 +618,22 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
             <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
                 <Section title="Plan">
                     <div className="grid gap-1.5">
-                        <Label htmlFor={id('name')}>Name</Label>
+                        <Label htmlFor={id("name")}>Name</Label>
                         <Input
-                            id={id('name')}
+                            id={id("name")}
                             value={form.data.name}
                             onChange={(e) =>
-                                form.setData('name', e.target.value)
+                                form.setData("name", e.target.value)
                             }
                         />
                         <InputError message={form.errors.name} />
                     </div>
                     {feature(
-                        'is_active',
-                        'Offered to customers',
-                        plan.slug === 'free'
-                            ? 'Free is where teams without a subscription land, so it stays offered.'
-                            : 'Off hides the plan from new customers. Teams already on it keep it.',
+                        "is_active",
+                        "Offered to customers",
+                        plan.slug === "free"
+                            ? "Free is where teams without a subscription land, so it stays offered."
+                            : "Off hides the plan from new customers. Teams already on it keep it.",
                     )}
                     <InputError message={form.errors.is_active} />
                 </Section>
@@ -610,26 +642,26 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
                     title="Pricing"
                     description="A term goes on sale once it has its Stripe price. Yearly needs a price billed every year; lifetime a one-time price."
                 >
-                    {price('price_monthly', 'stripe_price_id', 'Monthly')}
-                    {price('price_yearly', 'yearly_stripe_price_id', 'Yearly')}
+                    {price("price_monthly", "stripe_price_id", "Monthly")}
+                    {price("price_yearly", "yearly_stripe_price_id", "Yearly")}
                     {price(
-                        'price_lifetime',
-                        'lifetime_stripe_price_id',
-                        'Lifetime',
+                        "price_lifetime",
+                        "lifetime_stripe_price_id",
+                        "Lifetime",
                     )}
                     <div className="grid gap-1.5 sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-3">
                         <div className="grid gap-1.5">
-                            <Label htmlFor={id('trial')}>Free trial</Label>
+                            <Label htmlFor={id("trial")}>Free trial</Label>
                             <div className="relative">
                                 <Input
-                                    id={id('trial')}
+                                    id={id("trial")}
                                     inputMode="numeric"
                                     value={form.data.trial_days}
                                     placeholder="0"
                                     className="pr-12"
                                     onChange={(e) =>
                                         form.setData(
-                                            'trial_days',
+                                            "trial_days",
                                             e.target.value,
                                         )
                                     }
@@ -641,8 +673,60 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
                             <InputError message={form.errors.trial_days} />
                         </div>
                         <p className="text-xs text-muted-foreground sm:mt-7">
-                            Days before a team&apos;s first charge; 0 for none.
-                            Teams that subscribed before get no second trial.
+                            Days on the plan before the first charge; 0 for
+                            none. One trial per team and per owner; teams that
+                            had a paid plan get none.
+                        </p>
+                    </div>
+                    <div className="grid gap-1.5 sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-3">
+                        <div className="grid gap-1.5">
+                            <Label htmlFor={id("trial-card")}>
+                                Card for trial
+                            </Label>
+                            <Select
+                                value={form.data.trial_card}
+                                onValueChange={(value) =>
+                                    form.setData(
+                                        "trial_card",
+                                        value as TrialCard,
+                                    )
+                                }
+                            >
+                                <SelectTrigger id={id("trial-card")}>
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="default">
+                                        Default (
+                                        {trialDefaultRequiresCard
+                                            ? "required"
+                                            : "not required"}
+                                        )
+                                    </SelectItem>
+                                    <SelectItem value="required">
+                                        Required
+                                    </SelectItem>
+                                    <SelectItem value="none">
+                                        Not required
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <InputError
+                                message={
+                                    (
+                                        form.errors as Partial<
+                                            Record<string, string>
+                                        >
+                                    ).trial_requires_card
+                                }
+                            />
+                        </div>
+                        <p className="text-xs text-muted-foreground sm:mt-7">
+                            Required: the trial starts in Stripe Checkout and
+                            the card is charged when it ends unless the customer
+                            cancels. Not required: it starts at once; without a
+                            card by the end, the team moves to Free and keeps
+                            what it has.
                         </p>
                     </div>
                 </Section>
@@ -652,50 +736,50 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
                     description="How many a team can have at once."
                 >
                     <div className="grid gap-4 sm:grid-cols-2">
-                        {limit('max_servers', 'Servers')}
-                        {limit('max_apps', 'Apps')}
-                        {limit('max_members', 'Members')}
-                        {limit('max_databases', 'Databases')}
-                        {limit('max_domains', 'Custom domains')}
-                        {limit('max_deploys_per_month', 'Deploys a month')}
+                        {limit("max_servers", "Servers")}
+                        {limit("max_apps", "Apps")}
+                        {limit("max_members", "Members")}
+                        {limit("max_databases", "Databases")}
+                        {limit("max_domains", "Custom domains")}
+                        {limit("max_deploys_per_month", "Deploys a month")}
                     </div>
                 </Section>
 
                 <Section title="Backups">
                     <div className="grid gap-4 sm:grid-cols-2">
-                        {limit('max_backup_schedules', 'Backup schedules')}
+                        {limit("max_backup_schedules", "Backup schedules")}
                         {limit(
-                            'max_backup_retention_days',
-                            'Longest retention',
-                            'days',
+                            "max_backup_retention_days",
+                            "Longest retention",
+                            "days",
                         )}
                     </div>
                     {feature(
-                        'hourly_backups',
-                        'Hourly backups',
-                        'Without it, schedules run daily or weekly.',
+                        "hourly_backups",
+                        "Hourly backups",
+                        "Without it, schedules run daily or weekly.",
                     )}
                 </Section>
 
                 <Section title="API">
                     {feature(
-                        'api_access',
-                        'API access',
-                        'Lets the team create API tokens.',
+                        "api_access",
+                        "API access",
+                        "Lets the team create API tokens.",
                     )}
                     <div className="grid gap-4 sm:grid-cols-2">
-                        {limit('max_api_tokens', 'API tokens')}
+                        {limit("max_api_tokens", "API tokens")}
                         <div className="grid gap-1.5">
-                            <Label htmlFor={id('api-rate')}>
+                            <Label htmlFor={id("api-rate")}>
                                 Requests a minute
                             </Label>
                             <Input
-                                id={id('api-rate')}
+                                id={id("api-rate")}
                                 inputMode="numeric"
                                 value={form.data.api_requests_per_minute}
                                 onChange={(e) =>
                                     form.setData(
-                                        'api_requests_per_minute',
+                                        "api_requests_per_minute",
                                         e.target.value,
                                     )
                                 }
@@ -709,32 +793,32 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
 
                 <Section title="Features">
                     {feature(
-                        'ip_allowlist',
-                        'IP allowlist',
-                        'Lets the team limit sign-ins to its own IP addresses.',
+                        "ip_allowlist",
+                        "IP allowlist",
+                        "Lets the team limit sign-ins to its own IP addresses.",
                     )}
                     {feature(
-                        'priority_support',
-                        'Priority support',
-                        'Shown to customers on the plan comparison.',
+                        "priority_support",
+                        "Priority support",
+                        "Shown to customers on the plan comparison.",
                     )}
                     {feature(
-                        'build_boost',
-                        'Build boost',
-                        'Lets the team build Node apps on a temporary machine, billed per minute.',
+                        "build_boost",
+                        "Build boost",
+                        "Lets the team build Node apps on a temporary machine, billed per minute.",
                     )}
                     {form.data.build_boost ? (
                         <div className="grid gap-1.5 sm:max-w-xs">
-                            <Label htmlFor={id('boost-free')}>
+                            <Label htmlFor={id("boost-free")}>
                                 Free boost minutes a month
                             </Label>
                             <Input
-                                id={id('boost-free')}
+                                id={id("boost-free")}
                                 inputMode="numeric"
                                 value={form.data.build_boost_free_minutes}
                                 onChange={(e) =>
                                     form.setData(
-                                        'build_boost_free_minutes',
+                                        "build_boost_free_minutes",
                                         e.target.value,
                                     )
                                 }
@@ -748,8 +832,8 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
             </div>
             <SheetFooter className="border-t">
                 <p className="text-xs text-muted-foreground">
-                    Changes apply at once to the{' '}
-                    {plan.teams === 1 ? '1 team' : `${plan.teams} teams`} on{' '}
+                    Changes apply at once to the{" "}
+                    {plan.teams === 1 ? "1 team" : `${plan.teams} teams`} on{" "}
                     {plan.name}. Teams over a new limit keep what they have but
                     can&apos;t add more.
                 </p>
@@ -764,6 +848,7 @@ function PlanEditor({ plan, onDone }: { plan: AdminPlan; onDone: () => void }) {
 export default function AdminPlans({
     plans,
     settings,
+    trialSettings,
     usagePriceProblem,
     managed,
 }: {
@@ -773,6 +858,7 @@ export default function AdminPlans({
         deleteAfterDays: number;
         thresholdDollars: string;
     };
+    trialSettings: { requiresCard: boolean };
     usagePriceProblem: string | null;
     managed: { plans: ManagedPlan[]; sizes: ManagedSize[] };
 }) {
@@ -784,6 +870,9 @@ export default function AdminPlans({
         grace_days: settings.graceDays,
         delete_after_days: settings.deleteAfterDays,
         threshold_dollars: settings.thresholdDollars,
+    });
+    const trialForm = useForm({
+        trial_requires_card: trialSettings.requiresCard,
     });
 
     return (
@@ -844,7 +933,58 @@ export default function AdminPlans({
                 <form
                     onSubmit={(e) => {
                         e.preventDefault();
-                        form.put('/admin/plans/settings', {
+                        trialForm.put("/admin/plans/trial-settings", {
+                            preserveScroll: true,
+                        });
+                    }}
+                    className="flex max-w-4xl flex-col gap-4 rounded-lg border bg-card p-5"
+                >
+                    <h2 className="text-base font-semibold">Free trials</h2>
+                    <p className="text-sm text-muted-foreground">
+                        Each plan sets its trial length, and may override
+                        whether a card is needed. A team gets one trial, and so
+                        does its owner across all their teams; teams that had a
+                        paid plan get none. Owners are emailed a few days before
+                        a trial ends and when it ends.
+                    </p>
+                    <div className="flex items-start gap-3">
+                        <Toggle
+                            id="trial-requires-card"
+                            label="Require a card for free trials"
+                            checked={trialForm.data.trial_requires_card}
+                            onChange={(on) =>
+                                trialForm.setData("trial_requires_card", on)
+                            }
+                        />
+                        <div className="grid gap-0.5">
+                            <Label htmlFor="trial-requires-card">
+                                Require a card for free trials by default
+                            </Label>
+                            <p className="text-xs text-muted-foreground">
+                                {trialForm.data.trial_requires_card
+                                    ? "Trials start in Stripe Checkout; the card is charged when the trial ends unless the customer cancels."
+                                    : "Trials start at once without a card. Teams that add none by the end move to Free; nothing is deleted."}
+                            </p>
+                            <InputError
+                                message={trialForm.errors.trial_requires_card}
+                            />
+                        </div>
+                    </div>
+                    <div>
+                        <Button
+                            disabled={
+                                trialForm.processing || !trialForm.isDirty
+                            }
+                        >
+                            Save trial settings
+                        </Button>
+                    </div>
+                </form>
+
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        form.put("/admin/plans/settings", {
                             preserveScroll: true,
                         });
                     }}
@@ -867,7 +1007,7 @@ export default function AdminPlans({
                                 value={form.data.grace_days}
                                 onChange={(e) =>
                                     form.setData(
-                                        'grace_days',
+                                        "grace_days",
                                         Number(e.target.value),
                                     )
                                 }
@@ -885,7 +1025,7 @@ export default function AdminPlans({
                                 value={form.data.delete_after_days}
                                 onChange={(e) =>
                                     form.setData(
-                                        'delete_after_days',
+                                        "delete_after_days",
                                         Number(e.target.value),
                                     )
                                 }
@@ -904,7 +1044,7 @@ export default function AdminPlans({
                                 value={form.data.threshold_dollars}
                                 onChange={(e) =>
                                     form.setData(
-                                        'threshold_dollars',
+                                        "threshold_dollars",
                                         e.target.value,
                                     )
                                 }
@@ -938,6 +1078,9 @@ export default function AdminPlans({
                             <PlanEditor
                                 key={shownPlan.ulid}
                                 plan={shownPlan}
+                                trialDefaultRequiresCard={
+                                    trialSettings.requiresCard
+                                }
                                 onDone={() => setEditing(null)}
                             />
                         </>

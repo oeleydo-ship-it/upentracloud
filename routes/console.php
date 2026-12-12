@@ -107,6 +107,13 @@ Schedule::call(fn () => (new EnforceDunning)->handle())
     ->withoutOverlapping()
     ->onOneServer();
 
+// Reminds and expires free trials that started without a card (card trials: Stripe webhooks).
+Schedule::command('billing:trials')
+    ->hourlyAt(20)
+    ->name('Remind and expire free trials')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 Schedule::call(fn () => (new WarnNearPlanLimits)->handle())
     ->dailyAt('09:00')
     ->name('Warn teams near a plan limit')

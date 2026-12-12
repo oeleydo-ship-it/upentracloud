@@ -15,6 +15,8 @@ enum PlatformSettingKey: string
     case BillingDeleteAfterDays = 'billing.delete_after_days';
     case BillingThresholdCents = 'billing.threshold_cents';
     case BillingRequirePaymentForManaged = 'billing.require_payment_for_managed';
+    /** Whether a plan's free trial collects a card first, for plans that don't say. */
+    case BillingTrialRequiresCard = 'billing.trial_requires_card';
     case StripeKey = 'billing.stripe.key';
     case StripeSecret = 'billing.stripe.secret';
     case StripeWebhookSecret = 'billing.stripe.webhook_secret';
@@ -70,6 +72,7 @@ enum PlatformSettingKey: string
             self::OwnProviderServersEnabled,
             self::ByoServersEnabled,
             self::BillingRequirePaymentForManaged,
+            self::BillingTrialRequiresCard,
             self::WafEnabled,
             self::CloudflareProxied,
             self::GitHubRepositoriesEnabled => true,

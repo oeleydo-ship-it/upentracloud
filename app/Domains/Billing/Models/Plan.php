@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Billing\Models;
 
+use App\Domains\Platform\Enums\PlatformSettingKey;
+use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Shared\Concerns\HasPublicUlid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +39,7 @@ use Illuminate\Support\Facades\DB;
  * @property string|null $price_lifetime
  * @property string|null $lifetime_stripe_price_id one-time price: the team keeps the plan for good
  * @property int $trial_days days before the first charge of a team's first subscription; 0 = none
+ * @property bool|null $trial_requires_card whether the trial collects a card first; null = platform default
  * @property bool $is_active
  * @property int $sort
  */
@@ -53,6 +56,9 @@ class Plan extends Model
     /** Recurring billing periods. */
     public const INTERVALS = [self::MONTH, self::YEAR];
 
+    /** A free trial without a card: the plan for a while, nothing billed (TeamPlan::interval). */
+    public const TRIAL = 'trial';
+
     /** Paid once, kept for good. */
     public const LIFETIME = 'lifetime';
 
@@ -63,7 +69,7 @@ class Plan extends Model
         'slug', 'name', 'max_servers', 'max_apps', 'max_deploys_per_month', 'max_members',
         'max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'hourly_backups',
         'api_access', 'max_api_tokens', 'api_requests_per_minute', 'ip_allowlist', 'priority_support', 'build_boost', 'build_boost_free_minutes', 'price_monthly', 'stripe_price_id',
-        'price_yearly', 'yearly_stripe_price_id', 'price_lifetime', 'lifetime_stripe_price_id', 'trial_days', 'is_active', 'sort',
+        'price_yearly', 'yearly_stripe_price_id', 'price_lifetime', 'lifetime_stripe_price_id', 'trial_days', 'trial_requires_card', 'is_active', 'sort',
     ];
 
     protected function casts(): array
@@ -89,9 +95,16 @@ class Plan extends Model
             'price_yearly' => 'decimal:2',
             'price_lifetime' => 'decimal:2',
             'trial_days' => 'integer',
+            'trial_requires_card' => 'boolean',
             'is_active' => 'boolean',
             'sort' => 'integer',
         ];
+    }
+
+    /** Whether this plan's free trial collects a card in Stripe Checkout first. */
+    public function trialRequiresCard(): bool
+    {
+        return $this->trial_requires_card ?? (bool) app(PlatformSettings::class)->get(PlatformSettingKey::BillingTrialRequiresCard);
     }
 
     /** On sale for this term (month, year or lifetime): active, with that term's Stripe price set. */

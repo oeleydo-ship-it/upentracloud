@@ -19,14 +19,14 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Plans (limits, prices, Stripe prices) and the unpaid-invoice settings. */
+/** Plans (limits, prices, Stripe prices, free trials) and the unpaid-invoice and trial settings. */
 class PlanController extends Controller
 {
     /** Plan fields an update may leave out (kept as they are). */
     private const OPTIONAL = [
         'max_databases', 'max_domains', 'max_backup_schedules', 'max_backup_retention_days', 'max_api_tokens',
         'api_requests_per_minute', 'api_access', 'ip_allowlist', 'hourly_backups', 'priority_support',
-        'trial_days', 'price_yearly', 'yearly_stripe_price_id', 'price_lifetime', 'lifetime_stripe_price_id',
+        'trial_days', 'trial_requires_card', 'price_yearly', 'yearly_stripe_price_id', 'price_lifetime', 'lifetime_stripe_price_id',
         'build_boost', 'build_boost_free_minutes',
     ];
 
@@ -48,6 +48,9 @@ class PlanController extends Controller
                 'priceYearly' => $p->price_yearly, 'yearlyStripePriceId' => $p->yearly_stripe_price_id,
                 'priceLifetime' => $p->price_lifetime, 'lifetimeStripePriceId' => $p->lifetime_stripe_price_id,
                 'trialDays' => $p->trial_days,
+                // null: follows the platform default below.
+                'trialRequiresCard' => $p->trial_requires_card,
+                'trialRequiresCardEffective' => $p->trialRequiresCard(),
                 'buildBoost' => $p->build_boost, 'buildBoostFreeMinutes' => $p->build_boost_free_minutes,
                 'isActive' => $p->is_active, 'available' => $p->purchasable(), 'availableYearly' => $p->purchasable(Plan::YEAR),
                 'availableLifetime' => $p->purchasable(Plan::LIFETIME),
@@ -56,6 +59,9 @@ class PlanController extends Controller
                 'graceDays' => (int) $settings->get(PlatformSettingKey::BillingGraceDays),
                 'deleteAfterDays' => (int) $settings->get(PlatformSettingKey::BillingDeleteAfterDays),
                 'thresholdDollars' => number_format((int) $settings->get(PlatformSettingKey::BillingThresholdCents) / 100, 2, '.', ''),
+            ],
+            'trialSettings' => [
+                'requiresCard' => (bool) $settings->get(PlatformSettingKey::BillingTrialRequiresCard),
             ],
             'usagePriceProblem' => app(BillingGateway::class)->usagePriceProblem(),
             'managed' => ManagedServerPlanController::props(),
@@ -80,6 +86,8 @@ class PlanController extends Controller
             'priority_support' => ['sometimes', 'boolean'],
             // Trials and yearly billing, added on 2026-12-02.
             'trial_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
+            // Free trials without a card, added on 2026-12-12: null follows the platform default.
+            'trial_requires_card' => ['sometimes', 'nullable', 'boolean'],
             'price_yearly' => ['sometimes', 'nullable', 'decimal:0,2', 'min:0', 'max:1000000'],
             'yearly_stripe_price_id' => ['sometimes', 'nullable', 'string', 'regex:/^price_[A-Za-z0-9_]{1,90}$/', 'different:stripe_price_id'],
             // Lifetime plans, added on 2026-12-02: a one-time Stripe price.
@@ -138,6 +146,20 @@ class PlanController extends Controller
         $settings->set(PlatformSettingKey::BillingThresholdCents, (int) round((float) $data['threshold_dollars'] * 100), $user);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Billing settings saved.']);
+
+        return back();
+    }
+
+    /** Free-trial defaults; each plan sets its own trial length and may override these. */
+    public function trialSettings(Request $request, PlatformSettings $settings): RedirectResponse
+    {
+        $data = $request->validate(['trial_requires_card' => ['required', 'boolean']]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $settings->set(PlatformSettingKey::BillingTrialRequiresCard, (bool) $data['trial_requires_card'], $user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Trial settings saved.']);
 
         return back();
     }

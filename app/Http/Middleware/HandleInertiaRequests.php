@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Domains\Billing\Services\Trials;
 use App\Domains\Platform\Services\Logo;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Teams\Models\Team;
@@ -55,7 +56,7 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * @return array{currentTeam: array{ulid: string, name: string, role: string|null}|null, teams: list<array{ulid: string, name: string}>}
+     * @return array{currentTeam: array{ulid: string, name: string, role: string|null}|null, teams: list<array{ulid: string, name: string}>, trialBanner: mixed}
      */
     private function teamProps(Request $request): array
     {
@@ -63,7 +64,7 @@ class HandleInertiaRequests extends Middleware
         $team = app(CurrentTeam::class)->get();
 
         if (! $user instanceof User || $team === null) {
-            return ['currentTeam' => null, 'teams' => []];
+            return ['currentTeam' => null, 'teams' => [], 'trialBanner' => null];
         }
 
         return [
@@ -75,6 +76,8 @@ class HandleInertiaRequests extends Middleware
             'teams' => array_values($user->teams()->orderBy('teams.id')->get()
                 ->map(fn (Team $t): array => ['ulid' => $t->ulid, 'name' => $t->name])
                 ->all()),
+            // A running free trial of the current team, for the banner above every page.
+            'trialBanner' => fn () => ($trial = Trials::status($team)) === null ? null : $trial + ['billingUrl' => route('teams.billing.show', $team)],
         ];
     }
 }

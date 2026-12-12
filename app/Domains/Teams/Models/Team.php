@@ -33,6 +33,11 @@ use Laravel\Cashier\Billable;
  * @property string|null $dunning_reason payment|no_subscription
  * @property int|null $lifetime_plan_id the plan bought once, kept for good
  * @property Carbon|null $lifetime_purchased_at
+ * @property Carbon|null $trial_ends_at end of a trial without a card (Cashier's generic trial)
+ * @property int|null $trial_plan_id the plan of a running trial without a card
+ * @property Carbon|null $trial_used_at when the team started its one free trial, either kind
+ * @property Carbon|null $trial_reminded_at when owners were told the trial ends soon
+ * @property Carbon|null $trial_ended_at when a trial ended without becoming a subscription
  * @property-read User $owner
  */
 class Team extends Model
@@ -52,6 +57,9 @@ class Team extends Model
             'past_due_since' => 'datetime',
             'suspended_at' => 'datetime',
             'lifetime_purchased_at' => 'datetime',
+            'trial_used_at' => 'datetime',
+            'trial_reminded_at' => 'datetime',
+            'trial_ended_at' => 'datetime',
         ];
     }
 
@@ -59,6 +67,12 @@ class Team extends Model
     public function lifetimePlan(): BelongsTo
     {
         return $this->belongsTo(Plan::class, 'lifetime_plan_id');
+    }
+
+    /** @return BelongsTo<Plan, $this> */
+    public function trialPlan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'trial_plan_id');
     }
 
     /** Stripe receipts and invoices go to the team owner. */

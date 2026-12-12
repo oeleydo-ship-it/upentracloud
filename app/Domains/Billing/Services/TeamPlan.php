@@ -10,7 +10,8 @@ use App\Domains\Teams\Models\Team;
 /**
  * The plan a team is on: the one whose Stripe price (monthly or yearly, current or earlier)
  * is on its valid `default` subscription (Cashier's local copy, kept current by webhooks),
- * or the lifetime plan it bought, whichever is higher; otherwise Free. Past-due subscriptions
+ * or the lifetime plan it bought, whichever is higher; otherwise the plan of a running free
+ * trial without a card (Trials), if higher still; otherwise Free. Past-due subscriptions
  * stay valid; dunning decides what happens to unpaid teams.
  */
 final class TeamPlan
@@ -34,7 +35,7 @@ final class TeamPlan
         Team::query()->with('subscriptions')->chunkById(500, function ($teams) use ($freeId, &$counts): void {
             foreach ($teams as $team) {
                 /** @var Team $team */
-                $id = $team->lifetime_plan_id === null && $team->subscriptions->isEmpty() ? $freeId : self::for($team)->id;
+                $id = $team->lifetime_plan_id === null && $team->trial_plan_id === null && $team->subscriptions->isEmpty() ? $freeId : self::for($team)->id;
                 $counts[$id] = ($counts[$id] ?? 0) + 1;
             }
         });
@@ -42,7 +43,7 @@ final class TeamPlan
         return $counts;
     }
 
-    /** How the team pays for its plan: month, year, lifetime, or null when it's on Free without one. */
+    /** How the team pays for its plan: month, year, lifetime, trial (no card yet), or null when it's on Free without one. */
     public static function interval(Team $team): ?string
     {
         return self::match($team)[1] ?? null;
@@ -57,10 +58,9 @@ final class TeamPlan
             : null;
         $lifetime = $team->lifetime_plan_id === null ? null : Plan::query()->find($team->lifetime_plan_id);
 
-        if ($lifetime !== null && ($subscribed === null || $lifetime->sort >= $subscribed[0]->sort)) {
-            return [$lifetime, Plan::LIFETIME];
-        }
+        $paid = $lifetime !== null && ($subscribed === null || $lifetime->sort >= $subscribed[0]->sort) ? [$lifetime, Plan::LIFETIME] : $subscribed;
+        $trial = Trials::localPlan($team);
 
-        return $subscribed;
+        return $trial !== null && ($paid === null || $trial->sort > $paid[0]->sort) ? [$trial, Plan::TRIAL] : $paid;
     }
 }

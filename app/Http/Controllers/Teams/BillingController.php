@@ -7,11 +7,13 @@ namespace App\Http\Controllers\Teams;
 use App\Domains\Billing\Actions\BuyLifetime;
 use App\Domains\Billing\Actions\ChangePlan;
 use App\Domains\Billing\Actions\StartCheckout;
+use App\Domains\Billing\Actions\StartTrial;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Models\Plan;
 use App\Domains\Billing\Services\ManagedServerBilling;
 use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\Billing\Services\TeamPlan;
+use App\Domains\Billing\Services\Trials;
 use App\Domains\Billing\Services\UsageMeter;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Tenancy\CurrentTeam;
@@ -42,7 +44,8 @@ class BillingController extends Controller
         $plan = TeamPlan::for($team);
         $subscription = $team->subscription('default');
         $subscribed = $subscription?->valid() === true;
-        $trialEligible = $team->subscriptions()->where('type', 'default')->doesntExist();
+        $trialEligible = Trials::ineligibility($team) === null;
+        $trial = Trials::status($team);
 
         return Inertia::render('teams/billing', [
             'team' => ['ulid' => $team->ulid, 'name' => $team->name],
@@ -52,7 +55,9 @@ class BillingController extends Controller
             // month or year for a subscription, lifetime for a plan bought once.
             'interval' => TeamPlan::interval($team),
             'lifetimePurchasedAt' => $team->lifetime_purchased_at?->toIso8601String(),
-            'trialEndsAt' => $subscribed && $subscription?->onTrial() ? $subscription->trial_ends_at?->toIso8601String() : null,
+            'trialEndsAt' => $trial['endsAt'] ?? null,
+            // A running free trial, either kind: card (Stripe charges at the end) or no_card.
+            'trial' => $trial,
             'pastDue' => $team->past_due_since !== null,
             'usage' => $meter->currentMonth($team),
             // Managed servers bought one by one, each billed monthly apart from the plan.
@@ -68,6 +73,17 @@ class BillingController extends Controller
         $plan = $this->plan_($request);
 
         return Inertia::location($checkout->handle($team, $plan, $this->interval($request)));
+    }
+
+    /** Starts a plan's free trial without a card (plans whose trial needs one go to checkout). */
+    public function trial(Request $request, Team $team, StartTrial $start): RedirectResponse
+    {
+        Gate::authorize('manageBilling', $team);
+        $plan = $this->plan_($request);
+        $start->handle($team, $plan);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Your {$plan->trial_days}-day {$plan->name} trial has started."]);
+
+        return back();
     }
 
     public function lifetime(Request $request, Team $team, BuyLifetime $buy): HttpResponse
@@ -123,8 +139,10 @@ class BillingController extends Controller
             'availableYearly' => $plan->purchasable(Plan::YEAR),
             'availableLifetime' => $plan->purchasable(Plan::LIFETIME),
             'trialDays' => $plan->trial_days,
-            // The trial applies to a team's first subscription only.
-            'trialOffered' => $trialEligible && $plan->trial_days > 0,
+            // One trial per team and per owner, never after a paid plan.
+            'trialOffered' => $trialEligible && $plan->trial_days > 0 && $plan->slug !== Plan::FREE,
+            // Without a card the trial starts at once (billing/trial); with one, through checkout.
+            'trialRequiresCard' => $plan->trialRequiresCard(),
             'limits' => [
                 'servers' => $plan->max_servers,
                 'apps' => $plan->max_apps,

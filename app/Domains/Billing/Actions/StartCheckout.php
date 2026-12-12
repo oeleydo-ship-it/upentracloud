@@ -7,13 +7,14 @@ namespace App\Domains\Billing\Actions;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Models\Plan;
+use App\Domains\Billing\Services\Trials;
 use App\Domains\Teams\Models\Team;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Subscribes a team that has no subscription yet: Stripe Checkout for the plan (monthly or
  * yearly) plus the managed-server usage item, which also collects the card. A team's first
- * subscription gets the plan's free trial.
+ * subscription gets the plan's free trial; a team on a trial without a card keeps what's left of it.
  */
 final class StartCheckout
 {
@@ -53,10 +54,13 @@ final class StartCheckout
         }
     }
 
-    /** The plan's trial, for a team that has never had a subscription; otherwise 0. */
+    /**
+     * The plan's trial for a team (and owner) that never had one, or the rest of a running
+     * trial without a card; otherwise 0 (Trials::checkoutDays).
+     */
     public static function trialDays(Team $team, Plan $plan): int
     {
-        return $plan->trial_days > 0 && $team->subscriptions()->where('type', 'default')->doesntExist() ? $plan->trial_days : 0;
+        return Trials::checkoutDays($team, $plan);
     }
 
     /** @throws ValidationException */

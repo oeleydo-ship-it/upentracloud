@@ -269,6 +269,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('notifications', [NotificationController::class, 'show'])->name('notifications.show');
         Route::get('billing', [BillingController::class, 'show'])->name('billing.show');
         Route::post('billing/checkout', [BillingController::class, 'checkout'])->middleware('throttle:10,1')->name('billing.checkout');
+        Route::post('billing/trial', [BillingController::class, 'trial'])->middleware('throttle:10,1')->name('billing.trial');
         Route::post('billing/plan', [BillingController::class, 'changePlan'])->middleware('throttle:10,1')->name('billing.plan');
         Route::post('billing/lifetime', [BillingController::class, 'lifetime'])->middleware('throttle:10,1')->name('billing.lifetime');
         Route::get('billing/portal', [BillingController::class, 'portal'])->middleware('throttle:10,1')->name('billing.portal');

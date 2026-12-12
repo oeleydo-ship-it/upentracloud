@@ -11,9 +11,11 @@ use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Events\InvoicePaid;
 use App\Domains\Billing\Events\PaymentFailed;
 use App\Domains\Billing\Models\Plan;
+use App\Domains\Billing\Services\Trials;
 use App\Domains\Platform\Enums\PlatformSettingKey;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Teams\Models\Team;
+use Illuminate\Support\Carbon;
 use Laravel\Cashier\Events\WebhookHandled;
 use Laravel\Cashier\Events\WebhookReceived;
 use Laravel\Cashier\Subscription;
@@ -37,6 +39,12 @@ final class StripeEventListener
             return;
         }
 
+        if ($type === 'customer.subscription.trial_will_end') {
+            self::trialWillEnd($event->payload);
+
+            return;
+        }
+
         if (! in_array($type, ['invoice.payment_failed', 'invoice.paid'], true)) {
             return;
         }
@@ -52,6 +60,12 @@ final class StripeEventListener
     public function handled(WebhookHandled $event): void
     {
         $type = $event->payload['type'] ?? null;
+
+        if ($type === 'customer.subscription.deleted') {
+            self::subscriptionDeleted($event->payload);
+
+            return;
+        }
 
         if (! in_array($type, ['customer.subscription.created', 'customer.subscription.updated'], true)) {
             return;
@@ -84,6 +98,11 @@ final class StripeEventListener
             app(AuditLogger::class)->record('billing.duplicate_subscription_cancelled', $team, ['subscription' => $subscriptionId], $team);
 
             return;
+        }
+
+        // A card trial uses up the team's and its owner's trial; a trial without a card is over.
+        if (in_array($object['status'] ?? null, ['active', 'trialing', 'past_due'], true)) {
+            app(Trials::class)->subscribed($team, ($object['status'] ?? null) === 'trialing');
         }
 
         // Yearly checkouts can't carry the monthly usage price; it's added here. Adding it sends
@@ -122,6 +141,60 @@ final class StripeEventListener
         if ($team !== null && $plan !== null) {
             app(GrantLifetime::class)->handle($team, $plan, (string) ($session['id'] ?? ''));
         }
+    }
+
+    /**
+     * Stripe sends this three days before a card trial ends (and when it's ended early).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function trialWillEnd(array $payload): void
+    {
+        $object = $payload['data']['object'] ?? [];
+        $team = self::team($payload);
+        $end = $object['trial_end'] ?? null;
+
+        if ($team !== null && is_numeric($end) && ($object['metadata']['type'] ?? 'default') === 'default' && ($object['status'] ?? null) === 'trialing') {
+            app(Trials::class)->cardTrialEndsSoon($team, Carbon::createFromTimestamp((int) $end), self::planName($object));
+        }
+    }
+
+    /**
+     * A plan subscription that ended during its trial, or right at its end (cancelled before
+     * the first charge): the team is back on Free and owners are told so.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function subscriptionDeleted(array $payload): void
+    {
+        $object = $payload['data']['object'] ?? [];
+        $team = self::team($payload);
+        $trialEnd = $object['trial_end'] ?? null;
+        $endedAt = $object['ended_at'] ?? $object['canceled_at'] ?? null;
+
+        if ($team === null || ! is_numeric($trialEnd) || ! is_numeric($endedAt) || (int) $endedAt > (int) $trialEnd + 3600) {
+            return;
+        }
+
+        $local = $team->subscriptions()->where('stripe_id', (string) ($object['id'] ?? ''))->first();
+
+        if (! $local instanceof Subscription || $local->type !== 'default') {
+            return;
+        }
+
+        app(Trials::class)->cardTrialCancelled($team, self::planName($object) ?? 'paid plan');
+    }
+
+    /**
+     * The plan a Stripe subscription object's prices belong to.
+     *
+     * @param  array<string, mixed>  $object
+     */
+    private static function planName(array $object): ?string
+    {
+        $prices = collect($object['items']['data'] ?? [])->map(fn ($item) => (string) ($item['price']['id'] ?? ''))->filter()->values()->all();
+
+        return Plan::forPrices($prices)[0]->name ?? null;
     }
 
     private static function otherValidDefault(Team $team, string $subscriptionId): bool

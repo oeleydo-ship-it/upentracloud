@@ -62,6 +62,7 @@ Route::post('templates/{template}/apply-file', [TemplateController::class, 'appl
 
 Route::get('plans', [PlanController::class, 'index'])->name('plans.index');
 Route::put('plans/settings', [PlanController::class, 'settings'])->name('plans.settings');
+Route::put('plans/trial-settings', [PlanController::class, 'trialSettings'])->name('plans.trial-settings');
 Route::put('plans/{plan}', [PlanController::class, 'update'])->name('plans.update');
 Route::post('managed-plans', [ManagedServerPlanController::class, 'store'])->name('managed-plans.store');
 Route::put('managed-plans/{managedPlan}', [ManagedServerPlanController::class, 'update'])->name('managed-plans.update');

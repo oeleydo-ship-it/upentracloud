@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Billing;
 
+use App\Domains\Billing\Console\SweepTrialsCommand;
 use App\Domains\Billing\Contracts\BillingGateway;
 use App\Domains\Billing\Events\InvoicePaid;
 use App\Domains\Billing\Events\PaymentFailed;
@@ -47,6 +48,10 @@ final class BillingServiceProvider extends DomainServiceProvider
         parent::boot();
 
         $this->applyRuntimeStripeConfig();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([SweepTrialsCommand::class]);
+        }
 
         Cashier::useCustomerModel(Team::class);
 

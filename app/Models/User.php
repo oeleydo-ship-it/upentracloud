@@ -40,6 +40,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string|null $remember_token
  * @property int|null $current_team_id
  * @property bool $is_super_admin
+ * @property Carbon|null $trial_used_at when a team they owned started its free trial
  * @property Carbon|null $suspended_at
  * @property string|null $suspension_reason
  * @property-read Team|null $currentTeam
@@ -74,6 +75,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'two_factor_confirmed_at' => 'datetime',
             'is_super_admin' => 'boolean',
             'suspended_at' => 'datetime',
+            'trial_used_at' => 'datetime',
         ];
     }
 

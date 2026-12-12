@@ -1,13 +1,18 @@
-import type { Auth } from '@/types/auth';
-import type { CurrentTeam, ServerModes, TeamSummary } from '@/types/teams';
+import type { Auth } from "@/types/auth";
+import type {
+    CurrentTeam,
+    ServerModes,
+    TeamSummary,
+    TrialStatus,
+} from "@/types/teams";
 
-declare module 'react' {
+declare module "react" {
     interface InputHTMLAttributes<T> {
         passwordrules?: string;
     }
 }
 
-declare module '@inertiajs/core' {
+declare module "@inertiajs/core" {
     export interface InertiaConfig {
         sharedPageProps: {
             name: string;
@@ -17,6 +22,7 @@ declare module '@inertiajs/core' {
             teams: TeamSummary[];
             serverModes: ServerModes | null;
             isSuperAdmin: boolean;
+            trialBanner: (TrialStatus & { billingUrl: string }) | null;
             [key: string]: unknown;
         };
     }
