@@ -26,6 +26,8 @@ import {
 } from "@/components/upentra/github-settings";
 import { FaviconSettingsPanel } from "@/components/upentra/favicon-settings";
 import { LogoSettingsPanel } from "@/components/upentra/logo-settings";
+import { BrandThemePicker } from "@/components/upentra/brand-theme-picker";
+import type { BrandPreset, BrandTheme } from "@/lib/brand-theme";
 import {
     ProviderOAuthSettingsPanel,
     type ProviderOAuthSettings,
@@ -142,6 +144,9 @@ export default function AdminSettings({
         app_name: string;
         favicon_url: string | null;
         logo_url?: string | null;
+        theme?: BrandTheme | null;
+        default_theme?: BrandTheme;
+        theme_presets?: BrandPreset[];
     };
     cloudflare?: CloudflareSettings;
     wordfence?: WordfenceSettings;
@@ -312,6 +317,29 @@ export default function AdminSettings({
                             <FaviconSettingsPanel
                                 faviconUrl={general.favicon_url ?? null}
                             />
+                            {general.default_theme && general.theme_presets ? (
+                                <div className="flex max-w-2xl flex-col gap-3 rounded-lg border bg-card p-5">
+                                    <div>
+                                        <h2 className="text-base font-semibold">
+                                            Default colours
+                                        </h2>
+                                        <p className="mt-1 text-sm text-muted-foreground">
+                                            The panel's sidebar and primary
+                                            colours for everyone. Users can
+                                            pick their own in Settings &gt;
+                                            Appearance, which overrides this
+                                            for them.
+                                        </p>
+                                    </div>
+                                    <BrandThemePicker
+                                        presets={general.theme_presets}
+                                        value={general.theme ?? null}
+                                        fallback={general.default_theme}
+                                        fallbackLabel="Teal"
+                                        action="/admin/settings/theme"
+                                    />
+                                </div>
+                            ) : null}
                         </>
                     ) : null}
 

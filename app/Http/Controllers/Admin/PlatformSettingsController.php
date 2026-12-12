@@ -11,6 +11,7 @@ use App\Domains\Domains\Services\CloudflareConfig;
 use App\Domains\Domains\Services\CloudflareConnection;
 use App\Domains\Domains\Services\OriginCertificate;
 use App\Domains\Platform\Enums\PlatformSettingKey;
+use App\Domains\Platform\Services\BrandTheme;
 use App\Domains\Platform\Services\Favicon;
 use App\Domains\Platform\Services\Logo;
 use App\Domains\Platform\Services\PlatformSettings;
@@ -50,6 +51,9 @@ class PlatformSettingsController extends Controller
                 'app_name' => (string) $settings->get(PlatformSettingKey::AppName),
                 'favicon_url' => app(Favicon::class)->url(),
                 'logo_url' => app(Logo::class)->url(),
+                'theme' => BrandTheme::resolve($settings->get(PlatformSettingKey::BrandTheme)),
+                'default_theme' => BrandTheme::teal(),
+                'theme_presets' => BrandTheme::presetOptions(),
             ],
             'cloudflare' => $this->cloudflareProps(),
             'buildBoost' => BuildBoostSettingsController::props($settings),

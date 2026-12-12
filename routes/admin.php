@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AiSettingsController;
+use App\Http\Controllers\Admin\BrandThemeController;
 use App\Http\Controllers\Admin\BuildBoostSettingsController;
 use App\Http\Controllers\Admin\BuildMachineController;
 use App\Http\Controllers\Admin\DeploymentController;
@@ -31,6 +32,8 @@ Route::post('settings/favicon', [PlatformSettingsController::class, 'updateFavic
 Route::delete('settings/favicon', [PlatformSettingsController::class, 'destroyFavicon'])->name('settings.favicon.destroy');
 Route::post('settings/logo', [PlatformSettingsController::class, 'updateLogo'])->name('settings.logo.update');
 Route::delete('settings/logo', [PlatformSettingsController::class, 'destroyLogo'])->name('settings.logo.destroy');
+Route::put('settings/theme', [BrandThemeController::class, 'update'])->name('settings.theme.update');
+Route::delete('settings/theme', [BrandThemeController::class, 'destroy'])->name('settings.theme.destroy');
 Route::put('settings/billing', [PlatformSettingsController::class, 'updateBilling'])->name('settings.billing.update');
 Route::put('settings/github', [PlatformSettingsController::class, 'updateGitHub'])->name('settings.github.update');
 Route::put('settings/provider-oauth', [PlatformSettingsController::class, 'updateProviderOAuth'])->name('settings.provider-oauth.update');

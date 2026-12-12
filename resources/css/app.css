@@ -64,7 +64,7 @@
 
 /*
  * Upentra design tokens (design spec §17).
- * Graphite #1C232B · Mist #EEF1F3 · Paper #FFFFFF · Signal Blue #2B59C3
+ * Graphite #1C232B · Mist #EEF1F3 · Paper #FFFFFF · Signal (brand primary, teal by default)
  * Live #1E8A5A · Caution #B7791F · Halt #C23A2B
  * Status colours are for status only, never decoration.
  */
@@ -103,88 +103,90 @@
 }
 
 :root {
-    --signal: #0069ff;
+    /* Brand: Upentra teal (the marketing site's palette). Admins and users can swap the
+       sidebar and primary colours: see app/Domains/Platform/Services/BrandTheme.php. */
+    --signal: #056555;
     --live: #15803d;
     --caution: #b7791f;
     --halt: #c23a2b;
 
-    --background: #f8f9fc;
-    --foreground: #0b1b3d;
+    --background: #f6f8f8;
+    --foreground: #10201f;
     --card: #ffffff;
-    --card-foreground: #0b1b3d;
+    --card-foreground: #10201f;
     --popover: #ffffff;
-    --popover-foreground: #0b1b3d;
-    --primary: #0069ff;
+    --popover-foreground: #10201f;
+    --primary: #056555;
     --primary-foreground: #ffffff;
-    --secondary: #eef2f8;
-    --secondary-foreground: #0b1b3d;
-    --muted: #eef2f8;
-    --muted-foreground: #5b6987;
-    --accent: #eef2f8;
-    --accent-foreground: #0b1b3d;
+    --secondary: #edf2f1;
+    --secondary-foreground: #10201f;
+    --muted: #edf2f1;
+    --muted-foreground: #4a6061;
+    --accent: #e4f4ef;
+    --accent-foreground: #10201f;
     --destructive: #c23a2b;
     --destructive-foreground: #c23a2b;
-    --border: #e3e8ee;
-    --input: #d6dce6;
-    --ring: #0069ff;
-    --chart-1: #0069ff;
+    --border: #dfe7e5;
+    --input: #d0dbd8;
+    --ring: #056555;
+    --chart-1: #056555;
     --chart-2: #15803d;
     --chart-3: #b7791f;
-    --chart-4: #5b6987;
+    --chart-4: #4a6061;
     --chart-5: #c23a2b;
 
     /* 6px controls, 10px panels. Tables use no radius. */
     --radius: 10px;
 
-    --sidebar: #081b4b;
-    --sidebar-foreground: #d6e0f5;
-    --sidebar-primary: #0069ff;
-    --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #132b6b;
+    --sidebar: #103532;
+    --sidebar-foreground: #cfe3df;
+    --sidebar-primary: #70ebcb;
+    --sidebar-primary-foreground: #092c37;
+    --sidebar-accent: #1d4b46;
     --sidebar-accent-foreground: #ffffff;
-    --sidebar-border: #142c6e;
-    --sidebar-ring: #60a5fa;
+    --sidebar-border: #1c4541;
+    --sidebar-ring: #70ebcb;
 }
 
 .dark {
-    --signal: #6f93e6;
+    --signal: #4fd1ae;
     --live: #3fb47f;
     --caution: #d89b3a;
     --halt: #e0604f;
 
-    --background: #151a20;
-    --foreground: #e6eaed;
-    --card: #1c232b;
-    --card-foreground: #e6eaed;
-    --popover: #1c232b;
-    --popover-foreground: #e6eaed;
-    --primary: #6f93e6;
-    --primary-foreground: #0f1318;
-    --secondary: #26303a;
-    --secondary-foreground: #e6eaed;
-    --muted: #232c35;
-    --muted-foreground: #9aa5b1;
-    --accent: #26303a;
-    --accent-foreground: #e6eaed;
+    --background: #101818;
+    --foreground: #e3ecea;
+    --card: #18201f;
+    --card-foreground: #e3ecea;
+    --popover: #18201f;
+    --popover-foreground: #e3ecea;
+    --primary: #4fd1ae;
+    --primary-foreground: #06201c;
+    --secondary: #212c2b;
+    --secondary-foreground: #e3ecea;
+    --muted: #1e2827;
+    --muted-foreground: #98aba8;
+    --accent: #1c3532;
+    --accent-foreground: #e3ecea;
     --destructive: #e0604f;
     --destructive-foreground: #e0604f;
-    --border: #2c3640;
-    --input: #36414c;
-    --ring: #6f93e6;
-    --chart-1: #6f93e6;
+    --border: #283533;
+    --input: #33423f;
+    --ring: #4fd1ae;
+    --chart-1: #4fd1ae;
     --chart-2: #3fb47f;
     --chart-3: #d89b3a;
-    --chart-4: #9aa5b1;
+    --chart-4: #98aba8;
     --chart-5: #e0604f;
 
-    --sidebar: #10141a;
-    --sidebar-foreground: #c9d1d8;
-    --sidebar-primary: #6f93e6;
-    --sidebar-primary-foreground: #0f1318;
-    --sidebar-accent: #1f272f;
+    --sidebar: #0a2422;
+    --sidebar-foreground: #c3d8d4;
+    --sidebar-primary: #70ebcb;
+    --sidebar-primary-foreground: #092c37;
+    --sidebar-accent: #15403b;
     --sidebar-accent-foreground: #ffffff;
-    --sidebar-border: #1f272f;
-    --sidebar-ring: #6f93e6;
+    --sidebar-border: #143531;
+    --sidebar-ring: #70ebcb;
 }
 
 @layer base {

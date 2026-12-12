@@ -23,14 +23,19 @@
         {{-- Inline style to set the HTML background color based on our theme in app.css --}}
         <style nonce="{{ Vite::cspNonce() }}">
             html {
-                background-color: #eef1f3;
+                background-color: #f6f8f8;
                 font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
             }
 
             html.dark {
-                background-color: #151a20;
+                background-color: #101818;
             }
         </style>
+
+        {{-- Brand colours (BrandTheme): a super admin's default or the user's own. Printed here so
+             the first paint has them; resources/js/lib/brand-theme.ts keeps them current after. --}}
+        @php($brandTheme = \App\Domains\Platform\Services\BrandTheme::class)
+        <style id="brand-theme" nonce="{{ Vite::cspNonce() }}">{!! $brandTheme::css(app($brandTheme)->effective(auth()->user())) !!}</style>
 
         {{-- Tab icon: the one uploaded in Admin > Settings, else the Upentra mark. --}}
         @php($favicon = app(\App\Domains\Platform\Services\Favicon::class))

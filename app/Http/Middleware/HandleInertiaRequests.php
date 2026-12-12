@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Domains\Billing\Services\Trials;
+use App\Domains\Platform\Services\BrandTheme;
 use App\Domains\Platform\Services\Logo;
 use App\Domains\Platform\Services\PlatformSettings;
 use App\Domains\Servers\Models\Server;
@@ -46,6 +47,7 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'name' => config('app.name'),
             'logoUrl' => fn () => app(Logo::class)->url(),
+            'brandTheme' => fn () => $this->brandTheme($request),
             'auth' => [
                 'user' => $request->user(),
             ],
@@ -54,6 +56,19 @@ class HandleInertiaRequests extends Middleware
             'serverModes' => fn () => $request->user() !== null ? app(PlatformSettings::class)->serverModes() : null,
             'isSuperAdmin' => $request->user() instanceof User && $request->user()->is_super_admin,
         ];
+    }
+
+    /**
+     * The colours this user sees, and their stylesheet (empty for the built-in Teal look).
+     *
+     * @return array{preset: string, sidebar: string, primary: string, css: string}
+     */
+    private function brandTheme(Request $request): array
+    {
+        $user = $request->user();
+        $theme = app(BrandTheme::class)->effective($user instanceof User ? $user : null);
+
+        return [...$theme, 'css' => BrandTheme::css($theme)];
     }
 
     /**

@@ -37,6 +37,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
+ * @property array<string, string>|null $brand_theme Own panel colours (see BrandTheme), or null for the platform default
  * @property string|null $remember_token
  * @property int|null $current_team_id
  * @property bool $is_super_admin
@@ -49,7 +50,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'brand_theme'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
@@ -76,6 +77,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'is_super_admin' => 'boolean',
             'suspended_at' => 'datetime',
             'trial_used_at' => 'datetime',
+            'brand_theme' => 'array',
         ];
     }
 

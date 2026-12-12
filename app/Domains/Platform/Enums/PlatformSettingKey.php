@@ -37,6 +37,8 @@ enum PlatformSettingKey: string
     case AppName = 'app.name';
     case Favicon = 'branding.favicon';
     case Logo = 'branding.logo';
+    /** The panel's default brand colours: see BrandTheme. Null means Teal. */
+    case BrandTheme = 'branding.theme';
     case InstallCompletedAt = 'install.completed_at';
     case BuildBoostEnabled = 'build_boost.enabled';
     case BuildBoostProvider = 'build_boost.provider';
@@ -114,6 +116,7 @@ enum PlatformSettingKey: string
             self::CloudflareZoneId,
             self::Favicon,
             self::Logo,
+            self::BrandTheme,
             self::InstallCompletedAt => null,
             self::AppName => (string) config('app.name'),
             self::BillingGraceDays => (int) config('billing.grace_days'),

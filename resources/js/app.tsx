@@ -1,4 +1,4 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
@@ -6,6 +6,7 @@ import AppLayout from '@/layouts/app-layout';
 import AdminLayout from '@/layouts/admin-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import { syncBrandTheme } from '@/lib/brand-theme';
 // Configures Echo for live updates, or turns them off when no Reverb key was built in.
 import '@/lib/realtime';
 
@@ -41,9 +42,14 @@ void createInertiaApp({
         );
     },
     progress: {
-        color: '#2B59C3',
+        // Follows the brand colours (teal by default, or the admin's / user's pick).
+        color: 'var(--primary)',
     },
 });
 
 // This will set light / dark mode on load...
 initializeTheme();
+
+// Brand colours changed (saved in Settings > Appearance or by a super admin): restyle
+// without a reload. The first paint already has them from app.blade.php.
+router.on('navigate', (event) => syncBrandTheme(event.detail.page.props));

@@ -302,7 +302,7 @@ export default function DatabasesIndex({
                                         nameInvalid ||
                                         duplicateName
                                     }
-                                    className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                                    className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                                 >
                                     {processing
                                         ? 'Creating…'
@@ -590,7 +590,7 @@ export default function DatabasesIndex({
                                                             variant="outline"
                                                             disabled={isTesting}
                                                             aria-label={`Test connection to ${db.name}`}
-                                                            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                                                            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                                                             onClick={() =>
                                                                 void runRowTest(
                                                                     db,
@@ -608,7 +608,7 @@ export default function DatabasesIndex({
                                                             type="button"
                                                             size="sm"
                                                             aria-label={`Connect to ${db.name}`}
-                                                            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                                                            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                                                             onClick={() =>
                                                                 setConnectTargetUlid(
                                                                     db.ulid,
@@ -623,7 +623,7 @@ export default function DatabasesIndex({
                                                                 type="button"
                                                                 size="sm"
                                                                 variant="ghost"
-                                                                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:hover:bg-rose-950/30"
+                                                                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-rose-950/30"
                                                                 aria-label={`Delete database ${db.name}`}
                                                                 onClick={() => {
                                                                     setDeleteConfirm(
