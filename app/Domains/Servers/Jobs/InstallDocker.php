@@ -35,13 +35,17 @@ final class InstallDocker implements ShouldQueue
         }
 
         try {
-            $tasks->run(
+            $task = $tasks->run(
                 $server,
                 'Install Docker',
                 $scripts->render('servers.install-docker'),
                 $this->userId !== null ? User::query()->find($this->userId) : null,
                 900,
             );
+
+            if ($task->exit_code === 0) {
+                $server->forceFill(['docker_installed_at' => now()])->save();
+            }
         } catch (SshException) {
             // TaskRunner already recorded the task as failed.
         }

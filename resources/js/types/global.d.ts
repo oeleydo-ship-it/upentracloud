@@ -23,6 +23,7 @@ declare module "@inertiajs/core" {
             serverModes: ServerModes | null;
             isSuperAdmin: boolean;
             trialBanner: (TrialStatus & { billingUrl: string }) | null;
+            hasDocker?: boolean;
             [key: string]: unknown;
         };
     }

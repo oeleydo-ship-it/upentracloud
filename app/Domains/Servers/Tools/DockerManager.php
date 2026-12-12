@@ -34,7 +34,14 @@ final class DockerManager
         ]);
 
         $out = $this->ssh->execute($server, $script, timeout: 45)->output;
-        if (str_contains($out, 'DOCKER_MISSING')) {
+        $installed = ! str_contains($out, 'DOCKER_MISSING');
+
+        // What the sidebar's Docker item goes by: kept in step with what is really on the server.
+        if ($installed !== ($server->docker_installed_at !== null)) {
+            $server->forceFill(['docker_installed_at' => $installed ? now() : null])->save();
+        }
+
+        if (! $installed) {
             return ['installed' => false, 'containers' => [], 'images' => [], 'volumes' => [], 'disk' => []];
         }
 

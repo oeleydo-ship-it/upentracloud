@@ -6,6 +6,7 @@ import {
     BookOpen,
     Check,
     ChevronsUpDown,
+    Container,
     CreditCard,
     DollarSign,
     Database,
@@ -114,7 +115,7 @@ function NavItems({ items }: { items: Item[] }) {
 }
 
 export function AppSidebar() {
-    const { currentTeam, teams = [], isSuperAdmin } = usePage().props;
+    const { currentTeam, teams = [], isSuperAdmin, hasDocker } = usePage().props;
     const { favorites } = useFavorites();
     const { state } = useSidebar();
     const isMobile = useIsMobile();
@@ -306,7 +307,21 @@ export function AppSidebar() {
                     <SidebarGroupLabel className="text-[12px] font-semibold tracking-wider text-sidebar-foreground/65 uppercase">
                         Infrastructure
                     </SidebarGroupLabel>
-                    <NavItems items={infrastructureItems} />
+                    <NavItems
+                        items={
+                            hasDocker
+                                ? [
+                                      ...infrastructureItems,
+                                      // Once a server of the team has Docker Engine.
+                                      {
+                                          title: 'Docker',
+                                          href: '/docker',
+                                          icon: Container,
+                                      },
+                                  ]
+                                : infrastructureItems
+                        }
+                    />
                 </SidebarGroup>
 
                 {/* MARKETPLACE */}

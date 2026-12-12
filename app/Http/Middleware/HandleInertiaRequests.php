@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Domains\Billing\Services\Trials;
 use App\Domains\Platform\Services\Logo;
 use App\Domains\Platform\Services\PlatformSettings;
+use App\Domains\Servers\Models\Server;
 use App\Domains\Teams\Models\Team;
 use App\Domains\Teams\Tenancy\CurrentTeam;
 use App\Models\User;
@@ -64,7 +65,7 @@ class HandleInertiaRequests extends Middleware
         $team = app(CurrentTeam::class)->get();
 
         if (! $user instanceof User || $team === null) {
-            return ['currentTeam' => null, 'teams' => [], 'trialBanner' => null];
+            return ['currentTeam' => null, 'teams' => [], 'trialBanner' => null, 'hasDocker' => false];
         }
 
         return [
@@ -78,6 +79,8 @@ class HandleInertiaRequests extends Middleware
                 ->all()),
             // A running free trial of the current team, for the banner above every page.
             'trialBanner' => fn () => ($trial = Trials::status($team)) === null ? null : $trial + ['billingUrl' => route('teams.billing.show', $team)],
+            // The sidebar shows Docker once a server of the team has Docker Engine.
+            'hasDocker' => fn () => Server::withoutTeamScope()->where('team_id', $team->id)->whereNotNull('docker_installed_at')->exists(),
         ];
     }
 }

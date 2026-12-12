@@ -16,6 +16,7 @@ use App\Http\Controllers\ByoController;
 use App\Http\Controllers\CspReportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DatabasesController;
+use App\Http\Controllers\DockerController;
 use App\Http\Controllers\DomainsController;
 use App\Http\Controllers\InboxController;
 use App\Http\Controllers\MarketplaceController;
@@ -150,6 +151,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('databases', [DatabasesController::class, 'index'])->name('databases.index');
     Route::get('domains', [DomainsController::class, 'index'])->name('domains.index');
+    Route::get('docker', [DockerController::class, 'index'])->name('docker.index');
     Route::get('domains/{domain}', [DomainsController::class, 'show'])->name('domains.show');
     Route::get('backups', [BackupsController::class, 'index'])->name('backups.index');
     Route::post('backups/snapshots', [BackupsController::class, 'storeSnapshot'])->middleware('throttle:10,1')->name('backups.snapshots.store');

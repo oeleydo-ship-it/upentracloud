@@ -65,6 +65,7 @@ use InvalidArgumentException;
  * @property Carbon|null $ssh_unreachable_since set while the SSH port fails CheckSshPort (the server itself may be up)
  * @property string|null $ssh_unreachable_reason
  * @property Carbon|null $postgres_installed_at
+ * @property Carbon|null $docker_installed_at when Docker Engine was found or installed (shows Docker in the sidebar)
  * @property array<string, string>|null $service_status
  * @property Carbon|null $crontab_out_of_sync_at
  * @property Carbon|null $workers_out_of_sync_at
@@ -105,6 +106,7 @@ class Server extends Model
             'unreachable_since' => 'datetime',
             'ssh_unreachable_since' => 'datetime',
             'postgres_installed_at' => 'datetime',
+            'docker_installed_at' => 'datetime',
             'service_status' => 'array',
             'php_inventory' => 'array',
             'php_inventory_at' => 'datetime',
