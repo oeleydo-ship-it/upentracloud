@@ -11,6 +11,7 @@ use App\Domains\Applications\Models\EnvironmentVariable;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Models\Deployment;
+use App\Domains\Deployments\Support\GitCredentials;
 use App\Domains\Domains\Actions\AddDomain;
 use App\Domains\Marketplace\Models\TemplateInstall;
 use App\Domains\Servers\Enums\ServerStatus;
@@ -86,6 +87,7 @@ final class CloneApplication
                 'force_https' => $source->force_https,
                 'security_headers' => $source->security_headers,
                 'deploy_script' => $source->deploy_script,
+                'repository_token' => GitCredentials::token($source),
                 'build_command' => $source->build_command,
                 'start_command' => $source->start_command,
                 'build_with' => $source->build_with,

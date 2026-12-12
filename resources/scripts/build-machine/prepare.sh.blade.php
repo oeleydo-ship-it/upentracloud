@@ -2,6 +2,7 @@ set -euo pipefail
 {{-- On the build machine, as root: clone the commit the server cloned, then drop the deploy key. --}}
 export GIT_SSH_COMMAND="ssh -i /root/build/.deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
 export GIT_TERMINAL_PROMPT=0
+@include('scripts::deploy.git-credentials')
 release=/root/build/app
 rm -rf "$release"
 git clone --depth 50 --branch @sh($branch) -- @sh($repositoryUrl) "$release"

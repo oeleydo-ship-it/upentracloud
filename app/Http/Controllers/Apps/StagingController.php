@@ -8,8 +8,10 @@ use App\Domains\Applications\Actions\CreateApplication;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Deployments\Enums\DeploymentStatus;
+use App\Domains\Deployments\Support\GitCredentials;
 use App\Domains\Marketplace\Actions\InstallTemplate;
 use App\Domains\Teams\Tenancy\CurrentTeam;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +21,7 @@ use Inertia\Inertia;
 
 final class StagingController
 {
-    public static function details(Application $app, \App\Models\User $user): array
+    public static function details(Application $app, User $user): array
     {
         $related = Application::query()->where('team_id', $app->team_id);
         if ($app->staging_for_id !== null) {
@@ -82,7 +84,7 @@ final class StagingController
                 $stage->forceFill(['staging_for_id' => $live->id, 'php_version' => $live->php_version,
                     'php_memory_limit' => $live->php_memory_limit, 'build_command' => $live->build_command, 'start_command' => $live->start_command,
                     'build_with' => $live->build_with, 'dockerfile_path' => $live->dockerfile_path, 'container_port' => $live->container_port,
-                    'web_directory' => $live->web_directory])->save();
+                    'web_directory' => $live->web_directory, 'repository_token' => GitCredentials::token($live)])->save();
             }
             $live->forceFill(['auto_deploy' => false])->save();
 

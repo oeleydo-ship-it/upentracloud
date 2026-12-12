@@ -23,6 +23,7 @@ import {
     HardDrive,
     Lock,
     PauseCircle,
+    Pencil,
     Play,
     Power,
     RefreshCw,
@@ -62,6 +63,7 @@ import { UptimeCard } from '@/components/upentra/uptime';
 import { EnvEditor } from '@/components/upentra/env-editor';
 import { LaravelStackCard } from '@/components/upentra/laravel-stack-card';
 import { PlanLimitAlert } from '@/components/upentra/plan-limit-alert';
+import { RepositoryDialog } from '@/components/upentra/repository-dialog';
 import type { QuotaStatus } from '@/components/upentra/plan-limit-alert';
 import { StatusDot } from '@/components/upentra/status-dot';
 import { TaskLog } from '@/components/upentra/task-log';
@@ -281,6 +283,7 @@ export default function ShowApp({
     const [copiedDb, copyDb] = useClipboard();
     const [autoDbLoading, setAutoDbLoading] = useState(false);
     const [cloneOpen, setCloneOpen] = useState(false);
+    const [repositoryOpen, setRepositoryOpen] = useState(false);
     const favId = `app:${app.ulid}`;
     const starred = isFavorite(favId);
 
@@ -685,11 +688,23 @@ export default function ShowApp({
                                     {app.template.version}
                                 </Link>
                             ) : (
-                                <span>
+                                <span className="inline-flex flex-wrap items-center gap-x-1.5">
                                     <span className="font-mono">
                                         {app.repository}
-                                    </span>{' '}
-                                    ({app.branch})
+                                    </span>
+                                    <span>({app.branch})</span>
+                                    {can.update ? (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setRepositoryOpen(true)
+                                            }
+                                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                        >
+                                            <Pencil className="size-3" />
+                                            Change
+                                        </button>
+                                    ) : null}
                                 </span>
                             )}
                             {!app.template ? (
@@ -1923,6 +1938,14 @@ export default function ShowApp({
                     servers={cloneServers}
                 />
             ) : null}
+
+            {can.update && app.template === null ? (
+                <RepositoryDialog
+                    app={app}
+                    open={repositoryOpen}
+                    onOpenChange={setRepositoryOpen}
+                />
+            ) : null}
         </>
     );
 }
@@ -2068,10 +2091,10 @@ function SettingsPanel({
     canDelete: boolean;
 }) {
     const [copied, copy] = useClipboard();
+    const [repositoryOpen, setRepositoryOpen] = useState(false);
 
     const form = useForm({
         name: app.name,
-        branch: app.branch,
         auto_deploy: app.autoDeploy,
         type: app.type,
         web_directory: app.webDirectory ?? '',
@@ -2428,24 +2451,37 @@ function SettingsPanel({
 
                         {app.template === null ? (
                             <>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="settings-branch">
-                                        Git Branch
-                                    </Label>
-                                    <Input
-                                        id="settings-branch"
-                                        value={form.data.branch}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'branch',
-                                                e.target.value,
-                                            )
-                                        }
-                                        disabled={!canUpdate}
-                                        className="font-mono text-sm"
-                                        spellCheck={false}
-                                    />
-                                    <InputError message={form.errors.branch} />
+                                <div className="grid gap-2 sm:col-span-2">
+                                    <Label>Git Repository</Label>
+                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/40 px-3 py-2">
+                                        <div className="min-w-0 text-sm">
+                                            <p className="truncate font-mono">
+                                                {app.repositoryUrl}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                Branch{' '}
+                                                <span className="font-mono text-foreground">
+                                                    {app.branch}
+                                                </span>
+                                                {app.hasRepositoryToken
+                                                    ? ' · Access token saved'
+                                                    : ''}
+                                            </p>
+                                        </div>
+                                        {canUpdate ? (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() =>
+                                                    setRepositoryOpen(true)
+                                                }
+                                            >
+                                                <Pencil className="size-3.5" />
+                                                Change repository
+                                            </Button>
+                                        ) : null}
+                                    </div>
                                 </div>
 
                                 <div className="grid gap-2">
@@ -2515,8 +2551,8 @@ function SettingsPanel({
                                         </Label>
                                         <p className="text-xs text-muted-foreground">
                                             {form.data.auto_deploy
-                                                ? `Automatic: every push to ${form.data.branch || 'the branch'} starts a new release.`
-                                                : `Manual: a push to ${form.data.branch || 'the branch'} shows up on this page and deploys only when you click Deploy now or Redeploy.`}
+                                                ? `Automatic: every push to ${app.branch} starts a new release.`
+                                                : `Manual: a push to ${app.branch} shows up on this page and deploys only when you click Deploy now or Redeploy.`}
                                         </p>
                                     </div>
                                 </div>
@@ -2946,6 +2982,14 @@ function SettingsPanel({
                     </div>
                 ) : null}
             </form>
+
+            {canUpdate && app.template === null ? (
+                <RepositoryDialog
+                    app={app}
+                    open={repositoryOpen}
+                    onOpenChange={setRepositoryOpen}
+                />
+            ) : null}
 
             {/* 4. GIT ACCESS & WEBHOOK */}
             {app.template === null ? (

@@ -14,6 +14,7 @@ use App\Domains\BuildBoost\Models\BuildMachine;
 use App\Domains\Deployments\Exceptions\DeploymentCancelled;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
+use App\Domains\Deployments\Support\GitCredentials;
 use App\Domains\Provisioning\ScriptRenderer;
 use App\Domains\Ssh\Data\CommandResult;
 use Throwable;
@@ -79,6 +80,7 @@ final class BoostedBuild
             'repositoryUrl' => $context->app->repository_url,
             'branch' => $context->deployment->branch,
             'commitSha' => $context->deployment->commit_sha,
+            ...GitCredentials::scriptData($context->app),
             'pin' => $this->packageManagerPin($context),
         ], "Couldn't clone {$context->deployment->branch} on the build machine. Nothing was charged. Deploy again.", BuildMachineOutcome::SetupFailed);
         $this->stopIfCancelled($context);

@@ -34,7 +34,15 @@ final class SecretRedactor
             }
         }
 
-        foreach ([$app->deploy_key_private, $app->webhook_secret, $app->basic_auth_password_hash] as $credential) {
+        // The repository access token, as given and as git would put it in a Basic auth header.
+        $token = GitCredentials::token($app);
+        $tokenForms = $token !== null ? [
+            $token,
+            rawurlencode($token),
+            base64_encode(GitCredentials::username((string) $app->repository_url).':'.$token),
+        ] : [];
+
+        foreach ([$app->deploy_key_private, $app->webhook_secret, $app->basic_auth_password_hash, ...$tokenForms] as $credential) {
             if (is_string($credential) && strlen($credential) >= self::MIN_LENGTH) {
                 $candidates[] = $credential;
             }

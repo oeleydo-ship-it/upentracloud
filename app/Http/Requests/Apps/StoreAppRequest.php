@@ -20,8 +20,12 @@ class StoreAppRequest extends FormRequest
      */
     public const REPOSITORY_URL = '/^(https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/[A-Za-z0-9._~\/-]+|git@[A-Za-z0-9.-]+:[A-Za-z0-9._~\/-]+)$/';
 
-    /** Git branch names we accept: no leading dash, no "..", safe characters only. */
-    public const BRANCH = '/^(?!-)(?!.*\.\.)[A-Za-z0-9._\/-]+$/';
+    /**
+     * Git branch names we accept (git check-ref-format rules over a safe character set): no
+     * leading dash or "/", no "..", no "//", no part starting with "." or ending in ".lock",
+     * and no trailing "/" or ".".
+     */
+    public const BRANCH = '/^(?!-)(?!\/)(?!.*\.\.)(?!.*\/\/)(?!(.*\/)?\.)(?!.*\.lock(\/|$))(?!.*[\/.]$)[A-Za-z0-9._\/-]+$/';
 
     public function authorize(): bool
     {

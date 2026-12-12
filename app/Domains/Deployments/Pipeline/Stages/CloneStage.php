@@ -16,6 +16,7 @@ use App\Domains\Deployments\Exceptions\DeploymentFailed;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
 use App\Domains\Deployments\Services\NodeVersion;
+use App\Domains\Deployments\Support\GitCredentials;
 use App\Domains\Deployments\Support\SecretRedactor;
 use App\Domains\Ssh\Contracts\SshService;
 use Illuminate\Support\Str;
@@ -76,7 +77,8 @@ final class CloneStage implements PipelineStage
             'branch' => $context->deployment->branch,
             'commitSha' => $context->deployment->commit_sha,
             'keyFile' => $app->path().'/.deploy_key',
-        ], failure: "Couldn't clone {$context->deployment->branch}. Check the repository address, the branch and that the deploy key is added to the repository.", timeout: 600);
+            ...GitCredentials::scriptData($app),
+        ], failure: "Couldn't clone {$context->deployment->branch}. Check the repository address and the branch, and that the deploy key is added to the repository (or, for a private https address, that its access token is saved in Settings and still valid).", timeout: 600);
 
         $sha = DeploymentContext::marker($clone->output, 'sha');
         $message = DeploymentContext::marker($clone->output, 'message');

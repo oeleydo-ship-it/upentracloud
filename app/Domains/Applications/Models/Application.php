@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property string $source git|template
  * @property string $repository_provider
  * @property string|null $repository_full_name
+ * @property string|null $repository_token access token for cloning a private https repository (encrypted, never sent to the browser)
  * @property string $branch
  * @property bool $auto_deploy
  * @property string|null $pending_commit_sha pushed to the branch but not deployed (manual deploys)
@@ -91,7 +92,7 @@ class Application extends Model
         'laravel_services', 'laravel_plugins',
     ];
 
-    protected $hidden = ['webhook_secret', 'deploy_key_private', 'live_slug', 'basic_auth_password_hash', 'horizon_password', 'pulse_password'];
+    protected $hidden = ['webhook_secret', 'deploy_key_private', 'live_slug', 'basic_auth_password_hash', 'horizon_password', 'pulse_password', 'repository_token'];
 
     /** @var array<string, mixed> */
     protected $attributes = [
@@ -123,6 +124,7 @@ class Application extends Model
             'deploy_key_private' => 'encrypted',
             'horizon_password' => 'encrypted',
             'pulse_password' => 'encrypted',
+            'repository_token' => 'encrypted',
             'laravel_services' => 'array',
             'laravel_plugins' => 'array',
         ];

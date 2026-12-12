@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Apps;
 
 use App\Domains\Ai\Services\AiConfig;
+use App\Domains\Applications\Actions\ChangeRepository;
 use App\Domains\Applications\Actions\CreateApplication;
 use App\Domains\Applications\Actions\DeleteApplication;
 use App\Domains\Applications\Actions\UpdateApplication;
@@ -199,7 +200,8 @@ class AppController extends Controller
             'php_version' => [Rule::prohibitedIf($allowedPhpVersions === []), 'nullable', 'string', Rule::in($allowedPhpVersions)],
             'php_memory_limit' => [Rule::prohibitedIf(! $supportsPhp), 'nullable', 'string', Rule::in(PhpRuntimeService::MEMORY_LIMITS)],
             'name' => ['sometimes', 'required', 'string', 'max:50'],
-            'branch' => [$isTemplate ? 'sometimes' : 'required', 'string', 'max:200', 'regex:'.StoreAppRequest::BRANCH],
+            // The repository card (updateRepository) changes the branch; older clients still send it here.
+            'branch' => ['sometimes', 'required', 'string', 'max:200', 'regex:'.StoreAppRequest::BRANCH],
             'auto_deploy' => [$isTemplate ? 'sometimes' : 'required', 'boolean'],
             'health_check_path' => ['sometimes', 'required', 'string', 'max:200', 'regex:/^\/[A-Za-z0-9._~\/?=&%-]*$/'],
             'type' => [$isTemplate ? 'sometimes' : 'required', Rule::enum(AppType::class)],
@@ -242,6 +244,40 @@ class AppController extends Controller
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
+
+        return back();
+    }
+
+    /** The repository address, branch and (write-only) access token the next deploy clones. */
+    public function updateRepository(Request $request, Application $app, ChangeRepository $changeRepository): RedirectResponse
+    {
+        Gate::authorize('update', $app);
+
+        if ($app->isTemplate()) {
+            throw ValidationException::withMessages(['repository_url' => 'Marketplace apps are installed from a template, not a repository.']);
+        }
+
+        /** @var array{repository_url: string, branch: string, repository_token?: string|null, clear_token?: bool} $input */
+        $input = $request->validate([
+            'repository_url' => ['required', 'string', 'max:500', 'regex:'.StoreAppRequest::REPOSITORY_URL],
+            'branch' => ['required', 'string', 'max:200', 'regex:'.StoreAppRequest::BRANCH],
+            // Printable characters, no spaces: what Git hosts issue. 8+ so deploy logs can mask it.
+            'repository_token' => ['nullable', 'string', 'min:8', 'max:500', 'regex:/^[\x21-\x7E]+$/'],
+            'clear_token' => ['sometimes', 'boolean'],
+        ], [
+            'repository_url.regex' => 'Use an https:// or git@ address of a Git repository.',
+            'branch.regex' => "That isn't a valid branch name.",
+            'repository_token.regex' => 'Paste the token without spaces.',
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $notes = $changeRepository->handle($app, $user, $input);
+
+        Inertia::flash('toast', [
+            'type' => $notes === [] ? 'success' : 'warning',
+            'message' => trim('Repository saved. The next deploy clones '.$app->branch.' from it. '.implode(' ', $notes)),
+        ]);
 
         return back();
     }

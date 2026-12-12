@@ -88,6 +88,8 @@ final class ApplicationPresenter
             'detectedType' => $app->detected_type?->value,
             'repositoryUrl' => $app->repository_url,
             'repositoryProvider' => $app->repository_provider,
+            // Write-only: only whether one is saved, never the token.
+            'hasRepositoryToken' => $app->getRawOriginal('repository_token') !== null,
             'autoDeploy' => $app->auto_deploy,
             // Pushed to the branch while deploys are manual, and not deployed yet.
             'pendingCommit' => $app->pending_commit_sha !== null ? [

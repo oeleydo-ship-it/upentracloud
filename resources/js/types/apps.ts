@@ -148,6 +148,8 @@ export type AppDetail = AppSummary & {
     detectedType: string | null;
     repositoryUrl: string | null;
     repositoryProvider: 'github' | 'git' | 'template';
+    /** A private-repository access token is saved (write-only: never the token itself). */
+    hasRepositoryToken: boolean;
     template: AppTemplateInfo | null;
     autoDeploy: boolean;
     /** Pushed to the branch while deploys are manual, and not deployed yet. */

@@ -111,6 +111,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('apps', [AppController::class, 'store'])->middleware('throttle:20,1')->name('apps.store');
     Route::get('apps/{app}', [AppController::class, 'show'])->name('apps.show');
     Route::patch('apps/{app}', [AppController::class, 'update'])->name('apps.update');
+    Route::put('apps/{app}/repository', [AppController::class, 'updateRepository'])->middleware('throttle:20,1')->name('apps.repository.update');
     Route::put('apps/{app}/build-boost', [AppController::class, 'updateBuildBoost'])->name('apps.build-boost.update');
     Route::delete('apps/{app}', [AppController::class, 'destroy'])->middleware('step-up')->name('apps.destroy');
     Route::get('apps/{app}/containers', [AppRuntimeController::class, 'containers'])->middleware('throttle:60,1')->name('apps.containers');

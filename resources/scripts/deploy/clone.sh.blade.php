@@ -1,6 +1,7 @@
 set -euo pipefail
 export GIT_SSH_COMMAND="ssh -i @sh($keyFile) -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
 export GIT_TERMINAL_PROMPT=0
+@include('scripts::deploy.git-credentials')
 release=@sh($release)
 rm -rf "$release"
 git clone --depth 50 --branch @sh($branch) -- @sh($repositoryUrl) "$release"
