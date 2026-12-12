@@ -47,7 +47,7 @@ final class HealthCheckStage implements PipelineStage
 
         if ($context->type->isProxied()) {
             $port = $context->color === 'blue' ? $app->port_blue : $app->port_green;
-            $pm2Name = $context->type === AppType::Docker ? null : "{$app->slug}-{$context->color}";
+            $pm2Name = $app->runsInDocker($context->type) ? null : "{$app->slug}-{$context->color}";
             $code = $this->check($context, "http://127.0.0.1:{$port}{$path}", null, $pm2Name);
 
             if ($code !== null) {
@@ -146,7 +146,7 @@ final class HealthCheckStage implements PipelineStage
 
     private function stopColor(DeploymentContext $context, string $color): void
     {
-        $mode = $context->type === AppType::Docker ? 'docker' : 'node';
+        $mode = $context->app->runsInDocker($context->type) ? 'docker' : 'node';
 
         try {
             $context->run('deploy.stop-color', ['slug' => $context->app->slug, 'color' => $color, 'stopMode' => $mode], failure: 'stop failed', timeout: 120);

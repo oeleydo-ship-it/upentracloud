@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Servers;
 
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Jobs\InstallDocker;
 use App\Domains\Servers\Jobs\InstallPhpExtension;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Servers\Tools\CommandTerminal;
@@ -213,6 +214,20 @@ class ServerToolsController extends Controller
     public function docker(Server $server, DockerManager $docker): JsonResponse
     {
         return $this->guarded($server, 'view', fn () => $docker->inspect($server));
+    }
+
+    /** Docker Engine for a server without it, as a queued server task. */
+    public function dockerInstall(Request $request, Server $server, AuditLogger $audit): JsonResponse
+    {
+        Gate::authorize('manage', $server);
+        $this->ensureReady($server);
+
+        /** @var User $user */
+        $user = $request->user();
+        InstallDocker::dispatch($server->id, $user->id);
+        $audit->record('server.docker_install', $server);
+
+        return response()->json(['queued' => true]);
     }
 
     public function dockerContainer(Server $server, string $container, string $action, DockerManager $docker, AuditLogger $audit): JsonResponse

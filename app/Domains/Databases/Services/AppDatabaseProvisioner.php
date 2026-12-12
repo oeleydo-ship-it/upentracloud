@@ -211,7 +211,7 @@ final class AppDatabaseProvisioner
         $db = $this->createDatabase->handle($server, $dbName, $engine, $by, $enforcePlan, $app->id);
         [, $password] = $this->createUser->handle($server, $username, $engine, [$db->ulid], $by, $app->id);
 
-        $host = $type === AppType::Docker ? 'host.docker.internal' : '127.0.0.1';
+        $host = $app->runsInDocker($type) ? 'host.docker.internal' : '127.0.0.1';
         $port = $engine->port();
         $connection = $engine === DatabaseEngine::MySql ? 'mysql' : 'pgsql';
         $scheme = $engine === DatabaseEngine::MySql ? 'mysql' : 'postgresql';

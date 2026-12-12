@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domains\Applications\Presenters;
 
-use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Models\EnvironmentVariable;
 use App\Domains\Applications\Services\AppDashboards;
@@ -80,7 +79,7 @@ final class ApplicationPresenter
     public function detail(Application $app, bool $withSecrets = false): array
     {
         $effective = $app->effectiveType() ?? $app->type;
-        $usesDocker = $app->isTemplate() || $effective === AppType::Docker;
+        $usesDocker = $app->runsInDocker($effective);
 
         return [
             ...$this->summary($app),
@@ -101,6 +100,10 @@ final class ApplicationPresenter
             'healthCheckPath' => $app->health_check_path,
             'deployScript' => $app->deploy_script,
             'buildCommand' => $app->build_command,
+            'startCommand' => $app->start_command,
+            'buildWith' => $app->build_with ?? 'toolchain',
+            'dockerfilePath' => $app->dockerfile_path,
+            'containerPort' => $app->container_port,
             'phpSupported' => PhpRuntimeService::supports($app),
             'phpMode' => ! $app->isTemplate() ? 'native' : (PhpRuntimeService::supports($app) ? 'docker' : 'none'),
             'phpVersions' => PhpRuntimeService::allowedVersions($app),

@@ -80,7 +80,8 @@ final class StagingController
                     'health_check_path' => $live->health_check_path,
                 ]);
                 $stage->forceFill(['staging_for_id' => $live->id, 'php_version' => $live->php_version,
-                    'php_memory_limit' => $live->php_memory_limit, 'build_command' => $live->build_command,
+                    'php_memory_limit' => $live->php_memory_limit, 'build_command' => $live->build_command, 'start_command' => $live->start_command,
+                    'build_with' => $live->build_with, 'dockerfile_path' => $live->dockerfile_path, 'container_port' => $live->container_port,
                     'web_directory' => $live->web_directory])->save();
             }
             $live->forceFill(['auto_deploy' => false])->save();

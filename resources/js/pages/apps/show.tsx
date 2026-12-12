@@ -2078,6 +2078,10 @@ function SettingsPanel({
         health_check_path: app.healthCheckPath,
         deploy_script: app.deployScript ?? '',
         build_command: app.buildCommand ?? '',
+        start_command: app.startCommand ?? '',
+        build_with: app.buildWith ?? 'toolchain',
+        dockerfile_path: app.dockerfilePath ?? '',
+        container_port: app.containerPort ?? '',
         build_boost: buildBoost?.setting ?? '',
         php_version: app.phpVersion ?? '',
         php_memory_limit: app.phpMemoryLimit ?? '',
@@ -2550,6 +2554,168 @@ function SettingsPanel({
                                         message={form.errors.build_command}
                                     />
                                 </div>
+
+                                <div className="grid gap-2 sm:col-span-2">
+                                    <Label htmlFor="settings-start-command">
+                                        Start Command (optional)
+                                    </Label>
+                                    <Input
+                                        id="settings-start-command"
+                                        value={form.data.start_command}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'start_command',
+                                                e.target.value,
+                                            )
+                                        }
+                                        disabled={!canUpdate}
+                                        placeholder={
+                                            form.data.type === 'rust' ||
+                                            form.data.type === 'go'
+                                                ? './.upentra/bin/server --http'
+                                                : 'node dist/server.js'
+                                        }
+                                        className="font-mono text-sm"
+                                        spellCheck={false}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Node.js, Next.js, and Rust or Go apps
+                                        built on the server run under pm2 in
+                                        the release folder and must listen on{' '}
+                                        <code>$PORT</code>. Leave empty to run
+                                        the package.json start script (Node) or
+                                        the binary the build makes (Rust:{' '}
+                                        <code>cargo build --release</code>,
+                                        Go: <code>go install</code>).
+                                    </p>
+                                    <InputError
+                                        message={form.errors.start_command}
+                                    />
+                                </div>
+
+                                {form.data.type === 'go' ||
+                                form.data.type === 'rust' ? (
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="settings-build-with">
+                                            Build with
+                                        </Label>
+                                        <select
+                                            id="settings-build-with"
+                                            className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-xs"
+                                            value={form.data.build_with}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'build_with',
+                                                    e.target.value === 'docker'
+                                                        ? 'docker'
+                                                        : 'toolchain',
+                                                )
+                                            }
+                                            disabled={!canUpdate}
+                                        >
+                                            <option value="toolchain">
+                                                Toolchain on the server
+                                            </option>
+                                            <option value="docker">
+                                                Dockerfile (container)
+                                            </option>
+                                        </select>
+                                        <p className="text-xs text-muted-foreground">
+                                            Toolchain: Upentra installs{' '}
+                                            {form.data.type === 'rust'
+                                                ? 'Rust (rustup)'
+                                                : 'Go'}
+                                            , builds the release binary on
+                                            every deploy and keeps it running
+                                            behind nginx. Dockerfile: a
+                                            multi-stage build compiles the
+                                            binary into an image that runs as
+                                            a container.
+                                        </p>
+                                        <InputError
+                                            message={form.errors.build_with}
+                                        />
+                                    </div>
+                                ) : null}
+
+                                {form.data.type === 'docker' ||
+                                ((form.data.type === 'go' ||
+                                    form.data.type === 'rust') &&
+                                    form.data.build_with === 'docker') ? (
+                                    <>
+                                        {form.data.type !== 'docker' ? (
+                                            <div className="grid gap-2">
+                                                <Label htmlFor="settings-dockerfile">
+                                                    Dockerfile path
+                                                </Label>
+                                                <Input
+                                                    id="settings-dockerfile"
+                                                    value={
+                                                        form.data.dockerfile_path
+                                                    }
+                                                    onChange={(e) =>
+                                                        form.setData(
+                                                            'dockerfile_path',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    disabled={!canUpdate}
+                                                    placeholder="services/api/Dockerfile"
+                                                    className="font-mono text-sm"
+                                                    spellCheck={false}
+                                                />
+                                                <p className="text-xs text-muted-foreground">
+                                                    From the repository root;
+                                                    its folder is the build
+                                                    context. A multi-stage
+                                                    build compiles the binary
+                                                    and ships it in the final
+                                                    image. Default{' '}
+                                                    <code>Dockerfile</code>.
+                                                </p>
+                                                <InputError
+                                                    message={
+                                                        form.errors
+                                                            .dockerfile_path
+                                                    }
+                                                />
+                                            </div>
+                                        ) : null}
+                                        <div className="grid gap-2">
+                                            <Label htmlFor="settings-container-port">
+                                                Container port
+                                            </Label>
+                                            <Input
+                                                id="settings-container-port"
+                                                type="number"
+                                                min={1}
+                                                max={65535}
+                                                value={form.data.container_port}
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        'container_port',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                disabled={!canUpdate}
+                                                placeholder="3000"
+                                                className="font-mono text-sm"
+                                            />
+                                            <p className="text-xs text-muted-foreground">
+                                                The port the container listens
+                                                on; it also gets it as{' '}
+                                                <code>PORT</code>. nginx
+                                                proxies the app's domains to
+                                                it.
+                                            </p>
+                                            <InputError
+                                                message={
+                                                    form.errors.container_port
+                                                }
+                                            />
+                                        </div>
+                                    </>
+                                ) : null}
 
                                 {buildBoost ? (
                                     <BuildBoostField

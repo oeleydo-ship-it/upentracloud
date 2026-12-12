@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Servers;
 
-use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\Databases\Actions\CreateDatabase;
@@ -185,7 +184,7 @@ class DatabaseController extends Controller
             Inertia::flash('databasePassword', ['username' => $dbUser->username, 'password' => $plainPassword]);
         }
 
-        $isDocker = $app->effectiveType() === AppType::Docker;
+        $isDocker = $app->effectiveType() !== null && $app->runsInDocker();
         $host = $isDocker ? 'host.docker.internal' : '127.0.0.1';
         $port = $database->engine->port();
         $connection = $database->engine === DatabaseEngine::MySql ? 'mysql' : 'pgsql';

@@ -95,7 +95,11 @@ final class OperatePresenter
             ->where(function ($q): void {
                 $q->where('source', 'template')
                     ->orWhere('type', AppType::Docker->value)
-                    ->orWhere('detected_type', AppType::Docker->value);
+                    ->orWhere('detected_type', AppType::Docker->value)
+                    // Rust and Go apps built from their Dockerfile run as containers too.
+                    ->orWhere(fn ($q) => $q->where('build_with', 'docker')
+                        ->where(fn ($q) => $q->whereIn('type', [AppType::Go->value, AppType::Rust->value])
+                            ->orWhereIn('detected_type', [AppType::Go->value, AppType::Rust->value])));
             })
             ->with([
                 'domains',

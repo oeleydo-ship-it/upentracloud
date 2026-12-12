@@ -74,11 +74,51 @@ export function DockerTab({
             .finally(() => setBusy(null));
     };
 
+    const [installQueued, setInstallQueued] = useState(false);
+
+    const install = () => {
+        if (
+            !window.confirm(
+                'Install Docker Engine on this server? It runs as a server task and takes a few minutes.',
+            )
+        ) {
+            return;
+        }
+        setBusy('install');
+        setError(null);
+        jsonRequest('POST', `${base}/install`)
+            .then(() => setInstallQueued(true))
+            .catch((e: Error) => setError(e.message))
+            .finally(() => setBusy(null));
+    };
+
     if (state && !state.installed) {
         return (
-            <p className="text-sm text-muted-foreground">
-                Docker is not installed on this server.
-            </p>
+            <div className="flex flex-col items-start gap-3">
+                <p className="text-sm text-muted-foreground">
+                    Docker is not installed on this server. Docker apps and
+                    Go and Rust services build and run in Docker.
+                </p>
+                {error ? (
+                    <p role="alert" className="text-sm text-destructive">
+                        {error}
+                    </p>
+                ) : null}
+                {installQueued ? (
+                    <p className="text-sm">
+                        Installing Docker. Follow it in the server's tasks,
+                        then reload this tab.
+                    </p>
+                ) : canManage ? (
+                    <Button
+                        size="sm"
+                        disabled={busy !== null}
+                        onClick={install}
+                    >
+                        Install Docker
+                    </Button>
+                ) : null}
+            </div>
         );
     }
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Apps;
 
 use App\Domains\Applications\Actions\CloneApplication;
-use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Services\AppDashboards;
 use App\Domains\Applications\Services\LaravelAppSetup;
@@ -579,6 +578,6 @@ class AppRuntimeController extends Controller
 
     private function usesDocker(Application $app): bool
     {
-        return $app->isTemplate() || ($app->effectiveType() ?? $app->type) === AppType::Docker;
+        return $app->runsInDocker();
     }
 }

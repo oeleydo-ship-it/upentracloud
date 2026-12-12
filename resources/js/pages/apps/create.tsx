@@ -4,6 +4,7 @@ import {
     Atom,
     Check,
     CircleCheck,
+    Cog,
     Container,
     FileCode,
     GitBranch,
@@ -19,6 +20,7 @@ import {
     Server as ServerIcon,
     Sparkles,
     Triangle,
+    Zap,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
@@ -87,6 +89,16 @@ const TYPE_META: Record<
         icon: Hexagon,
         tile: "bg-[#5fa04e]/10 text-[#5fa04e]",
         hint: "Long-running process on a port",
+    },
+    rust: {
+        icon: Cog,
+        tile: "bg-[#ce422b]/10 text-[#ce422b]",
+        hint: "cargo build --release, or a Dockerfile",
+    },
+    go: {
+        icon: Zap,
+        tile: "bg-[#00add8]/10 text-[#00add8]",
+        hint: "Go toolchain on the server, or a Dockerfile",
     },
     docker: {
         icon: Container,

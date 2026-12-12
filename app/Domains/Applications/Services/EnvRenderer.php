@@ -18,6 +18,8 @@ use App\Domains\Marketplace\Services\ComposeRenderer;
  *   wrapped in a quote character it doesn't contain (', ` or ").
  * - docker (`.env.docker`): `docker run --env-file` reads `KEY=value` literally.
  * - compose (`.env.compose`): `docker compose --env-file`, single-quoted literals.
+ * - json (`.env.json`): every value, exactly; read when a pm2 process (Node, Rust, Go) is
+ *   started, because pm2 itself never reads an env file.
  *
  * The file type isn't known until the app is detected, so all four are written; a value
  * a format can't hold is left out of it and listed by unwritable(), and the deploy of an
@@ -25,19 +27,20 @@ use App\Domains\Marketplace\Services\ComposeRenderer;
  */
 final class EnvRenderer
 {
-    public const FORMATS = ['laravel' => '.env', 'node' => '.env.node', 'docker' => '.env.docker', 'compose' => '.env.compose'];
+    public const FORMATS = ['laravel' => '.env', 'node' => '.env.node', 'docker' => '.env.docker', 'compose' => '.env.compose', 'json' => '.env.json'];
 
     public function render(Application $app): string
     {
         return $this->formats($app)['laravel'];
     }
 
-    /** @return array{laravel: string, node: string, docker: string, compose: string} */
+    /** @return array{laravel: string, node: string, docker: string, compose: string, json: string} */
     public function formats(Application $app): array
     {
-        $files = ['laravel' => '', 'node' => '', 'docker' => '', 'compose' => ''];
+        $values = self::values($app);
+        $files = ['laravel' => '', 'node' => '', 'docker' => '', 'compose' => '', 'json' => ''];
 
-        foreach (self::values($app) as $key => $value) {
+        foreach ($values as $key => $value) {
             $files['laravel'] .= $key.'='.self::quote($value)."\n";
 
             foreach (['node', 'docker', 'compose'] as $format) {
@@ -45,6 +48,8 @@ final class EnvRenderer
                 $files[$format] .= $line === null ? '' : $line."\n";
             }
         }
+
+        $files['json'] = json_encode((object) $values, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
 
         return $files;
     }
@@ -80,6 +85,7 @@ final class EnvRenderer
             'docker' => preg_match('/[\r\n]/', $value) === 1 ? null : "{$key}={$value}",
             'compose' => ComposeRenderer::writable($value) ? "{$key}='{$value}'" : null,
             'node' => self::nodeLine($key, $value),
+            'json' => "{$key}=",
             default => throw new \InvalidArgumentException("Unknown env format {$format}."),
         };
     }

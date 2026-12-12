@@ -109,6 +109,7 @@ const STACK_SUBSTEPS: { key: string; label: string }[] = [
     { key: 'node', label: 'Node 22 & Bun' },
     { key: 'firewall', label: 'UFW Firewall' },
     { key: 'user', label: 'Deploy User' },
+    { key: 'toolchains', label: 'Go & Rust' },
     { key: 'ssh', label: 'SSH Hardening' },
 ];
 

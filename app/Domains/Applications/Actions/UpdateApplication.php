@@ -113,9 +113,19 @@ final class UpdateApplication
                 $attributes['build_boost'] = BoostSize::tryFrom((string) ($input['build_boost'] ?? ''));
             }
 
-            if (array_key_exists('build_command', $input)) {
-                $command = trim((string) ($input['build_command'] ?? ''));
-                $attributes['build_command'] = $command !== '' ? $command : null;
+            foreach (['build_command', 'start_command', 'dockerfile_path'] as $field) {
+                if (array_key_exists($field, $input)) {
+                    $command = trim((string) ($input[$field] ?? ''));
+                    $attributes[$field] = $command !== '' ? $command : null;
+                }
+            }
+
+            if (array_key_exists('build_with', $input)) {
+                $attributes['build_with'] = in_array($input['build_with'], Application::BUILD_WITH, true) ? $input['build_with'] : null;
+            }
+
+            if (array_key_exists('container_port', $input)) {
+                $attributes['container_port'] = $input['container_port'] !== null && $input['container_port'] !== '' ? (int) $input['container_port'] : null;
             }
 
             $attributes += Arr::only($input, ['php_version', 'php_memory_limit']);

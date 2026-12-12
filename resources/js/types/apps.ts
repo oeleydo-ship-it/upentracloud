@@ -161,6 +161,10 @@ export type AppDetail = AppSummary & {
     healthCheckPath: string;
     deployScript: string | null;
     buildCommand: string | null;
+    startCommand: string | null;
+    buildWith: 'toolchain' | 'docker';
+    dockerfilePath: string | null;
+    containerPort: number | null;
     phpSupported?: boolean;
     phpMode?: 'native' | 'docker' | 'none';
     phpVersions: string[];

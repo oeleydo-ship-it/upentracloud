@@ -206,6 +206,11 @@ class AppController extends Controller
             'web_directory' => ['sometimes', 'nullable', 'string', 'max:100', 'regex:/^(?!.*\.\.)[A-Za-z0-9_.\/-]*$/'],
             'deploy_script' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'build_command' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'start_command' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            // Relative to the repository, no `..`: the folder it is in is the build context.
+            'dockerfile_path' => ['sometimes', 'nullable', 'string', 'max:200', 'regex:/^(?!\/)(?!.*(^|\/)\.\.(\/|$))[A-Za-z0-9_.\/-]+$/'],
+            'container_port' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:65535'],
+            'build_with' => ['sometimes', 'nullable', Rule::in(Application::BUILD_WITH)],
             'build_boost' => ['sometimes', 'nullable', Rule::in(array_column(BoostSize::cases(), 'value'))],
             'client_max_body_size' => ['sometimes', 'string', Rule::in(['16m', '32m', '64m', '128m', '256m', '512m', '1024m'])],
             'proxy_read_timeout' => ['sometimes', 'integer', 'min:30', 'max:900'],

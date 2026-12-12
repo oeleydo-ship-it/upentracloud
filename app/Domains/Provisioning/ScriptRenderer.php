@@ -59,6 +59,37 @@ final class ScriptRenderer
     }
 
     /**
+     * Node code that runs a command with the app's environment variables added: `node -e <this>
+     * -- <shared/.env.json> <command> [args...]`. pm2 never reads an env file, so this is how a
+     * pm2 process (Node, Rust, Go) gets them. PATH, HOME and PORT stay the deploy's own, so a
+     * variable can't break the start or move the app off its color port. A missing file adds nothing.
+     */
+    public function appEnvLoader(): string
+    {
+        return <<<'JS'
+            const fs = require("fs");
+            const { spawnSync } = require("child_process");
+            let args = process.argv.slice(1);
+            if (args[0] === "--") args = args.slice(1);
+            const [file, command, ...rest] = args;
+            let env = {};
+            try {
+                env = JSON.parse(fs.readFileSync(file, "utf8"));
+            } catch (e) {
+                if (e.code !== "ENOENT") throw e;
+            }
+            const merged = { ...process.env, ...env };
+            for (const key of ["PATH", "HOME", "PORT"]) {
+                if (process.env[key] === undefined) delete merged[key];
+                else merged[key] = process.env[key];
+            }
+            const result = spawnSync(command, rest, { stdio: "inherit", env: merged });
+            if (result.error) throw result.error;
+            process.exit(result.status === null ? 1 : result.status);
+            JS;
+    }
+
+    /**
      * cloud-init user data that authorises the server key for root on first boot.
      * Values are JSON-encoded, which is valid YAML and escapes everything.
      */

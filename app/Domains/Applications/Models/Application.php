@@ -62,6 +62,10 @@ use Illuminate\Support\Carbon;
  * @property string|null $basic_auth_password_hash
  * @property string|null $deploy_script
  * @property string|null $build_command replaces `<package manager> run build` when set
+ * @property string|null $start_command replaces `<package manager> run start` (Node) or the built binary (Rust, Go) when set
+ * @property string|null $build_with Rust and Go: `toolchain` (default, on the server) or `docker` (from dockerfile_path)
+ * @property string|null $dockerfile_path Rust and Go built with Docker: the Dockerfile to build, relative to the repository (default Dockerfile)
+ * @property int|null $container_port the port the container listens on (default 3000)
  * @property BoostSize|null $build_boost build every deploy on a Build boost machine of this size
  * @property array{queue?: bool, horizon?: bool, reverb?: bool, reverb_port?: int|null}|null $laravel_services
  * @property array<int, string>|null $laravel_plugins
@@ -83,7 +87,7 @@ class Application extends Model
         'team_id', 'server_id', 'name', 'slug', 'type', 'php_version', 'source', 'detected_type', 'repository_url', 'repository_provider',
         'repository_full_name', 'branch', 'auto_deploy', 'port_blue', 'port_green', 'web_directory', 'health_check_path',
         'client_max_body_size', 'proxy_read_timeout', 'force_https', 'security_headers', 'maintenance_mode',
-        'basic_auth_enabled', 'basic_auth_user', 'basic_auth_password_hash', 'deploy_script', 'build_command', 'build_boost',
+        'basic_auth_enabled', 'basic_auth_user', 'basic_auth_password_hash', 'deploy_script', 'build_command', 'start_command', 'build_with', 'dockerfile_path', 'container_port', 'build_boost',
         'laravel_services', 'laravel_plugins',
     ];
 
@@ -150,6 +154,36 @@ class Application extends Model
     public function effectiveType(): ?AppType
     {
         return $this->type === AppType::Auto ? $this->detected_type : $this->type;
+    }
+
+    public const DEFAULT_CONTAINER_PORT = 3000;
+
+    public const BUILD_WITH = ['toolchain', 'docker'];
+
+    /** A Rust or Go app set to build from its Dockerfile instead of the toolchain on the server. */
+    public function buildsWithDocker(): bool
+    {
+        return $this->build_with === 'docker';
+    }
+
+    /** Built and run as a container: Docker apps, marketplace apps, and Rust or Go apps built with Docker. */
+    public function runsInDocker(?AppType $type = null): bool
+    {
+        $type ??= $this->effectiveType() ?? $this->type;
+
+        return $this->isTemplate() || $type === AppType::Docker || ($type->isCompiled() && $this->buildsWithDocker());
+    }
+
+    /** The Dockerfile a Go or Rust service builds, relative to the repository root. */
+    public function dockerfilePath(): string
+    {
+        return $this->dockerfile_path ?: 'Dockerfile';
+    }
+
+    /** The port the app's container listens on; it also gets it as PORT. */
+    public function containerPort(): int
+    {
+        return $this->container_port ?: self::DEFAULT_CONTAINER_PORT;
     }
 
     public function path(): string

@@ -228,6 +228,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('php/settings', 'phpSettings')->middleware('throttle:10,1')->name('php.settings');
         Route::post('php/extensions', 'phpExtension')->middleware('throttle:10,1')->name('php.extensions');
         Route::get('docker', 'docker')->middleware('throttle:30,1')->name('docker');
+        Route::post('docker/install', 'dockerInstall')->middleware('throttle:5,1')->name('docker.install');
         Route::post('docker/containers/{container}/{action}', 'dockerContainer')->whereIn('action', DockerManager::CONTAINER_ACTIONS)->middleware('throttle:30,1')->name('docker.container');
         Route::post('docker/prune/{what}', 'dockerPrune')->whereIn('what', array_keys(DockerManager::PRUNE))->middleware('throttle:10,1')->name('docker.prune');
         Route::get('docker/containers/{container}/logs', 'dockerLogs')->middleware('throttle:30,1')->name('docker.logs');

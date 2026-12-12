@@ -31,6 +31,15 @@ final class ProjectDetector
             return AppType::Docker;
         }
 
+        // A Rust or Go server may carry a package.json for its front-end assets; the manifest says what runs.
+        if ($has('Cargo.toml')) {
+            return AppType::Rust;
+        }
+
+        if ($has('go.mod')) {
+            return AppType::Go;
+        }
+
         if ($package !== null) {
             if ($this->depends($package, 'next')) {
                 return AppType::NextJs;
@@ -58,26 +67,24 @@ final class ProjectDetector
 
     /**
      * Why a repository can't run as the type the user chose, or null when it can. Next.js and
-     * Node apps are started with `<pm> run start` under pm2: without a start script (or, for
-     * Next.js, without `next` at all) nothing ever listens on the port and the health check
-     * can only time out, so the deploy stops early with the reason instead.
+     * Node apps are started with `<pm> run start` under pm2 (unless the app has its own start
+     * command): without a start script (or, for Next.js, without `next` at all) nothing ever
+     * listens on the port and the health check can only time out, so the deploy stops early
+     * with the reason instead. Rust and Go built on the server need their Cargo.toml or go.mod;
+     * built with Docker, the Dockerfile is checked when it builds (it may be in a sub-folder).
      *
      * @param  list<string>  $files  top-level file names
      * @param  array<string, mixed>|null  $package  decoded package.json
      */
-    public function mismatch(AppType $type, array $files, ?array $package): ?string
+    public function mismatch(AppType $type, array $files, ?array $package, bool $hasStartCommand = false, bool $buildsWithDocker = false): ?string
     {
-        if ($type !== AppType::NextJs && $type !== AppType::Node) {
-            return null;
-        }
-
         $label = $type->label();
-        $start = trim((string) ($package['scripts']['start'] ?? ''));
 
         $problem = match (true) {
-            $package === null => "This app is set to {$label}, but the repository has no package.json.",
-            $type === AppType::NextJs && ! $this->depends($package, 'next') => "This app is set to {$label}, but the repository doesn't depend on next.",
-            $start === '' => "This app is set to {$label}, but package.json has no \"start\" script, so there's nothing to run.",
+            $type === AppType::NextJs, $type === AppType::Node => $this->nodeProblem($type, $package, $hasStartCommand),
+            $buildsWithDocker => null,
+            $type === AppType::Rust => in_array('Cargo.toml', $files, true) ? null : "This app is set to {$label}, but the repository has no Cargo.toml.",
+            $type === AppType::Go => in_array('go.mod', $files, true) ? null : "This app is set to {$label}, but the repository has no go.mod.",
             default => null,
         };
 
@@ -93,11 +100,29 @@ final class ProjectDetector
 
         $fix = $detected !== null && $detected !== $type
             ? " It looks like a {$detected->label()} app: change the app type to {$detected->label()} (or Detect automatically) in Settings, then deploy again."
-            : ($type === AppType::NextJs
-                ? ' Add "start": "next start" to package.json, or change the app type in Settings, then deploy again.'
-                : ' Add a "start" script that runs your server on $PORT, or change the app type in Settings, then deploy again.');
+            : match ($type) {
+                AppType::NextJs => ' Add "start": "next start" to package.json, or change the app type in Settings, then deploy again.',
+                AppType::Node => ' Add a "start" script that runs your server on $PORT, set a Start command in Settings, or change the app type in Settings, then deploy again.',
+                default => ' Push the project with its '.($type === AppType::Rust ? 'Cargo.toml' : 'go.mod').' at the top of the repository, build it with a Dockerfile in Settings, or change the app type, then deploy again.',
+            };
 
         return $problem.$fix;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $package
+     */
+    private function nodeProblem(AppType $type, ?array $package, bool $hasStartCommand): ?string
+    {
+        $label = $type->label();
+        $start = trim((string) ($package['scripts']['start'] ?? ''));
+
+        return match (true) {
+            $package === null => "This app is set to {$label}, but the repository has no package.json.",
+            $type === AppType::NextJs && ! $this->depends($package, 'next') => "This app is set to {$label}, but the repository doesn't depend on next.",
+            $start === '' && ! $hasStartCommand => "This app is set to {$label}, but package.json has no \"start\" script, so there's nothing to run.",
+            default => null,
+        };
     }
 
     /**

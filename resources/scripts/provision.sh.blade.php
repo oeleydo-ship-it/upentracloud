@@ -30,6 +30,8 @@ $APT install software-properties-common ca-certificates curl gnupg lsb-release u
 
 echo '::step:: packages'
 $APT install nginx supervisor certbot python3-certbot-nginx fail2ban unattended-upgrades ufw
+# C compiler, pkg-config and OpenSSL headers: Rust links with cc, Go uses it for cgo, npm for native modules.
+$APT install build-essential pkg-config libssl-dev
 systemctl enable --now nginx supervisor fail2ban
 printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
 
@@ -60,16 +62,7 @@ systemctl enable redis-server
 systemctl restart redis-server
 
 echo '::step:: docker'
-if ! command -v docker >/dev/null 2>&1; then
-    install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-    chmod a+r /etc/apt/keyrings/docker.asc
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
-        > /etc/apt/sources.list.d/docker.list
-    $APT update
-fi
-$APT install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-systemctl enable --now docker
+@include('scripts::servers.docker-engine')
 
 echo '::step:: node'
 if ! command -v node >/dev/null 2>&1 || ! node -v | grep -q '^v22\.'; then
@@ -148,6 +141,22 @@ touch /home/upentra/.ssh/authorized_keys
 grep -qxF "$UPENTRA_PUBLIC_KEY" /home/upentra/.ssh/authorized_keys || printf '%s\n' "$UPENTRA_PUBLIC_KEY" >> /home/upentra/.ssh/authorized_keys
 chown upentra:upentra /home/upentra/.ssh/authorized_keys
 chmod 600 /home/upentra/.ssh/authorized_keys
+# pm2 brings the saved Node apps back after a reboot only through this systemd unit.
+env PATH="$PATH" pm2 startup systemd -u upentra --hp /home/upentra >/dev/null
+
+echo '::step:: toolchains'
+# Go for every user in /usr/local/go; Rust (rustup) for the deploy user, who builds the apps.
+go_root=/usr/local/go
+if [ ! -x "$go_root/bin/go" ]; then
+@include('scripts::toolchains.install-go')
+fi
+if [ ! -x /home/upentra/.cargo/bin/cargo ]; then
+    sudo -u upentra -H bash -s <<'RUST'
+set -euo pipefail
+cd "$HOME"
+@include('scripts::toolchains.install-rust')
+RUST
+fi
 
 echo '::step:: ssh'
 # sshd uses the first value it reads and drop-ins load in name order, so 00- wins

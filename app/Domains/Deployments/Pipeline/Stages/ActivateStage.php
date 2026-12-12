@@ -15,7 +15,7 @@ use App\Domains\Deployments\Services\SiteConfig;
 use App\Domains\Servers\Services\PhpVersionManager;
 
 /**
- * Proxied types (Next.js, Node, Docker) start the release on the idle color's port;
+ * Proxied types (Next.js, Node, Rust, Go, Docker) start the release on the idle color's port;
  * traffic moves only after the health check passes. PHP and static apps get their
  * nginx site refreshed and the `current` symlink swapped atomically.
  */
@@ -26,6 +26,13 @@ final class ActivateStage implements PipelineStage
 
     public const POST_DEPLOY_FAILED = 'The custom post-deploy commands failed, so traffic stays on the previous release. '
         ."See the Deploying output, fix the commands in the app's Settings, then deploy again.";
+
+    /** Exit codes of activate-docker: no Docker on the server, no Dockerfile at the configured path. */
+    public const DOCKER_MISSING_EXIT = 87;
+
+    public const DOCKERFILE_MISSING_EXIT = 88;
+
+    public const DOCKER_MISSING = "Docker isn't installed on this server. Install it from the server's Docker tab, then deploy again.";
 
     public function __construct(private readonly SiteConfig $site) {}
 
@@ -56,12 +63,19 @@ final class ActivateStage implements PipelineStage
             $port = $context->color === 'blue' ? $app->port_blue : $app->port_green;
 
             if ($port === null) {
-                throw new DeploymentFailed('This app has no ports. Delete it and create it again as a Node, Next.js or Docker app.');
+                throw new DeploymentFailed('This app has no ports. Delete it and create it again as a Node, Next.js, Docker, Go or Rust app.');
             }
 
             self::ensureEnvWritable($context);
 
-            $context->run($context->type === AppType::Docker ? 'deploy.activate-docker' : 'deploy.activate-node', [
+            $inDocker = $app->runsInDocker($context->type);
+            $script = match (true) {
+                $inDocker => 'deploy.activate-docker',
+                $context->type->isCompiled() => 'deploy.activate-binary',
+                default => 'deploy.activate-node',
+            };
+
+            $context->run($script, [
                 'appPath' => $app->path(),
                 'release' => $context->releasePath,
                 'slug' => $app->slug,
@@ -69,7 +83,14 @@ final class ActivateStage implements PipelineStage
                 'port' => $port,
                 'packageManager' => $context->packageManager,
                 'nodeMajor' => $context->nodeMajor,
-            ], failure: "The new release didn't start. See the Deploying output.", timeout: 1800);
+                'startCommand' => $app->start_command,
+                // Rust and Go built with Docker: one Dockerfile, built with its own folder as the context.
+                'dockerfile' => $inDocker && $context->type->isCompiled() ? $app->dockerfilePath() : null,
+                'containerPort' => $app->containerPort(),
+            ], failure: "The new release didn't start. See the Deploying output.", timeout: 1800, exitReasons: [
+                self::DOCKER_MISSING_EXIT => self::DOCKER_MISSING,
+                self::DOCKERFILE_MISSING_EXIT => "There's no {$app->dockerfilePath()} in the repository. Set the Dockerfile path in the app's Settings, then deploy again.",
+            ]);
 
             return;
         }
@@ -109,8 +130,8 @@ final class ActivateStage implements PipelineStage
     }
 
     /**
-     * Node types run the post-deploy commands on their own, before the release starts (or, for a
-     * static React build, before nginx serves it). Laravel runs them inside activate-laravel,
+     * Node types and Rust or Go built on the server run the post-deploy commands on their own,
+     * before the release starts (or, for a static React build, before nginx serves it). Laravel runs them inside activate-laravel,
      * after migrations and before the `current` symlink moves.
      *
      * @throws DeploymentFailed
@@ -119,13 +140,15 @@ final class ActivateStage implements PipelineStage
     {
         $commands = self::postDeploy($context);
 
-        if ($commands === null || ! $context->type->usesNode()) {
+        $native = $context->type->isCompiled() && ! $context->app->runsInDocker($context->type);
+        if ($commands === null || ! ($context->type->usesNode() || $native)) {
             return;
         }
 
         $context->run('deploy.post-deploy', [
             'release' => $context->releasePath,
             'nodeMajor' => $context->nodeMajor,
+            'toolchain' => $native ? $context->type->toolchain() : null,
             'postDeploy' => $commands,
             'postDeployExit' => self::POST_DEPLOY_EXIT,
         ], failure: self::POST_DEPLOY_FAILED);
@@ -139,7 +162,11 @@ final class ActivateStage implements PipelineStage
      */
     private static function ensureEnvWritable(DeploymentContext $context): void
     {
-        $format = $context->type === AppType::Docker ? 'docker' : 'node';
+        if ($context->type->isCompiled() && ! $context->app->runsInDocker($context->type)) {
+            return; // Rust and Go binaries get every value from .env.json.
+        }
+
+        $format = $context->app->runsInDocker($context->type) ? 'docker' : 'node';
         $keys = EnvRenderer::unwritable($context->app, $format);
 
         if ($keys === []) {

@@ -12,7 +12,7 @@ use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
 use App\Domains\Servers\Services\PhpVersionManager;
 
-/** Composer for Laravel; the lockfile's package manager for Node types. */
+/** Composer for Laravel; the lockfile's package manager for Node types; the toolchain and dependencies for Rust and Go. */
 final class InstallStage implements PipelineStage
 {
     public function name(): DeploymentStatus
@@ -22,7 +22,7 @@ final class InstallStage implements PipelineStage
 
     public function appliesTo(AppType $type): bool
     {
-        return $type === AppType::Laravel || $type->usesNode();
+        return $type === AppType::Laravel || $type->usesNode() || $type->isCompiled();
     }
 
     public function run(DeploymentContext $context): void
@@ -35,6 +35,19 @@ final class InstallStage implements PipelineStage
         }
 
         $data = ['appPath' => $context->app->path(), 'release' => $context->releasePath, 'packageManager' => $context->packageManager, 'nodeMajor' => $context->nodeMajor];
+
+        if ($context->type->isCompiled()) {
+            if ($context->app->runsInDocker($context->type)) {
+                $context->output("Built from the Dockerfile while deploying.\n");
+
+                return;
+            }
+
+            $what = $context->type === AppType::Rust ? 'cargo fetch' : 'go mod download';
+            $context->run('deploy.install-compiled', [...$data, 'toolchain' => $context->type->toolchain()], failure: "{$what} failed. See the Installing output.");
+
+            return;
+        }
 
         if ($context->type === AppType::Laravel) {
             $setup = app(LaravelAppSetup::class);

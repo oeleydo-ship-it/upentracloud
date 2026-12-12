@@ -116,7 +116,7 @@ final class CloneStage implements PipelineStage
         $app->forceFill(['detected_type' => $context->type->value])->save();
 
         // A chosen type the repository can't run as would only fail minutes later, in the health check.
-        $mismatch = $this->detector->mismatch($context->type, $files, $context->package);
+        $mismatch = $this->detector->mismatch($context->type, $files, $context->package, $app->start_command !== null, $app->buildsWithDocker());
         if ($mismatch !== null) {
             throw new DeploymentFailed($mismatch);
         }

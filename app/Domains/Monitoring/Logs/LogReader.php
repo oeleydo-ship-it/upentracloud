@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domains\Monitoring\Logs;
 
-use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Scheduling\Models\Worker;
 use App\Domains\Servers\Models\Server;
@@ -124,7 +123,7 @@ final class LogReader
 
     public static function usesDocker(Application $app): bool
     {
-        return $app->isTemplate() || ($app->effectiveType() ?? $app->type) === AppType::Docker;
+        return $app->runsInDocker();
     }
 
     /** @return array{0: string, 1: bool} */

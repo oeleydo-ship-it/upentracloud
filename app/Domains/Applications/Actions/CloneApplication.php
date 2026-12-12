@@ -87,6 +87,10 @@ final class CloneApplication
                 'security_headers' => $source->security_headers,
                 'deploy_script' => $source->deploy_script,
                 'build_command' => $source->build_command,
+                'start_command' => $source->start_command,
+                'build_with' => $source->build_with,
+                'dockerfile_path' => $source->dockerfile_path,
+                'container_port' => $source->container_port,
                 'laravel_services' => $source->laravel_services,
                 'laravel_plugins' => $source->laravel_plugins,
             ])->save();
