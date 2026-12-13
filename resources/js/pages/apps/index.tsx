@@ -1,7 +1,9 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     AppWindow,
     ExternalLink,
+    Loader2,
+    TriangleAlert,
     GitBranch,
     Package,
     Plus,
@@ -15,11 +17,24 @@ import { UptimeBadge } from '@/components/upentra/uptime';
 import { useFavorites } from '@/hooks/use-favorites';
 import type { AppSummary } from '@/types/apps';
 
+type AppRemoval = {
+    ulid: string;
+    name: string;
+    path: string;
+    server: string | null;
+    deletedAt: string | null;
+    error: string | null;
+    failedAt: string | null;
+    canRetry: boolean;
+};
+
 export default function AppsIndex({
     apps,
+    removals = [],
     can,
 }: {
     apps: AppSummary[];
+    removals?: AppRemoval[];
     can: { create: boolean };
 }) {
     const { isFavorite, toggleFavorite } = useFavorites();
@@ -233,8 +248,74 @@ export default function AppsIndex({
                         </table>
                     </div>
                 )}
+
+                {removals.length > 0 ? (
+                    <RemovalList removals={removals} />
+                ) : null}
             </div>
         </>
+    );
+}
+
+function RemovalList({ removals }: { removals: AppRemoval[] }) {
+    return (
+        <section className="rounded-xl border bg-card shadow-2xs">
+            <div className="border-b px-4 py-3">
+                <h2 className="text-sm font-semibold">Being removed</h2>
+                <p className="text-xs text-muted-foreground">
+                    Deleted apps whose files, processes and databases are still
+                    being removed from their server.
+                </p>
+            </div>
+            <ul className="divide-y">
+                {removals.map((removal) => (
+                    <li
+                        key={removal.ulid}
+                        className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 text-sm"
+                    >
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2 font-medium">
+                                {removal.error ? (
+                                    <TriangleAlert className="size-4 text-destructive" />
+                                ) : (
+                                    <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                                )}
+                                {removal.name}
+                                <span className="text-xs font-normal text-muted-foreground">
+                                    {removal.error
+                                        ? 'Clean-up failed'
+                                        : 'Removing…'}
+                                </span>
+                            </div>
+                            <div className="mt-0.5 font-mono text-xs text-muted-foreground">
+                                {removal.server ? `${removal.server}: ` : ''}
+                                {removal.path}
+                            </div>
+                            {removal.error ? (
+                                <p className="mt-1 text-xs text-destructive">
+                                    {removal.error}
+                                </p>
+                            ) : null}
+                        </div>
+                        {removal.error && removal.canRetry ? (
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                    router.post(
+                                        `/apps/${removal.ulid}/removal/retry`,
+                                        {},
+                                        { preserveScroll: true },
+                                    )
+                                }
+                            >
+                                Retry clean-up
+                            </Button>
+                        ) : null}
+                    </li>
+                ))}
+            </ul>
+        </section>
     );
 }
 

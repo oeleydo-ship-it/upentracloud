@@ -18,7 +18,8 @@ use App\Models\User;
 /**
  * Deletes an app: stops queued deploys, removes its domains (and the free address's DNS
  * record), its GitHub deploy key and webhook, then its processes, nginx site and files
- * on the server. Clean-up outside the database is best-effort. Authorization:
+ * on the server. The app stays soft-deleted, listed in App Platform as being removed (or
+ * failed to, with a retry), until RemoveAppFromServer has cleaned its server. Authorization:
  * ApplicationPolicy::delete.
  */
 final class DeleteApplication
@@ -40,6 +41,7 @@ final class DeleteApplication
         }
 
         $certificates = Domain::withoutTeamScope()->where('application_id', $app->id)->where('certificate_status', '!=', 'none')->pluck('hostname')->all();
+        $app->forceFill(['removal_error' => null, 'removal_failed_at' => null, 'removal_certificates' => array_values($certificates)])->save();
         $app->delete();
         $this->audit->record('app.deleted', $app, ['name' => $app->name]);
 
@@ -49,9 +51,17 @@ final class DeleteApplication
 
         $this->removeGitHubHooks($app, $by);
 
-        // Queued behind any running deploy of this app (it holds the app's deploy lock).
+        self::dispatchRemoval($app);
+    }
+
+    /**
+     * Queues removing a (soft-deleted) app from its server, behind any running deploy of
+     * it (that holds the app's deploy lock). Also how a failed clean-up is retried.
+     */
+    public static function dispatchRemoval(Application $app): void
+    {
         RemoveAppFromServer::dispatch(
-            $app->id, $app->server_id, $app->slug, $app->path(), array_values($certificates),
+            $app->id, $app->server_id, $app->slug, $app->path(), array_values($app->removal_certificates ?? []),
             $app->isTemplate() ? $app->composeProject() : null,
         );
     }

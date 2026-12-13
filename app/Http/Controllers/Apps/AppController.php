@@ -54,11 +54,40 @@ class AppController extends Controller
             $query->whereIn('id', $user->assignedApplicationIds($team));
         }
 
+        $removals = Application::onlyTrashed()->with('server')->latest('deleted_at');
+        if ($team !== null && $user->isRestrictedToAssignedSites($team)) {
+            $removals->whereIn('id', $user->assignedApplicationIds($team));
+        }
+
         return Inertia::render('apps/index', [
             'apps' => $query->get()
                 ->map(fn (Application $a) => $this->presenter->summary($a))->values()->all(),
+            // Deleted apps whose files and databases are still being removed from the server.
+            'removals' => $removals->get()->map(fn (Application $a): array => [
+                'ulid' => $a->ulid,
+                'name' => $a->name,
+                'path' => $a->path(),
+                'server' => $a->server?->name,
+                'deletedAt' => $a->deleted_at?->toIso8601String(),
+                'error' => $a->removal_error,
+                'failedAt' => $a->removal_failed_at?->toIso8601String(),
+                'canRetry' => $user->can('delete', $a),
+            ])->values()->all(),
             'can' => ['create' => Gate::allows('create', Application::class)],
         ]);
+    }
+
+    /** Tries again to remove a deleted app's files, processes and databases from its server. */
+    public function retryRemoval(Application $app): RedirectResponse
+    {
+        Gate::authorize('delete', $app);
+        abort_unless($app->trashed(), 404);
+
+        $app->forceFill(['removal_error' => null, 'removal_failed_at' => null])->save();
+        DeleteApplication::dispatchRemoval($app);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Removing {$app->name} from its server again."]);
+
+        return to_route('apps.index');
     }
 
     public function create(Request $request, GitHubAccounts $accounts, PlanLimitGuard $limits): Response

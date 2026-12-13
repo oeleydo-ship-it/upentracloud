@@ -114,6 +114,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('apps/{app}/repository', [AppController::class, 'updateRepository'])->middleware('throttle:20,1')->name('apps.repository.update');
     Route::put('apps/{app}/build-boost', [AppController::class, 'updateBuildBoost'])->name('apps.build-boost.update');
     Route::delete('apps/{app}', [AppController::class, 'destroy'])->middleware('step-up')->name('apps.destroy');
+    Route::post('apps/{app}/removal/retry', [AppController::class, 'retryRemoval'])->withTrashed()->middleware('throttle:10,1')->name('apps.removal.retry');
     Route::get('apps/{app}/containers', [AppRuntimeController::class, 'containers'])->middleware('throttle:60,1')->name('apps.containers');
     Route::post('apps/{app}/power', [AppRuntimeController::class, 'power'])->middleware('throttle:20,1')->name('apps.power');
     Route::get('apps/{app}/logs', [AppRuntimeController::class, 'logs'])->middleware('throttle:30,1')->name('apps.logs');

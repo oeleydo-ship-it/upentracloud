@@ -74,6 +74,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $horizon_password
  * @property string|null $pulse_user
  * @property string|null $pulse_password
+ * @property string|null $removal_error why removing a deleted app from its server last failed
+ * @property Carbon|null $removal_failed_at
+ * @property list<string>|null $removal_certificates
  * @property Carbon|null $created_at
  * @property-read Server $server
  */
@@ -114,6 +117,8 @@ class Application extends Model
             'build_boost' => BoostSize::class,
             'auto_deploy' => 'boolean',
             'pending_commit_at' => 'datetime',
+            'removal_failed_at' => 'datetime',
+            'removal_certificates' => 'array',
             'proxy_read_timeout' => 'integer',
             'force_https' => 'boolean',
             'preview_url_disabled' => 'boolean',
