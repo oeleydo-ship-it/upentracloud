@@ -16,6 +16,7 @@ use App\Http\Middleware\ResolveCurrentTeam;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\ThrottleAuthForms;
 use App\Http\Middleware\WebApplicationFirewall;
+use App\Http\Responses\SignInRedirect;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Application;
@@ -118,4 +119,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // Sign-in returns to the remembered page: never a background request's URL, and the
+        // dashboard instead of a 404 if that page has gone meanwhile.
+        $exceptions->render(SignInRedirect::unauthenticated(...));
+        $exceptions->render(SignInRedirect::notFound(...));
     })->create();

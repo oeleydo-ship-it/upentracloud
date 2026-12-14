@@ -7,9 +7,13 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Domains\Platform\Actions\SuspendUser;
 use App\Domains\SourceControl\Services\GitHubOAuth;
 use App\Http\Responses\GenericPasswordResetLinkResponse;
+use App\Http\Responses\SignInRedirect;
 use App\Models\User;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -40,6 +44,16 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();
+
+        // Lets the redirect that follows a sign-in fall back to the dashboard if the page it
+        // returns to has gone (see SignInRedirect). Not for a silent remember-me sign-in.
+        Event::listen(function (Login $event): void {
+            $guard = Auth::guard($event->guard);
+
+            if (! method_exists($guard, 'viaRemember') || ! $guard->viaRemember()) {
+                SignInRedirect::markFresh();
+            }
+        });
     }
 
     /**
