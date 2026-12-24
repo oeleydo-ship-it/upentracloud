@@ -10,6 +10,7 @@ use App\Domains\Applications\Services\EnvRenderer;
 use App\Domains\Applications\Services\LaravelAppSetup;
 use App\Domains\Applications\Services\PhpRuntimeService;
 use App\Domains\Applications\Services\ProjectDetector;
+use App\Domains\Databases\Enums\DatabaseEngine;
 use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
@@ -18,8 +19,10 @@ use App\Domains\Deployments\Pipeline\PipelineStage;
 use App\Domains\Deployments\Services\NodeVersion;
 use App\Domains\Deployments\Support\GitCredentials;
 use App\Domains\Deployments\Support\SecretRedactor;
+use App\Domains\Servers\Services\PhpVersionManager;
 use App\Domains\Ssh\Contracts\SshService;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /** Clones the branch (or the requested commit) into a new release, works out the app type, and auto-provisions a DB when needed. */
@@ -137,19 +140,56 @@ final class CloneStage implements PipelineStage
                 $context->output("Generated APP_KEY and production defaults for Laravel .env.\n");
             }
 
-            try {
-                $provisioned = $this->dbProvisioner->provisionForGitApp($app, $context->type, $files, $context->package, $envExample);
-                if ($provisioned !== null) {
-                    $context->useRedactor(SecretRedactor::for($app));
-                    $this->syncUpdatedEnv($context);
-                    $context->output("Auto-provisioned {$provisioned['engine']} database '{$provisioned['database']}' and user '{$provisioned['username']}', and updated .env.\n");
-                } elseif (! $envSynced && $context->type === AppType::Laravel) {
-                    // Ensure .env on server reflects current Environment tab values.
-                    $this->syncUpdatedEnv($context);
-                }
-            } catch (Throwable $e) {
-                $context->output("Note: automatic database setup skipped ({$e->getMessage()}).\n");
+            $provisioned = $this->provisionDatabase($context, $files, $envExample);
+            if ($provisioned !== null) {
+                $context->useRedactor(SecretRedactor::for($app));
+                $this->syncUpdatedEnv($context);
+                $context->output("Set up {$provisioned['engine']} database '{$provisioned['database']}' and user '{$provisioned['username']}', and updated .env.\n");
+            } elseif (! $envSynced && $context->type === AppType::Laravel) {
+                // Ensure .env on server reflects current Environment tab values.
+                $this->syncUpdatedEnv($context);
             }
+        }
+
+        if ($context->type === AppType::Laravel && AppDatabaseProvisioner::usesPostgres($app)) {
+            $context->run('servers.ensure-php-pgsql', ['version' => $app->phpVersion()],
+                failure: "Couldn't check the PostgreSQL extension for PHP {$app->phpVersion()} on the server.",
+                asRoot: true, timeout: 600, exitReasons: PhpVersionManager::pgsqlFailures($context->server, $app->phpVersion()));
+        }
+    }
+
+    /**
+     * A database chosen for the app must be there, or migrate would fail with a vaguer error (or
+     * run on SQLite), so the deploy stops. On automatic it's a best guess and the deploy goes on.
+     *
+     * @param  list<string>  $files
+     * @return array{database: string, username: string, engine: string}|null
+     *
+     * @throws DeploymentFailed
+     */
+    private function provisionDatabase(DeploymentContext $context, array $files, string $envExample): ?array
+    {
+        $app = $context->app;
+
+        try {
+            return $this->dbProvisioner->provisionForGitApp($app, $context->type, $files, $context->package, $envExample, output: $context->output(...));
+        } catch (Throwable $e) {
+            if ($app->database_choice === null) {
+                $context->output("Note: automatic database setup skipped ({$e->getMessage()}).\n");
+
+                return null;
+            }
+
+            $engine = DatabaseEngine::from($app->database_choice)->label();
+
+            // Only messages written for people; anything else is ours to look into.
+            if (! $e instanceof ValidationException) {
+                report($e);
+            }
+            $why = $e instanceof ValidationException ? $e->getMessage() : "Something went wrong on Upentra's side.";
+
+            throw new DeploymentFailed("Couldn't create the {$engine} database for {$app->name}. {$why} "
+                .'Fix that and deploy again, or enter your own database in the Environment tab.', previous: $e);
         }
     }
 

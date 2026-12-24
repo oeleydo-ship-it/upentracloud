@@ -44,6 +44,8 @@ class StoreAppRequest extends FormRequest
             'repository_url' => ['required', 'string', 'max:500', 'regex:'.self::REPOSITORY_URL],
             'repository_full_name' => ['nullable', 'string', 'max:200', 'regex:/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/'],
             'branch' => ['required', 'string', 'max:200', 'regex:'.self::BRANCH],
+            // Null works the engine out from the repository on the first deploy.
+            'database' => ['sometimes', 'nullable', 'string', Rule::in(Application::DATABASE_CHOICES)],
             'php_version' => ['sometimes', 'nullable', 'string', Rule::in(PhpVersionManager::SUPPORTED)],
             'php_memory_limit' => ['sometimes', 'nullable', 'string', Rule::in(PhpRuntimeService::MEMORY_LIMITS)],
         ];

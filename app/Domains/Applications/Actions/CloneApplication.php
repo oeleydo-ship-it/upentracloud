@@ -77,6 +77,7 @@ final class CloneApplication
             ]);
 
             $target->forceFill([
+                'database_choice' => $source->database_choice,
                 'detected_type' => $source->detected_type?->value,
                 'php_version' => $source->phpVersion(),
                 'php_memory_limit' => $source->php_memory_limit,

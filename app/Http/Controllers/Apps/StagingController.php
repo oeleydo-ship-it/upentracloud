@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Apps;
 
 use App\Domains\Applications\Actions\CreateApplication;
 use App\Domains\Applications\Models\Application;
+use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Actions\QueueDeployment;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Support\GitCredentials;
@@ -81,7 +82,7 @@ final class StagingController
                     'repository_full_name' => $live->repository_full_name, 'branch' => $live->branch,
                     'health_check_path' => $live->health_check_path,
                 ]);
-                $stage->forceFill(['staging_for_id' => $live->id, 'php_version' => $live->php_version,
+                $stage->forceFill(['staging_for_id' => $live->id, 'database_choice' => AppDatabaseProvisioner::choiceForStaging($live), 'php_version' => $live->php_version,
                     'php_memory_limit' => $live->php_memory_limit, 'build_command' => $live->build_command, 'start_command' => $live->start_command,
                     'build_with' => $live->build_with, 'dockerfile_path' => $live->dockerfile_path, 'container_port' => $live->container_port,
                     'web_directory' => $live->web_directory, 'repository_token' => GitCredentials::token($live)])->save();

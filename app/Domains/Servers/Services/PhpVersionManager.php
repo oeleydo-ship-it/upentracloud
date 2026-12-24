@@ -15,6 +15,7 @@ use App\Domains\Ssh\Exceptions\SshException;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * Inventories installed PHP binaries, PHP-FPM services, and extensions on managed servers,
@@ -26,6 +27,11 @@ final class PhpVersionManager
 
     /** @var list<string> */
     public const SUPPORTED = ['8.1', '8.2', '8.3', '8.4'];
+
+    /** Exit codes of servers.ensure-php-pgsql. */
+    public const PHP_MISSING_EXIT = 89;
+
+    public const PGSQL_MISSING_EXIT = 90;
 
     /** @var list<string> */
     public const REQUIRED_LARAVEL_EXTENSIONS = [
@@ -71,6 +77,32 @@ final class PhpVersionManager
     public static function fpmServiceFor(?string $version): string
     {
         return 'php'.self::normalize($version).'-fpm';
+    }
+
+    /** @return array<int, string> servers.ensure-php-pgsql exit code => what to tell the user */
+    public static function pgsqlFailures(Server $server, string $version): array
+    {
+        return [
+            self::PHP_MISSING_EXIT => "PHP {$version} isn't installed on {$server->name}. Choose another PHP version in the app's Settings, then deploy again.",
+            self::PGSQL_MISSING_EXIT => "The PostgreSQL extension for PHP {$version} couldn't be installed on {$server->name}. Run `apt-get install php{$version}-pgsql` there to see why, then deploy again.",
+        ];
+    }
+
+    /**
+     * Makes sure this PHP version can talk to PostgreSQL, installing its extension when missing.
+     *
+     * @throws RuntimeException with a message for the user
+     * @throws SshException
+     */
+    public function ensurePgsql(Server $server, string $version): void
+    {
+        $result = $this->ssh->runScript($server, $this->scripts->render('servers.ensure-php-pgsql', ['version' => self::normalize($version)]), timeout: 300);
+
+        if (! $result->successful()) {
+            $failures = self::pgsqlFailures($server, $version);
+
+            throw new RuntimeException($failures[$result->exitCode] ?? $failures[self::PGSQL_MISSING_EXIT]);
+        }
     }
 
     public static function fpmSocketFor(?string $version): string

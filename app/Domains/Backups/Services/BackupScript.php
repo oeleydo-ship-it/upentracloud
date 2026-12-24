@@ -6,6 +6,7 @@ namespace App\Domains\Backups\Services;
 
 use App\Domains\Backups\Models\Backup;
 use App\Domains\Databases\Enums\DatabaseEngine;
+use App\Domains\Databases\Models\DatabaseUser;
 use App\Domains\Shared\Support\Shell;
 use InvalidArgumentException;
 
@@ -72,6 +73,7 @@ final class BackupScript
         } else {
             $apply = implode("\n", [
                 'gunzip -c "$WORK/archive.gz" | '.self::import($backup),
+                ...self::giveTablesBack($backup),
                 'echo "UPENTRA_RESTORE database=ok"',
             ]);
         }
@@ -149,6 +151,41 @@ final class BackupScript
         return $database->engine === DatabaseEngine::MySql
             ? "mysql --protocol=socket -u root {$name}"
             : "sudo -u postgres psql -v ON_ERROR_STOP=1 --quiet {$name}";
+    }
+
+    /**
+     * PostgreSQL dumps carry no owners, so an import leaves every table with the postgres superuser
+     * and the app would get "permission denied". Hands them to the database's own user: the app's,
+     * or the only one with access. Sequences and indexes of a table follow it.
+     *
+     * @return list<string>
+     */
+    private static function giveTablesBack(Backup $backup): array
+    {
+        $database = $backup->database;
+        if ($database === null || $database->engine !== DatabaseEngine::PostgreSql) {
+            return [];
+        }
+
+        $users = $database->users()->withoutGlobalScopes()->get();
+        $owner = $users->first(fn (DatabaseUser $u) => $u->application_id !== null && $u->application_id === $database->application_id)
+            ?? ($users->count() === 1 ? $users->first() : null);
+        if ($owner === null || preg_match('/^[a-z][a-z0-9_]{0,31}$/D', $owner->username) !== 1) {
+            return [];
+        }
+
+        return [
+            'sudo -u postgres psql -v ON_ERROR_STOP=1 -X --quiet '.self::databaseName($database->name)." <<'UPENTRA_SQL'",
+            'DO $$ DECLARE item record; BEGIN',
+            '  FOR item IN SELECT c.oid::regclass AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace',
+            "    WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND c.relowner = 'postgres'::regrole",
+            "      AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'",
+            // Not what an extension owns, nor a sequence that belongs to a column.
+            "      AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype IN ('e', 'a', 'i'))",
+            "  LOOP EXECUTE format('ALTER TABLE %s OWNER TO %I', item.name, '{$owner->username}'); END LOOP;",
+            'END $$;',
+            'UPENTRA_SQL',
+        ];
     }
 
     private static function databaseName(string $name): string

@@ -9,15 +9,18 @@ use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Services\PortAllocator;
 use App\Domains\Audit\Services\AuditLogger;
 use App\Domains\BuildBoost\Enums\BoostSize;
+use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Services\SiteConfig;
 use App\Domains\Provisioning\ScriptRenderer;
 use App\Domains\Servers\Enums\ServerStatus;
+use App\Domains\Servers\Services\PhpVersionManager;
 use App\Domains\Ssh\Contracts\SshService;
 use App\Domains\Ssh\Exceptions\SshException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 /**
  * Updates how an app deploys and serves traffic. Nginx-level settings (upload limits,
@@ -46,6 +49,7 @@ final class UpdateApplication
         private readonly SiteConfig $siteConfig,
         private readonly ScriptRenderer $scripts,
         private readonly SshService $ssh,
+        private readonly PhpVersionManager $php,
     ) {}
 
     /**
@@ -171,6 +175,15 @@ final class UpdateApplication
             $script = $this->scripts->render('deploy.install-site', $data);
 
             try {
+                // Before nginx sends the live site to the new PHP version.
+                if (array_key_exists('php_version', $changes) && $effectiveType === AppType::Laravel && AppDatabaseProvisioner::usesPostgres($app)) {
+                    try {
+                        $this->php->ensurePgsql($app->server, $app->phpVersion());
+                    } catch (RuntimeException $e) {
+                        throw $e instanceof SshException ? $e : ValidationException::withMessages(['settings' => "Settings saved, but the live site still runs on the previous PHP version. {$e->getMessage()}"]);
+                    }
+                }
+
                 $result = $this->ssh->runScript($app->server, $script, timeout: 45);
                 if ($result->exitCode !== 0) {
                     throw ValidationException::withMessages([

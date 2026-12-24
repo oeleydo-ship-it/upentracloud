@@ -30,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property string $slug
  * @property AppType $type
  * @property AppType|null $detected_type
+ * @property string|null $database_choice mysql|postgresql|none, created on the first deploy; null works it out from the repository
  * @property string|null $repository_url
  * @property string $source git|template
  * @property string $repository_provider
@@ -166,6 +167,8 @@ class Application extends Model
     public const DEFAULT_CONTAINER_PORT = 3000;
 
     public const BUILD_WITH = ['toolchain', 'docker'];
+
+    public const DATABASE_CHOICES = ['mysql', 'postgresql', 'none'];
 
     /** A Rust or Go app set to build from its Dockerfile instead of the toolchain on the server. */
     public function buildsWithDocker(): bool

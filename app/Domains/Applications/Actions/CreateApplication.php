@@ -41,7 +41,7 @@ final class CreateApplication
     }
 
     /**
-     * @param  array{name: string, server: string, type: string, repository_url: string|null, repository_full_name?: string|null, branch: string, source?: 'git'|'template', health_check_path?: string}  $input
+     * @param  array{name: string, server: string, type: string, repository_url: string|null, repository_full_name?: string|null, branch: string, database?: string|null, source?: 'git'|'template', health_check_path?: string}  $input
      *
      * @throws ValidationException
      */
@@ -88,6 +88,7 @@ final class CreateApplication
                 'port_green' => $green,
             ]);
             $app->forceFill([
+                'database_choice' => $input['database'] ?? null,
                 'webhook_secret' => Str::random(40),
                 'deploy_key_public' => $pair['public'],
                 'deploy_key_private' => $pair['private'],

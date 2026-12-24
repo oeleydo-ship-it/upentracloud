@@ -17,6 +17,7 @@ use App\Domains\Billing\Services\PlanLimitGuard;
 use App\Domains\BuildBoost\Enums\BoostSize;
 use App\Domains\BuildBoost\Presenters\BuildBoostPresenter;
 use App\Domains\BuildBoost\Services\BoostEligibility;
+use App\Domains\Databases\Models\DatabaseInstance;
 use App\Domains\Scheduling\Models\CronJob;
 use App\Domains\Scheduling\Services\CronSchedule;
 use App\Domains\Servers\Enums\ServerStatus;
@@ -110,6 +111,8 @@ class AppController extends Controller
                     'size' => $s->size,
                     'ipv4' => $s->ipv4,
                     'apps' => (int) $s->applications_count,
+                    'postgresInstalled' => $s->postgres_installed_at !== null,
+                    'canInstallPostgres' => $user->can('create', [DatabaseInstance::class, $s]),
                 ])->values()->all(),
             'types' => array_map(fn (AppType $t) => ['value' => $t->value, 'label' => $t->label()], AppType::cases()),
             'github' => $github === null ? null : ['username' => $github->username],
@@ -125,13 +128,28 @@ class AppController extends Controller
         /** @var Team $team */
         $team = app(CurrentTeam::class)->get();
 
-        /** @var array{name: string, server: string, type: string, repository_url: string, repository_full_name?: string|null, branch: string} $input */
+        /** @var array{name: string, server: string, type: string, repository_url: string, repository_full_name?: string|null, branch: string, database?: string|null} $input */
         $input = $request->validated();
+
+        if (($input['database'] ?? null) === 'postgresql') {
+            $this->refuseMissingPostgres($user, $input['server']);
+        }
+
         $app = $createApplication->handle($team, $user, $input);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$app->name} created. Deploy it when you're ready."]);
 
         return to_route('apps.show', $app);
+    }
+
+    /** The first deploy installs PostgreSQL when it's missing, which only someone who manages databases may start. */
+    private function refuseMissingPostgres(User $user, string $serverUlid): void
+    {
+        $server = Server::query()->where('ulid', $serverUlid)->first();
+
+        if ($server !== null && $server->postgres_installed_at === null && $user->cannot('create', [DatabaseInstance::class, $server])) {
+            throw ValidationException::withMessages(['database' => "PostgreSQL isn't installed on {$server->name}. Ask someone who manages its databases to install it from the server's Databases tab, or choose another database."]);
+        }
     }
 
     public function show(Request $request, Application $app, PlanLimitGuard $limits): Response

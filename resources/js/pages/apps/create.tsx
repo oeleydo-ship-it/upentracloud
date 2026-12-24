@@ -55,6 +55,8 @@ type ServerOption = {
     size?: string | null;
     ipv4?: string | null;
     apps?: number;
+    postgresInstalled?: boolean;
+    canInstallPostgres?: boolean;
 };
 
 const selectClass =
@@ -111,6 +113,30 @@ const TYPE_META: Record<
         hint: "HTML, CSS and JS served by nginx",
     },
 };
+
+/** Created on the first deploy, with its own user; "" is worked out from the repository. */
+const DATABASES: { value: string; label: string; hint: string }[] = [
+    {
+        value: "",
+        label: "Automatic",
+        hint: "MySQL, or PostgreSQL if the repository and server use it",
+    },
+    {
+        value: "postgresql",
+        label: "PostgreSQL",
+        hint: "New database and user, port 5432",
+    },
+    {
+        value: "mysql",
+        label: "MySQL",
+        hint: "New database and user, port 3306",
+    },
+    {
+        value: "none",
+        label: "None",
+        hint: "Use your own, or no database",
+    },
+];
 
 const NAME_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 const URL_PATTERN = /^(https?:\/\/[^\s/]+\/\S+|git@[^\s:]+:\S+|ssh:\/\/\S+)$/;
@@ -354,6 +380,7 @@ export default function CreateApp({
         name: "",
         server: servers[0]?.ulid ?? "",
         type: "auto",
+        database: "",
         repository_url: "",
         repository_full_name: "",
         branch: "main",
@@ -452,6 +479,11 @@ export default function CreateApp({
     const nameLooksValid = data.name === "" || NAME_PATTERN.test(data.name);
     const selectedServer = servers.find((s) => s.ulid === data.server);
     const selectedType = types.find((t) => t.value === data.type);
+    const choosesDatabase = data.type === "laravel" || data.type === "auto";
+    const selectedDatabase = DATABASES.find((d) => d.value === data.database);
+    const missingPostgres =
+        data.database === "postgresql" &&
+        selectedServer?.postgresInstalled === false;
 
     const sourceDone =
         source === "github"
@@ -495,6 +527,7 @@ export default function CreateApp({
             ...d,
             repository_full_name:
                 source === "github" ? d.repository_full_name : null,
+            database: choosesDatabase && d.database !== "" ? d.database : null,
         }));
         form.post("/apps");
     };
@@ -1116,6 +1149,54 @@ export default function CreateApp({
                                 </p>
                                 <InputError message={errors.type} />
                             </div>
+
+                            {choosesDatabase ? (
+                                <div className="grid gap-2">
+                                    <Label id="database-label">Database</Label>
+                                    <div
+                                        id="database"
+                                        role="radiogroup"
+                                        aria-labelledby="database-label"
+                                        className="grid gap-3 sm:grid-cols-2"
+                                    >
+                                        {DATABASES.map((d) => (
+                                            <ChoiceCard
+                                                key={d.value}
+                                                selected={
+                                                    data.database === d.value
+                                                }
+                                                onSelect={() =>
+                                                    setData("database", d.value)
+                                                }
+                                                label={d.label}
+                                            >
+                                                <span className="min-w-0 pr-6">
+                                                    <span className="block text-sm leading-tight font-medium">
+                                                        {d.label}
+                                                    </span>
+                                                    <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+                                                        {d.hint}
+                                                    </span>
+                                                </span>
+                                            </ChoiceCard>
+                                        ))}
+                                    </div>
+                                    {missingPostgres ? (
+                                        <p className="text-xs text-amber-600 dark:text-amber-400">
+                                            {selectedServer?.canInstallPostgres
+                                                ? `PostgreSQL isn't on ${selectedServer.name} yet. The first deploy installs it, which adds a few minutes.`
+                                                : `PostgreSQL isn't on ${selectedServer?.name} yet. Ask someone who manages its databases to install it, or choose another database.`}
+                                        </p>
+                                    ) : (
+                                        <p className="text-xs text-muted-foreground">
+                                            {data.database === "none"
+                                                ? "No database is created. Add your own DB_ values in the Environment tab."
+                                                : "Created on the first deploy, and filled in to the app's .env. DB_ values you add in the Environment tab first are kept instead."}
+                                        </p>
+                                    )}
+                                    <InputError message={errors.database} />
+                                </div>
+                            ) : null}
                         </Section>
                     </div>
 
@@ -1181,6 +1262,12 @@ export default function CreateApp({
                                     label="Framework"
                                     value={selectedType?.label ?? "—"}
                                 />
+                                {choosesDatabase ? (
+                                    <SummaryRow
+                                        label="Database"
+                                        value={selectedDatabase?.label ?? "—"}
+                                    />
+                                ) : null}
                             </dl>
                             <div className="flex flex-col gap-3 border-t p-5">
                                 <PlanLimitAlert message={billingErrors.plan} />

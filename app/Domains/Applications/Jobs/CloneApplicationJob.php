@@ -8,6 +8,7 @@ use App\Domains\Applications\Enums\AppType;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Applications\Services\EnvRenderer;
 use App\Domains\Applications\Services\LaravelAppSetup;
+use App\Domains\Databases\Services\AppDatabaseProvisioner;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Events\DeploymentStatusChanged;
 use App\Domains\Deployments\Models\Deployment;
@@ -150,6 +151,10 @@ final class CloneApplicationJob implements ShouldQueue
                 if (! $importRes->successful()) {
                     throw new RuntimeException('Failed to extract and activate cloned files on target server.');
                 }
+            }
+
+            if ($isLaravel && AppDatabaseProvisioner::usesPostgres($target)) {
+                app(PhpVersionManager::class)->ensurePgsql($targetServer, $target->phpVersion());
             }
 
             // 3. Configure and reload Nginx on target server without downtime.

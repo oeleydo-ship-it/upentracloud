@@ -11,6 +11,7 @@ use App\Domains\Backups\Models\BackupSchedule;
 use App\Domains\Backups\Services\S3Location;
 use App\Domains\Databases\Enums\DatabaseEngine;
 use App\Domains\Databases\Models\DatabaseInstance;
+use App\Domains\Databases\Models\DatabaseUser;
 use App\Domains\Domains\Services\FakeDnsResolver;
 use App\Domains\Servers\Models\Server;
 use App\Domains\Ssh\Data\CommandResult;
@@ -194,6 +195,18 @@ it('restores a verified backup: checksum check, decrypt, import', function () {
         ->toContain('openssl enc -d -aes-256-cbc')
         ->toContain('gunzip -c "$WORK/archive.gz" | mysql --protocol=socket -u root shop_db');
     expect($backup->fresh())->restore_status->toBe('completed')->restore_message->toBe('Database shop_db restored.');
+});
+
+it('gives restored PostgreSQL tables back to the database user, so the app can still use them', function () {
+    $this->database->forceFill(['engine' => DatabaseEngine::PostgreSql])->save();
+    $user = DatabaseUser::factory()->create(['server_id' => $this->server->id, 'team_id' => $this->teamId, 'engine' => DatabaseEngine::PostgreSql, 'username' => 'shop_user']);
+    $user->databases()->attach($this->database);
+    $this->ssh->respondTo('/UPENTRA_RESTORE/', new CommandResult(0, "UPENTRA_RESTORE database=ok\n", false));
+
+    app()->call([new RestoreBackupJob(verifiedBackup($this)->id), 'handle']);
+
+    $script = $this->ssh->scripts[0]['script'];
+    expect(strpos($script, "OWNER TO %I', item.name, 'shop_user'"))->toBeGreaterThan(strpos($script, 'psql -v ON_ERROR_STOP=1 --quiet shop_db'));
 });
 
 it('unpacks files backups into a separate directory, never over live files', function () {

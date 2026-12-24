@@ -43,5 +43,6 @@ it('retries failed cleanup, drops owned data, and ignores delayed duplicate dele
     expect($ssh->scripts)->toHaveCount($calls);
 })->with([
     'Laravel and MySQL' => [AppType::Laravel, DatabaseEngine::MySql],
+    'Laravel and PostgreSQL' => [AppType::Laravel, DatabaseEngine::PostgreSql],
     'Node and PostgreSQL' => [AppType::Node, DatabaseEngine::PostgreSql],
 ]);
