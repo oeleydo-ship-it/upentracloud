@@ -33,6 +33,12 @@ it('passes the compose safety checks', function () {
     expect((new ComposeValidator)->errors($template['compose'], $variables, (int) $template['web_port']))->toBe([]);
 });
 
+it('provides the vector extension for Twenty migrations on PostgreSQL 16', function () {
+    $db = twentyCompose()['services']['db'];
+    expect($db['image'])->toMatch('/^pgvector\/pgvector:\d+\.\d+\.\d+-pg16$/')
+        ->and($db['volumes'])->toContain('db_data:/var/lib/postgresql/data');
+});
+
 it('gives the server a docker-data volume, so its entrypoint can record that setup ran', function () {
     // Twenty's entrypoint runs under `set -e` and ends its first-run setup with
     // `touch /app/docker-data/db_status`. Without the mount the touch fails, the

@@ -59,6 +59,30 @@ it('renders every deploy script as valid strict bash', function (string $name) {
 })->with(['prepare', 'clone', 'detect', 'install-laravel', 'install-node', 'build-node', 'activate-laravel',
     'activate-static', 'activate-node', 'activate-docker', 'switch-upstream', 'health-check', 'cleanup', 'rollback', 'stop-color', 'install-site']);
 
+it('retries transient registry failures and explains permanent ones', function (string $error, string $message, int $pulls) {
+    $script = deployScript('activate-template', ['project' => 'sample', 'release' => '.']);
+    $stub = <<<'BASH'
+    sleep() { :; }
+    docker() {
+        case "$4" in
+            config) return 0 ;;
+            pull) echo pull >&2; echo "$REGISTRY_ERROR" >&2; return 1 ;;
+            *) echo 'unexpected command' >&2; return 1 ;;
+        esac
+    }
+    BASH;
+    $result = Process::env(['REGISTRY_ERROR' => $error])->input($stub."\n".$script)->run(['bash', '-s']);
+
+    expect($result->exitCode())->toBe(1)
+        ->and($result->errorOutput())->toContain($message)->not->toContain('unexpected command')
+        ->and(substr_count($result->errorOutput(), "pull\n"))->toBe($pulls);
+})->with([
+    ['Unauthorized', 'registry refused access', 1],
+    ['manifest unknown', 'image tag or server architecture', 1],
+    ['no matching manifest for linux/arm64', 'image tag or server architecture', 1],
+    ['connection reset by peer', 'after 5 tries', 5],
+]);
+
 it('keeps hostile repository urls and branches as single arguments', function () {
     $script = deployScript('clone', [...deployData(), 'repositoryUrl' => DEPLOY_HOSTILE, 'branch' => DEPLOY_HOSTILE, 'commitSha' => DEPLOY_HOSTILE]);
 
@@ -76,11 +100,13 @@ it('runs the laravel commands exactly', function () {
     $install = deployScript('install-laravel', deployData());
     $activate = deployScript('activate-laravel', deployData());
 
-    expect($install)->toContain('composer install --no-dev --optimize-autoloader --no-interaction');
-    foreach (['php artisan optimize', 'php artisan migrate --force', 'php artisan storage:link', 'php artisan queue:restart', 'sudo systemctl reload php8.4-fpm'] as $command) {
+    expect($install)->toContain("PHP_BIN='php8.4'", 'COMPOSER_BIN=$(command -v composer)')
+        ->toContain('"$PHP_BIN" "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction');
+    expect($activate)->toContain("PHP_BIN='php8.4'", "FPM_SERVICE='php8.4-fpm'", 'sudo systemctl reload "$FPM_SERVICE"');
+    foreach (['"$PHP_BIN" artisan optimize', '"$PHP_BIN" artisan migrate --force', '"$PHP_BIN" artisan storage:link', '"$PHP_BIN" artisan queue:restart'] as $command) {
         expect($activate)->toContain($command);
     }
-    expect(strpos($activate, 'php artisan migrate --force'))->toBeLessThan(strpos($activate, 'mv -Tf'));
+    expect(strpos($activate, '"$PHP_BIN" artisan migrate --force'))->toBeLessThan(strpos($activate, 'mv -Tf'));
 });
 
 it('picks the install command from the package manager', function (string $pm, string $command) {
@@ -189,7 +215,7 @@ it('lets php-fpm (www-data) write Laravel storage and the bootstrap cache', func
         ->toContain('chgrp -R www-data "$app/shared/storage" "$release/bootstrap/cache"')
         ->toContain('chmod -R g+rwX "$app/shared/storage" "$release/bootstrap/cache"')
         ->toContain('find "$app/shared/storage" "$release/bootstrap/cache" -type d -exec chmod g+s {} +')
-        ->and(strpos($activate, 'umask 002'))->toBeLessThan(strpos($activate, 'php artisan optimize'));
+        ->and(strpos($activate, 'umask 002'))->toBeLessThan(strpos($activate, '"$PHP_BIN" artisan optimize'));
 });
 
 it('gives each app type the env file format it can read', function () {

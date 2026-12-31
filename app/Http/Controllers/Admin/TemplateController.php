@@ -128,7 +128,7 @@ class TemplateController extends Controller
             'web_port' => ['required', 'integer', 'between:1,65535'],
             'min_ram_mb' => ['required', 'integer', 'between:64,262144'],
             'ready_path' => ['required', 'string', 'max:200', 'regex:/^\/[A-Za-z0-9._~\/?=&%-]*$/'],
-            'ready_timeout' => ['required', 'integer', 'between:60,1200'],
+            'ready_timeout' => ['required', 'integer', 'between:60,1800'],
             'is_active' => ['required', 'boolean'],
             'environment_variables' => ['present', 'array', 'max:50'],
             'environment_variables.*.key' => ['required', 'string', 'max:60'],

@@ -7,7 +7,7 @@ version: '0.40.0'
 web_port: 3000
 min_ram_mb: 2048
 ready_path: /healthz
-ready_timeout: 360
+ready_timeout: 600
 admin:
     first_visit: true
     login_path: "/"
@@ -80,7 +80,8 @@ compose: |
           # The server runs the migrations.
           DISABLE_DB_MIGRATIONS: "true"
       db:
-        image: postgres:16.6-alpine
+        # Twenty's migrations create the vector extension.
+        image: pgvector/pgvector:0.8.1-pg16
         restart: unless-stopped
         environment:
           POSTGRES_DB: default

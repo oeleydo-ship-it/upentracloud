@@ -6,7 +6,8 @@ description: Open-source design and prototyping for teams. Register your account
 version: '2.4.3'
 web_port: 8080
 min_ram_mb: 2048
-ready_path: /
+# The editor shell is static. This endpoint waits for the API behind the frontend.
+ready_path: /readyz
 ready_timeout: 420
 admin:
     first_visit: true

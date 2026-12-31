@@ -99,6 +99,8 @@ it('installs the template and waits for its deploy', function () {
 
 it('keeps waiting while the deploy runs', function () {
     $run = startSmoke([$this->ghost->id]);
+    $run->forceFill(['started_at' => now()->subMinutes(65)])->save();
+    smokeDeployment($run)->forceFill(['started_at' => now()->subMinutes(35)])->save();
     Queue::fake();
 
     finishSmoke($run);

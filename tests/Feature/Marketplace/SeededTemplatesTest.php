@@ -50,7 +50,7 @@ it('asks customers only for what can not be generated', function () {
 
         expect($template->description)->not->toBe('')
             ->and($template->min_ram_mb)->toBeGreaterThanOrEqual(256)
-            ->and($template->ready_timeout)->toBeBetween(60, 1200);
+            ->and($template->ready_timeout)->toBeBetween(60, 1800);
     }
 });
 
@@ -69,8 +69,24 @@ it('never overwrites templates an admin has changed or retired', function () {
     expect($ghost->description)->toBe('Edited by an admin.')->and($ghost->is_active)->toBeFalse();
 });
 
+it('supplies BookStack with a generated key and its database credentials', function () {
+    $template = Template::query()->where('slug', 'bookstack')->sole();
+    $env = Yaml::parse($template->docker_template)['services']['bookstack']['environment'];
+    expect($env['APP_KEY'])->toBe('{{APP_KEY}}')
+        ->and(collect($template->environment_variables)->firstWhere('key', 'APP_KEY')['generate'])->toBe('secret')
+        ->and($env['DB_USERNAME'])->toBe('bookstack')
+        ->and($env['DB_PASSWORD'])->toBe('{{DB_PASS}}');
+});
+
+it('checks the Forgejo installer before its API is available', function () {
+    expect(Template::query()->where('slug', 'forgejo')->sole()->ready_path)->toBe('/');
+});
+
 it('points the Penpot frontend at its backend and exporter services', function () {
-    $compose = Yaml::parse(Template::query()->where('slug', 'penpot')->value('docker_template'));
+    $template = Template::query()->where('slug', 'penpot')->sole();
+    expect($template->ready_path)->toBe('/readyz')
+        ->and($template->admin_login['login_path'])->toBe('/');
+    $compose = Yaml::parse($template->docker_template);
     $frontend = collect($compose['services'])->first(fn (array $s) => str_starts_with($s['image'], 'penpotapp/frontend'));
     $services = array_keys($compose['services']);
 

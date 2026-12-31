@@ -9,6 +9,7 @@ use App\Domains\Applications\Services\EnvRenderer;
 use App\Domains\Applications\Services\LaravelAppSetup;
 use App\Domains\Deployments\Enums\DeploymentStatus;
 use App\Domains\Deployments\Exceptions\DeploymentFailed;
+use App\Domains\Deployments\Jobs\RunDeployment;
 use App\Domains\Deployments\Pipeline\DeploymentContext;
 use App\Domains\Deployments\Pipeline\PipelineStage;
 use App\Domains\Deployments\Services\SiteConfig;
@@ -189,10 +190,14 @@ final class ActivateStage implements PipelineStage
         $port = $app->port_blue ?? throw new DeploymentFailed('This app has no port. Delete it and install it again.');
         $context->color = 'blue';
 
+        // Compose waits for one-shot database migrations before starting dependent services.
+        // Reserve the readiness window and ten minutes for other deployment steps.
+        $readySeconds = $app->templateInstall?->template?->ready_timeout ?? 300;
+        $startupSeconds = min(2400, RunDeployment::TIMEOUT_SECONDS - 600 - $readySeconds);
         $context->run('deploy.activate-template', [
             'release' => $context->releasePath,
             'project' => $app->composeProject(),
-        ], failure: "The app's containers didn't start. See the Deploying output.", timeout: 1800);
+        ], failure: "The app's containers didn't start. See the Deploying output.", timeout: $startupSeconds);
         $context->run('deploy.install-site', $this->site->installData($app, AppType::Docker, null, $port),
             failure: 'nginx rejected the site configuration.', asRoot: true, timeout: 120);
         $context->run('deploy.switch-upstream', ['slug' => $app->slug, 'upstreamPort' => $port], failure: "nginx didn't accept the app's port.", timeout: 120);

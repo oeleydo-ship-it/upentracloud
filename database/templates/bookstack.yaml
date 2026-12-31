@@ -16,6 +16,13 @@ admin:
     note: "This is BookStack's built-in default account, the same on every install. Change the email and password in your profile right after signing in."
 environment_variables:
     - {
+          key: APP_KEY,
+          label: Application key,
+          default: null,
+          required: true,
+          generate: secret,
+      }
+    - {
           key: DB_PASS,
           label: Database password,
           default: null,
@@ -36,10 +43,11 @@ compose: |
           PUID: "1000"
           PGID: "1000"
           APP_URL: "{{UPENTRA_URL}}"
+          APP_KEY: "{{APP_KEY}}"
           DB_HOST: db
           DB_PORT: "3306"
-          DB_USER: bookstack
-          DB_PASS: "{{DB_PASS}}"
+          DB_USERNAME: bookstack
+          DB_PASSWORD: "{{DB_PASS}}"
           DB_DATABASE: bookstack
         volumes:
           - config:/config

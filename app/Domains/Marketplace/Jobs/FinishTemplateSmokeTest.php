@@ -7,6 +7,7 @@ namespace App\Domains\Marketplace\Jobs;
 use App\Domains\Applications\Actions\DeleteApplication;
 use App\Domains\Applications\Models\Application;
 use App\Domains\Deployments\Enums\DeploymentStatus;
+use App\Domains\Deployments\Jobs\RunDeployment;
 use App\Domains\Deployments\Models\Deployment;
 use App\Domains\Marketplace\Models\TemplateSmokeRun;
 use App\Domains\Shared\Support\Shell;
@@ -27,9 +28,6 @@ use Throwable;
 final class FinishTemplateSmokeTest implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
-
-    /** On top of the template's own ready_timeout: pulling images and the first boot. */
-    public const GRACE_SECONDS = 900;
 
     public int $tries = 1;
 
@@ -82,14 +80,15 @@ final class FinishTemplateSmokeTest implements ShouldQueue
             if ($app === null || $deployment === null) {
                 $run->finish('failed', 'The smoke app disappeared before its deploy finished.');
             } elseif (! $deployment->status->isFinished()) {
-                if ($run->started_at->diffInSeconds(now()) < $run->template->ready_timeout + self::GRACE_SECONDS) {
+                $started = $deployment->started_at ?? $run->started_at;
+                if ($started->diffInSeconds(now()) < RunDeployment::TIMEOUT_SECONDS) {
                     self::dispatch($run->id, $this->remaining)->delay(now()->addSeconds(30));
                     $app = null; // still deploying: keep it
 
                     return;
                 }
 
-                $run->finish('failed', sprintf("The deploy didn't finish within %d minutes.", intdiv($run->template->ready_timeout + self::GRACE_SECONDS, 60)));
+                $run->finish('failed', sprintf("The deploy didn't finish within %d minutes.", intdiv(RunDeployment::TIMEOUT_SECONDS, 60)));
             } elseif ($deployment->status !== DeploymentStatus::Completed) {
                 $run->finish('failed', $deployment->failure_reason ?? 'The deploy failed.');
             } else {

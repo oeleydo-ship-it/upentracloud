@@ -53,9 +53,12 @@ it('deploys a template app without git, install or build', function () {
 
     $scripts = allScripts($this->ssh);
     expect($scripts)->not->toContain('git clone')
-        ->toContain("until docker compose -p 'blog-app' pull --quiet; do")
+        ->toContain("docker compose -p 'blog-app' config --quiet")
+        ->toContain("docker compose -p 'blog-app' pull --quiet")
+        ->toContain('The registry refused access.', 'The image tag or server architecture is unavailable.')
         ->toContain('Retrying in')
         ->toContain("docker compose -p 'blog-app' up -d --remove-orphans")
+        ->toContain("docker compose -p 'blog-app' ps --all")
         ->toContain("'server 127.0.0.1:{$app->port_blue};'")
         ->toContain("'http://127.0.0.1:{$app->port_blue}/ghost'");
 });

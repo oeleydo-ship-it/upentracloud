@@ -30,7 +30,7 @@ environment_variables:
 compose: |
     services:
       minio:
-        image: bitnami/minio:2025.1.20
+        image: bitnamilegacy/minio:2025.1.20
         restart: unless-stopped
         ports:
           - "127.0.0.1:{{UPENTRA_PORT}}:9001"

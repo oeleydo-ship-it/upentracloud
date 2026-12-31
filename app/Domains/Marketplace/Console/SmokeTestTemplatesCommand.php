@@ -22,7 +22,7 @@ use Illuminate\Support\Str;
  */
 final class SmokeTestTemplatesCommand extends Command
 {
-    /** Longer than any one template's deploy wait (ready_timeout + the 15-minute grace). */
+    /** Longer than the one-hour deployment job. */
     public const STUCK_HOURS = 3;
 
     protected $signature = 'upentra:smoke-templates {--template=* : Only these template slugs}';

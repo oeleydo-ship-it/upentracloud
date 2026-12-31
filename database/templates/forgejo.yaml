@@ -6,7 +6,8 @@ description: Lightweight, community-driven open-source Git forge with issues, pu
 version: '9.0.3'
 web_port: 3000
 min_ram_mb: 512
-ready_path: /api/v1/version
+# The version API returns 404 until the first-visit installer has run.
+ready_path: /
 ready_timeout: 240
 admin:
     first_visit: true

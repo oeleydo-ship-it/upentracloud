@@ -50,7 +50,9 @@ final class RunDeployment implements ShouldQueue
     /** While another deploy of the app runs, the job goes back on the queue this often. */
     public const RETRY_SECONDS = 15;
 
-    public int $timeout = 3600;
+    public const TIMEOUT_SECONDS = 3600;
+
+    public int $timeout = self::TIMEOUT_SECONDS;
 
     public bool $failOnTimeout = true;
 
