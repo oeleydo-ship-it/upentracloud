@@ -18,9 +18,8 @@ use App\Models\User;
 /**
  * Deletes an app: stops queued deploys, removes its domains (and the free address's DNS
  * record), its GitHub deploy key and webhook, then its processes, nginx site and files
- * on the server. The app stays soft-deleted, listed in App Platform as being removed (or
- * failed to, with a retry), until RemoveAppFromServer has cleaned its server. Authorization:
- * ApplicationPolicy::delete.
+ * on the server. The app stays soft-deleted, hidden from App Platform, until
+ * RemoveAppFromServer has cleaned its server. Authorization: ApplicationPolicy::delete.
  */
 final class DeleteApplication
 {
@@ -56,7 +55,7 @@ final class DeleteApplication
 
     /**
      * Queues removing a (soft-deleted) app from its server, behind any running deploy of
-     * it (that holds the app's deploy lock). Also how a failed clean-up is retried.
+     * it (that holds the app's deploy lock).
      */
     public static function dispatchRemoval(Application $app): void
     {

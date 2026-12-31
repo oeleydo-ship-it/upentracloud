@@ -105,7 +105,7 @@ it('never drops databases or logins the user made themselves', function () {
     expect($dropped)->not->toContain('DROP DATABASE IF EXISTS `reports`')->not->toContain("DROP USER IF EXISTS 'analyst'");
 });
 
-it('keeps an unreachable server\'s clean-up visible and retryable', function () {
+it('keeps an unreachable server\'s clean-up on record and repeatable', function () {
     app(AppDatabaseProvisioner::class)->createAndAttach($this->site, AppType::Node, DatabaseEngine::MySql, $this->owner, enforcePlan: false);
     $job = deleteAndTakeRemovalJob($this->site, $this->owner);
     $this->ssh->failConnections();
@@ -120,22 +120,15 @@ it('keeps an unreachable server\'s clean-up visible and retryable', function () 
         // One audit event per failure, not one per automatic retry.
         ->and(AuditLog::query()->where('action', 'app.removal_failed')->count())->toBe(1);
 
-    $this->actingAs($this->owner)->get('/apps')->assertInertia(fn (AssertableInertia $page) => $page
-        ->has('apps', 0)
-        ->where('removals.0.name', 'formbricks')
-        ->where('removals.0.path', '/home/upentra/apps/formbricks')
-        ->where('removals.0.error', $app->removal_error)
-        ->where('removals.0.canRetry', true));
+    // Deleted apps are gone from App Platform, clean-up finished or not.
+    $this->actingAs($this->owner)->get('/apps')->assertInertia(fn (AssertableInertia $page) => $page->has('apps', 0)->missing('removals'));
 
-    // The server is back: the user retries from App Platform.
+    // The server is back: the clean-up can be run again.
     $this->ssh = FakeSshService::install();
-    $this->actingAs($this->owner)->post("/apps/{$app->ulid}/removal/retry")->assertRedirect('/apps');
-    expect($app->fresh()->removal_error)->toBeNull();
-    app()->call([Queue::pushed(RemoveAppFromServer::class)->last(), 'handle']);
+    $this->artisan('apps:remove-leftovers', ['server' => 'webtest', 'slug' => 'formbricks', '--force' => true])->assertSuccessful();
 
     expect(Application::withoutTeamScope()->withTrashed()->find($app->id))->toBeNull()
         ->and(DatabaseInstance::withoutTeamScope()->where('application_id', $app->id)->exists())->toBeFalse();
-    $this->actingAs($this->owner)->get('/apps')->assertInertia(fn (AssertableInertia $page) => $page->has('removals', 0));
 });
 
 it('reports which steps failed and still drops the owned database', function () {
@@ -146,13 +139,6 @@ it('reports which steps failed and still drops the owned database', function () 
     expect(fn () => app()->call([$job, 'handle']))->toThrow(RuntimeException::class, 'nginx reload,pm2 formbricks-blue');
     expect($this->site->fresh()->removal_error)->toBe('Could not remove from the server: nginx reload,pm2 formbricks-blue.')
         ->and(DatabaseInstance::withoutTeamScope()->where('application_id', $this->site->id)->exists())->toBeFalse();
-});
-
-it('does not let another team retry a removal', function () {
-    deleteAndTakeRemovalJob($this->site, $this->owner);
-    $stranger = User::factory()->withPersonalTeam()->create();
-
-    $this->actingAs($stranger)->post("/apps/{$this->site->ulid}/removal/retry")->assertNotFound();
 });
 
 it('lists leftover folders without touching them', function () {

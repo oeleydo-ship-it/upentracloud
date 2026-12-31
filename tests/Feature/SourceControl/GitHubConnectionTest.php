@@ -142,7 +142,7 @@ it('adds a deploy key and push webhook when an app uses a GitHub repository', fu
     ]);
 
     $this->actingAs($owner)->post('/apps', [
-        'name' => 'shop', 'server' => $server->ulid, 'type' => 'auto', 'branch' => 'main',
+        'name' => 'shop', 'server' => $server->ulid, 'type' => 'auto', 'database' => 'mysql', 'branch' => 'main',
         'repository_url' => 'git@github.com:acme/shop.git', 'repository_full_name' => 'acme/shop',
     ])->assertRedirect();
 
@@ -166,7 +166,7 @@ it('rolls the app back and removes the deploy key when the webhook cannot be add
     ]);
 
     $this->actingAs($owner)->post('/apps', [
-        'name' => 'shop', 'server' => $server->ulid, 'type' => 'auto', 'branch' => 'main',
+        'name' => 'shop', 'server' => $server->ulid, 'type' => 'auto', 'database' => 'mysql', 'branch' => 'main',
         'repository_url' => 'git@github.com:acme/shop.git', 'repository_full_name' => 'acme/shop',
     ])->assertSessionHasErrors(['repository_full_name' => "GitHub can't find acme/shop, or your connection can't manage it."]);
 
@@ -179,7 +179,7 @@ it('requires a GitHub connection to use a GitHub repository', function () {
     $server = Server::factory()->ready()->create(['team_id' => $owner->current_team_id]);
 
     $this->actingAs($owner)->post('/apps', [
-        'name' => 'shop', 'server' => $server->ulid, 'type' => 'auto', 'branch' => 'main',
+        'name' => 'shop', 'server' => $server->ulid, 'type' => 'auto', 'database' => 'mysql', 'branch' => 'main',
         'repository_url' => 'git@github.com:acme/shop.git', 'repository_full_name' => 'acme/shop',
     ])->assertSessionHasErrors(['repository_full_name' => 'Connect GitHub to use this repository.']);
 });

@@ -114,13 +114,8 @@ const TYPE_META: Record<
     },
 };
 
-/** Created on the first deploy, with its own user; "" is worked out from the repository. */
+/** Created on the first deploy, with its own user, and saved to the app's .env. */
 const DATABASES: { value: string; label: string; hint: string }[] = [
-    {
-        value: "",
-        label: "Automatic",
-        hint: "MySQL, or PostgreSQL if the repository and server use it",
-    },
     {
         value: "postgresql",
         label: "PostgreSQL",
@@ -130,11 +125,6 @@ const DATABASES: { value: string; label: string; hint: string }[] = [
         value: "mysql",
         label: "MySQL",
         hint: "New database and user, port 3306",
-    },
-    {
-        value: "none",
-        label: "None",
-        hint: "Use your own, or no database",
     },
 ];
 
@@ -490,7 +480,10 @@ export default function CreateApp({
             ? data.repository_full_name !== "" && data.branch !== ""
             : urlLooksValid && data.branch.trim() !== "";
     const configureDone =
-        data.name !== "" && nameLooksValid && data.server !== "";
+        data.name !== "" &&
+        nameLooksValid &&
+        data.server !== "" &&
+        (!choosesDatabase || data.database !== "");
     const currentStep = !sourceDone ? 1 : !configureDone ? 2 : 3;
 
     const switchSource = (next: Source) => {
@@ -1189,9 +1182,11 @@ export default function CreateApp({
                                         </p>
                                     ) : (
                                         <p className="text-xs text-muted-foreground">
-                                            {data.database === "none"
-                                                ? "No database is created. Add your own DB_ values in the Environment tab."
-                                                : "Created on the first deploy, and filled in to the app's .env. DB_ values you add in the Environment tab first are kept instead."}
+                                            Choose one. The first deploy creates
+                                            it and saves its details to the
+                                            app's .env. DB_ values you add in
+                                            the Environment tab first are kept
+                                            instead.
                                         </p>
                                     )}
                                     <InputError message={errors.database} />
@@ -1265,7 +1260,13 @@ export default function CreateApp({
                                 {choosesDatabase ? (
                                     <SummaryRow
                                         label="Database"
-                                        value={selectedDatabase?.label ?? "—"}
+                                        value={
+                                            selectedDatabase?.label ?? (
+                                                <span className="font-sans text-muted-foreground">
+                                                    Not chosen
+                                                </span>
+                                            )
+                                        }
                                     />
                                 ) : null}
                             </dl>

@@ -32,7 +32,8 @@ use Throwable;
 /**
  * Removes a deleted app's processes, nginx site, certificates, files and the databases
  * Upentra provisioned for it from its server. Until that succeeds the app stays
- * soft-deleted, with the last failure kept on it (shown in App Platform, retryable).
+ * soft-deleted, with the last failure kept on it (and in the audit log); `apps:remove-leftovers`
+ * runs it again.
  * It takes the app's deploy lock first, so a deploy still running (which stops at its
  * next stage once it sees the app is gone) can't re-create anything afterwards.
  */

@@ -71,11 +71,24 @@ function pgAppInput(Server $server, array $overrides = []): array
     return ['name' => 'shop', 'server' => $server->ulid, 'type' => 'laravel', 'repository_url' => 'https://github.com/acme/shop.git', 'branch' => 'main', ...$overrides];
 }
 
-it('stores the database chosen when an app is created', function (?string $database) {
+it('stores the database chosen when an app is created', function (string $database) {
     $this->actingAs($this->owner)->post('/apps', pgAppInput($this->server, ['database' => $database]))->assertSessionHasNoErrors()->assertRedirect();
 
     expect(Application::withoutTeamScope()->sole()->database_choice)->toBe($database);
-})->with(['postgresql', 'mysql', 'none', null]);
+})->with(['postgresql', 'mysql']);
+
+it('requires PostgreSQL or MySQL for a Laravel or auto-detected app', function (string $type, array $database) {
+    $this->actingAs($this->owner)->post('/apps', pgAppInput($this->server, ['type' => $type, ...$database]))
+        ->assertSessionHasErrors(['database' => 'Choose PostgreSQL or MySQL.']);
+
+    expect(Application::withoutTeamScope()->exists())->toBeFalse();
+})->with(['laravel', 'auto'])->with(['missing' => [[]], 'empty' => [['database' => null]], 'none' => [['database' => 'none']]]);
+
+it('does not ask other kinds of app for a database', function () {
+    $this->actingAs($this->owner)->post('/apps', pgAppInput($this->server, ['type' => 'static', 'database' => null]))->assertSessionHasNoErrors();
+
+    expect(Application::withoutTeamScope()->sole()->database_choice)->toBeNull();
+});
 
 it('refuses a database engine it does not know', function () {
     $this->actingAs($this->owner)->post('/apps', pgAppInput($this->server, ['database' => 'oracle']))->assertSessionHasErrors('database');

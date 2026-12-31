@@ -47,7 +47,7 @@ it('gives every new app a platform address with an A record to its server', func
     $server = Server::factory()->ready()->create(['team_id' => $owner->current_team_id, 'ipv4' => '203.0.113.10']);
 
     $this->actingAs($owner)->post('/apps', [
-        'name' => 'shop', 'server' => $server->ulid, 'type' => 'auto', 'branch' => 'main',
+        'name' => 'shop', 'server' => $server->ulid, 'type' => 'auto', 'database' => 'mysql', 'branch' => 'main',
         'repository_url' => 'https://github.com/acme/shop.git',
     ])->assertRedirect();
 

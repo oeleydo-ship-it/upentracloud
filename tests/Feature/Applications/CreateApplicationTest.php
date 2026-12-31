@@ -25,6 +25,7 @@ function appInput(Server $server, array $overrides = []): array
         'name' => 'shop',
         'server' => $server->ulid,
         'type' => 'auto',
+        'database' => 'mysql',
         'repository_url' => 'https://github.com/acme/shop.git',
         'branch' => 'main',
         ...$overrides,

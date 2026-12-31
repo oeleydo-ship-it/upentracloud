@@ -44,8 +44,8 @@ class StoreAppRequest extends FormRequest
             'repository_url' => ['required', 'string', 'max:500', 'regex:'.self::REPOSITORY_URL],
             'repository_full_name' => ['nullable', 'string', 'max:200', 'regex:/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/'],
             'branch' => ['required', 'string', 'max:200', 'regex:'.self::BRANCH],
-            // Null works the engine out from the repository on the first deploy.
-            'database' => ['sometimes', 'nullable', 'string', Rule::in(Application::DATABASE_CHOICES)],
+            // Created on the first deploy. Laravel (and possibly-Laravel) apps must pick one.
+            'database' => [Rule::requiredIf(in_array($this->input('type'), [AppType::Laravel->value, AppType::Auto->value], true)), 'nullable', 'string', Rule::in(['mysql', 'postgresql'])],
             'php_version' => ['sometimes', 'nullable', 'string', Rule::in(PhpVersionManager::SUPPORTED)],
             'php_memory_limit' => ['sometimes', 'nullable', 'string', Rule::in(PhpRuntimeService::MEMORY_LIMITS)],
         ];
@@ -59,6 +59,8 @@ class StoreAppRequest extends FormRequest
         return [
             'name.regex' => 'Use lowercase letters, numbers and dashes, like shop.',
             'repository_url.regex' => 'Use an https:// or git@ address of a Git repository.',
+            'database.required' => 'Choose PostgreSQL or MySQL.',
+            'database.in' => 'Choose PostgreSQL or MySQL.',
             'branch.regex' => "That isn't a valid branch name.",
         ];
     }
